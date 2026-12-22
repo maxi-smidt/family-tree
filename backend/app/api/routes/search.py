@@ -12,6 +12,7 @@ from app.services.members.member_search import (
     MEMBER_SURFACE_COLUMNS,
     member_name_search_clause,
 )
+from app.services.members.member_visibility import MemberFieldMask, member_field_mask
 from app.services.workspaces.visibility import resolve_access_context
 
 router = APIRouter(tags=["search"])
@@ -51,8 +52,10 @@ def search_members_across_trees(
         return []
 
     per_workspace_filters = []
+    masks: dict[str, MemberFieldMask] = {}
     for workspace_id, workspace in workspaces.items():
         context = resolve_access_context(db, workspace, user)
+        masks[workspace_id] = member_field_mask(db, context)
         member_filter = context.member_filter()
         clause = Member.workspace_id == workspace_id
         if member_filter is not None:
@@ -86,4 +89,6 @@ def search_members_across_trees(
         )
         .limit(limit)
     ).all()
-    return [MemberSearchHitOut(**row._mapping) for row in rows]
+    return [
+        masks[row.workspace_id].one(MemberSearchHitOut(**row._mapping)) for row in rows
+    ]

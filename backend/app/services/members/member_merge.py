@@ -11,6 +11,7 @@ Field-conflict detection/resolution is reused from
 from __future__ import annotations
 
 from collections import defaultdict
+from collections.abc import Callable, Collection
 
 from pydantic.alias_generators import to_camel
 from sqlalchemy import select
@@ -49,7 +50,12 @@ from app.services.members.member_clone import (
     norm,
     to_snake_case,
 )
+from app.services.members.member_visibility import (
+    locked_area_fields,
+    member_field_mask,
+)
 from app.services.saved_views.saved_views import repoint_saved_views_for_merge
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 
 def _merge_creates_cycle_through_keep(
@@ -203,7 +209,11 @@ def _count_new_diseases(db: Session, keep_id: str, remove_id: str) -> int:
 
 
 def compute_member_merge_preview(
-    db: Session, tree: Workspace, keep: Member, remove: Member
+    db: Session,
+    tree: Workspace,
+    context: WorkspaceAccessContext,
+    keep: Member,
+    remove: Member,
 ) -> MemberMergePreviewOut:
     """Field conflicts plus counts of what a merge would transfer onto ``keep``.
 
@@ -211,12 +221,22 @@ def compute_member_merge_preview(
     ``conflicts`` are the raw snake_case attribute names) so the response
     lines up with the frontend's ``RESOLVABLE_FIELDS``/``MergeConflictResolver``
     without a translation layer on the client.
+
+    Notes and portraits the caller may not change are not offered as a choice
+    (``merge_members_in_place`` keeps them on its own), and nothing from an
+    area they can't see is counted.
     """
-    conflicts = [to_camel(field) for field in compute_conflicts(keep, remove)]
+    locked = locked_area_fields(db, context, keep, remove)
+    mask = member_field_mask(db, context)
+    conflicts = [
+        to_camel(field)
+        for field in compute_conflicts(keep, remove)
+        if field not in locked
+    ]
     match = "exact" if member_key(keep) == member_key(remove) else "possible"
     pair = DuplicatePair(
-        member_a=MemberOut.model_validate(keep),
-        member_b=MemberOut.model_validate(remove),
+        member_a=mask.one(MemberOut.model_validate(keep)),
+        member_b=mask.one(MemberOut.model_validate(remove)),
         match=match,
         conflicts=conflicts,
         default_action="merge",
@@ -233,18 +253,24 @@ def compute_member_merge_preview(
     )
     relations = len(_new_relation_keys(remove_relations, keep_keys, keep.id, remove.id))
 
+    def _count(area: str, count: Callable[[], int]) -> int:
+        return 0 if context.hides_area(area) else count()
+
+    def _links(model: type, id_field: str) -> int:
+        return _count_new_links(db, model, id_field, keep.id, remove.id)
+
     transfer = MemberMergeTransferCounts(
         relations=relations,
-        events=_count_new_event_links(db, tree.id, keep.id, remove.id),
-        stories=_count_new_links(db, StoryMemberLink, "story_id", keep.id, remove.id),
-        gallery=_count_new_links(
-            db, GalleryMemberLink, "gallery_image_id", keep.id, remove.id
+        events=_count(
+            "events", lambda: _count_new_event_links(db, tree.id, keep.id, remove.id)
         ),
-        documents=_count_new_links(
-            db, DocumentMemberLink, "document_id", keep.id, remove.id
+        stories=_count("stories", lambda: _links(StoryMemberLink, "story_id")),
+        gallery=_count("gallery", lambda: _links(GalleryMemberLink, "gallery_image_id")),
+        documents=_count("sources", lambda: _links(DocumentMemberLink, "document_id")),
+        tasks=_count("tasks", lambda: _links(MemberTaskLink, "task_id")),
+        diseases=_count(
+            "diseases", lambda: _count_new_diseases(db, keep.id, remove.id)
         ),
-        tasks=_count_new_links(db, MemberTaskLink, "task_id", keep.id, remove.id),
-        diseases=_count_new_diseases(db, keep.id, remove.id),
     )
     return MemberMergePreviewOut(
         pair=pair, transfer=transfer, would_create_cycle=would_create_cycle
@@ -320,8 +346,14 @@ def merge_members_in_place(
     keep: Member,
     remove: Member,
     fields: dict[str, FieldChoice],
+    *,
+    locked_fields: Collection[str] = (),
 ) -> tuple[Member, dict]:
     """Merge ``remove`` into ``keep`` within ``tree``; caller commits.
+
+    ``locked_fields`` are notes/portraits the caller may not change. No choice
+    is taken for them; both people's notes are kept, and ``remove``'s portrait
+    only fills in a missing one.
 
     Returns ``(keep, activity_details)``.
     """
@@ -333,8 +365,12 @@ def merge_members_in_place(
         for snake, choice in (
             (to_snake_case(field), choice) for field, choice in fields.items()
         )
-        if snake in CONFLICT_FIELDS
+        if snake in CONFLICT_FIELDS and snake not in locked_fields
     }
+    if "additional_data" in locked_fields:
+        normalized_fields["additional_data"] = "combine"
+    if "image_data" in locked_fields and not keep.image_data:
+        normalized_fields["image_data"] = "b"
 
     # --- Cycle guard: scoped to cycles that would involve keep --------------
     all_relations = list(
