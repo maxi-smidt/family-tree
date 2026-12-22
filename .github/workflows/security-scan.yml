@@ -82,7 +82,6 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          python-version: "3.12"
 
       - name: "Audit locked dependencies"
         # Audit exactly what uv.lock pins for production (no dev group).

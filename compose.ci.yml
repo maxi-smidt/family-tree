@@ -1,0 +1,52 @@
+# Test runs only: adds a throwaway Postgres and Redis to compose.yml and swaps
+# its bind mounts for volumes that `docker compose down -v` deletes.
+#
+# - E2E suite, images built from source:
+#     compose.yml + compose.override.yml + compose.ci.yml
+# - Release smoke test, published images:
+#     compose.yml + compose.ci.yml
+#
+# Settings come from e2e/stack.env. `mise run e2e` and the workflows select the
+# files through COMPOSE_FILE and COMPOSE_ENV_FILES.
+name: family-tree-ci
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: familytree
+      POSTGRES_PASSWORD: familytree
+      POSTGRES_DB: familytree
+      # Required, not cosmetic: postgres:18+ defaults PGDATA to a
+      # major-version subdirectory and refuses to boot when it finds an unused
+      # mount at this legacy path. compose.dev.yml pins it for the same reason.
+      PGDATA: /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U familytree"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - data:/data
+      - appdata:/appdata
+
+volumes:
+  data:
+  appdata:

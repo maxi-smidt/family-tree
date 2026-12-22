@@ -25,6 +25,11 @@ LABEL org.opencontainers.image.title="Family Tree Frontend" \
       org.opencontainers.image.version=${APP_VERSION} \
       org.opencontainers.image.revision=${APP_REVISION} \
       org.opencontainers.image.created=${APP_BUILD_DATE}
+# The base image still ships brotli-libs 1.2.0 (CVE-2026-111497). Remove this
+# once it includes 1.2.1.
+USER root
+RUN apk add --no-cache 'brotli-libs>=1.2.1-r0'
+USER 101
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 EXPOSE 8080
