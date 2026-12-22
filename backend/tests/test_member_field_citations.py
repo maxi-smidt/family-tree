@@ -9,6 +9,7 @@ from app.models import (
     ContentScope,
     Document,
     DocumentFile,
+    DocumentFileText,
     DocumentMemberLink,
     MemberFieldCitation,
     Section,
@@ -338,6 +339,48 @@ def test_deleting_the_file_keeps_the_citation_on_the_document(client, db, media_
     )
     assert undone.status_code == 200, undone.text
     db.expire_all()
+    assert db.get(MemberFieldCitation, citation_id).document_file_id == file_id
+
+
+def test_removing_a_file_through_the_document_save_can_be_undone(
+    client, db, media_root
+):
+    """The composite save trashes removed files with the same undo snapshot as
+    the file-delete route: bytes, text and citations all come back."""
+    user, tree, file_id = _setup(client, db)
+    citation_id = _cite(client, user, tree, file_id).json()["id"]
+    file_url = db.get(DocumentFile, file_id).url
+    path = media_root / file_url.removeprefix("/api/media/")
+    content = path.read_bytes()
+
+    def remove():
+        return client.put(
+            f"{API}/workspaces/{tree.id}/documents/doc-1",
+            headers=auth(user),
+            json={"title": "Doc", "member_ids": [], "removed_file_ids": [file_id]},
+        )
+
+    saved = remove()
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["files"] == []
+    assert remove().status_code == 200  # a retry records nothing further
+    db.expire_all()
+    assert not path.exists()
+    assert (path.parent / ".trash" / path.name).read_bytes() == content
+    assert db.get(MemberFieldCitation, citation_id).document_file_id is None
+
+    entry = (
+        db.query(ActivityLog)
+        .filter_by(workspace_id=tree.id, action="delete", target_type="document_file")
+        .one()
+    )
+    undone = client.post(
+        f"{API}/workspaces/{tree.id}/activity/{entry.id}/undo", headers=auth(user)
+    )
+    assert undone.status_code == 200, undone.text
+    db.expire_all()
+    assert path.read_bytes() == content
+    assert db.get(DocumentFileText, file_id).markdown == TEXT
     assert db.get(MemberFieldCitation, citation_id).document_file_id == file_id
 
 
