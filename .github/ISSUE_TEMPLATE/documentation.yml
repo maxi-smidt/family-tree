@@ -19,15 +19,13 @@ body:
       value: |
         Thanks for helping improve our documentation! Please provide details about the documentation issue or enhancement.
 
-        💡 **Tip for Copilot**: Specific file paths and clear descriptions help Copilot make accurate documentation updates.
-
   - type: textarea
     id: summary
     attributes:
       label: Documentation Issue Summary
       description: What documentation needs to be added, updated, or fixed?
       placeholder: |
-        Example: The AGENTS.md file doesn't explain how to add a new Tauri command
+        Example: The README doesn't explain how to restore a backup
     validations:
       required: true
 
@@ -54,10 +52,7 @@ body:
       description: Where is the documentation located or where should it be added?
       options:
         - README.md
-        - docs/AGENTS.md
-        - docs/COPILOT.md
-        - docs/SETUP.md
-        - docs/I18N_GUIDE.md
+        - backend/README.md
         - Code comments (specify file below)
         - New file needed
         - Other (specify below)
@@ -68,12 +63,9 @@ body:
     id: file-path
     attributes:
       label: Specific File Path
-      description: |
-        If applicable, provide the exact path to the file that needs documentation changes.
-        💡 For Copilot: Exact file paths make it easier to locate and update documentation.
+      description: If applicable, provide the exact path to the file that needs documentation changes.
       placeholder: |
-        Example: docs/AGENTS.md, lines 150-175
-        or: src/hooks/useFamilyStore.ts (needs JSDoc comments)
+        Example: README.md, "Self-hosting" section
 
   - type: textarea
     id: current
@@ -87,9 +79,7 @@ body:
     id: proposed
     attributes:
       label: Proposed Documentation
-      description: |
-        What should the documentation say? Be as specific as possible.
-        💡 For Copilot: Provide example text or detailed outline of what should be documented.
+      description: What should the documentation say? Be as specific as possible.
       placeholder: |
         Provide the new/updated documentation text, or a detailed outline of what needs to be covered.
     validations:
@@ -101,54 +91,9 @@ body:
       label: Why is this needed?
       description: Explain why this documentation is important or helpful
       placeholder: |
-        Example: New contributors are confused about how to add Tauri commands because it involves changes across multiple files (Rust backend, TypeScript service, and store actions).
+        Example: Self-hosters can create a backup but do not know how to restore it on a new server.
     validations:
       required: true
-
-  - type: textarea
-    id: code-example
-    attributes:
-      label: Code Example
-      description: If applicable, provide code examples that should be included in the documentation
-      placeholder: |
-        Example:
-        ```typescript
-        // Add new action to useFamilyStore
-        exportData: async () => {
-          const data = await TreeService.getAllMembers();
-          // ... export logic
-        }
-        ```
-      render: typescript
-
-  - type: textarea
-    id: references
-    attributes:
-      label: Related References
-      description: Links to related documentation, issues, or external resources
-      placeholder: |
-        Examples:
-        - Link to Tauri documentation
-        - Related GitHub issue
-        - Stack Overflow thread
-        - Relevant code files
-
-  - type: textarea
-    id: audience
-    attributes:
-      label: Target Audience
-      description: Who is this documentation for?
-      placeholder: |
-        Examples:
-        - New contributors
-        - GitHub Copilot agents
-        - End users
-        - Maintainers
-      value: |
-        - [ ] New contributors
-        - [ ] GitHub Copilot / AI agents
-        - [ ] End users
-        - [ ] Maintainers / advanced developers
 
   - type: textarea
     id: additional
@@ -165,6 +110,4 @@ body:
         - label: I have checked that this documentation doesn't already exist elsewhere
           required: true
         - label: I have provided clear and actionable suggestions
-          required: true
-        - label: I have considered the target audience for this documentation
           required: true
