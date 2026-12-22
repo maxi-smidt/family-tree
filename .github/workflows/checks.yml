@@ -1,34 +1,28 @@
-name: Checks
+name: CI
 
-# Reusable: build/test/lint everything and report whether it passed. Called
-# by check-build.yml on every push/PR — including the release workflow's
-# release PRs, so a release exercises this exact suite before it can merge.
+# Builds, tests and lints a PR. Nothing runs again after the merge: `main` only
+# accepts PRs that are up to date with it, so the merge commit has exactly the
+# content that was checked here. Images are built when a release is published
+# (release.yml) and scanned weekly (security-scan.yml).
 
 on:
-  workflow_call:
-    inputs:
-      run-all:
-        description: >-
-          Run every area's checks regardless of changed paths. Release runs
-          must always validate the full app, not just what a diff touched.
-        type: boolean
-        default: false
-        required: false
-    outputs:
-      frontend_result:
-        description: "Result of the frontend job (success/skipped/failure/...)."
-        value: ${{ jobs.result.outputs.frontend_result }}
-      passed:
-        description: "true if every required check passed (or was legitimately skipped)."
-        value: ${{ jobs.result.outputs.passed }}
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
 
 permissions:
   contents: read
   pull-requests: read
 
+# A new push to a PR cancels the previous, still-running checks.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Detect which areas a PR touched so the irrelevant heavy jobs can be
-  # skipped. On push/tag/run-all we always run everything (full validation).
+  # skipped. A manual run always runs everything.
   changes:
     name: "Detect changed areas"
     runs-on: ubuntu-latest
@@ -48,16 +42,14 @@ jobs:
             frontend:
               - 'frontend/**'
               - '.github/workflows/checks.yml'
-              - '.github/workflows/check-build.yml'
             backend:
               - 'backend/**'
               - '.github/workflows/checks.yml'
-              - '.github/workflows/check-build.yml'
 
   frontend:
     name: "Frontend (build + test + i18n)"
     needs: changes
-    if: ${{ inputs.run-all || github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true' }}
+    if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -95,7 +87,7 @@ jobs:
   backend:
     name: "Backend (deps + checks)"
     needs: changes
-    if: ${{ inputs.run-all || github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true' }}
+    if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -129,7 +121,7 @@ jobs:
   backend-postgres:
     name: "Backend (real-Postgres Alembic suite)"
     needs: changes
-    if: ${{ inputs.run-all || github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true' }}
+    if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -174,8 +166,8 @@ jobs:
           POSTGRES_DB: familytree
         run: uv run pytest tests/test_alembic_postgres.py -v
 
-  compose-config:
-    name: "Compose backend env propagation"
+  repo-config:
+    name: "Repository config (compose + versions)"
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -237,14 +229,6 @@ jobs:
           docker compose --env-file e2e/stack.env -f compose.yml -f compose.ci.yml config --quiet
           docker compose -f compose.dev.yml config --quiet
 
-  version-policy:
-    name: "Version metadata policy"
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: "Checkout Code"
-        uses: actions/checkout@v7
-
       - name: "Check package metadata"
         run: |
           MANIFEST_VERSION=$(jq -r '."."' .release-please-manifest.json)
@@ -268,59 +252,46 @@ jobs:
             exit 1
           fi
 
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            TAG_VERSION="${GITHUB_REF_NAME#v}"
-            echo "Release tag:                $TAG_VERSION"
-            if [ "$TAG_VERSION" != "$PACKAGE_VERSION" ] || [ "$TAG_VERSION" != "$LOCK_VERSION" ] \
-              || [ "$TAG_VERSION" != "$LOCK_ROOT_VERSION" ] || [ "$TAG_VERSION" != "$PYPROJECT_VERSION" ] \
-              || [ "$TAG_VERSION" != "$UV_LOCK_VERSION" ]; then
-              echo "Release tag v$TAG_VERSION does not match all release metadata."
-              exit 1
-            fi
-          else
-            echo "Ordinary PRs and main pushes do not need a version bump."
-          fi
-
-  # Aggregate gate exposed to callers as outputs.passed / outputs.frontend_result.
-  result:
-    name: "Aggregate result"
-    needs:
-      [
-        changes,
-        frontend,
-        backend,
-        backend-postgres,
-        compose-config,
-        version-policy,
-      ]
+  # Required status check (ruleset on `main`), so its name must not change.
+  check-build:
+    name: "Check Application Build"
+    needs: [changes, frontend, backend, backend-postgres, repo-config]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      frontend_result: ${{ needs.frontend.result }}
-      passed: ${{ steps.gate.outputs.passed }}
     steps:
       - name: "Require all checks to pass"
-        id: gate
         run: |
-          echo "changes=${{ needs.changes.result }} frontend=${{ needs.frontend.result }} backend=${{ needs.backend.result }} backend-postgres=${{ needs.backend-postgres.result }} compose-config=${{ needs.compose-config.result }} version-policy=${{ needs.version-policy.result }}"
-          # Change-detection must succeed, else we'd skip everything and pass blindly.
-          if [ "${{ needs.changes.result }}" != "success" ]; then
-            echo "Change detection failed."
+          echo "changes=${{ needs.changes.result }} frontend=${{ needs.frontend.result }} backend=${{ needs.backend.result }} backend-postgres=${{ needs.backend-postgres.result }} repo-config=${{ needs.repo-config.result }}"
+          # Change detection must succeed, else we'd skip everything and pass blindly.
+          if [ "${{ needs.changes.result }}" != "success" ] || [ "${{ needs.repo-config.result }}" != "success" ]; then
+            echo "A job that always has to pass did not."
             exit 1
           fi
-          # frontend/backend(-postgres) may be legitimately "skipped" when
-          # their area was untouched.
+          # These may be legitimately "skipped" when their area was untouched.
           for res in "${{ needs.frontend.result }}" "${{ needs.backend.result }}" "${{ needs.backend-postgres.result }}"; do
             if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
               echo "A build/test job failed ($res)."
               exit 1
             fi
           done
-          # The always-on gate jobs must pass outright.
-          if [ "${{ needs.compose-config.result }}" != "success" ] || [ "${{ needs.version-policy.result }}" != "success" ]; then
-            echo "A required gate job failed."
+          echo "All checks passed (skipped = no changes in that area)."
+
+  # Also a required status check. `npm run check-i18n` itself runs in the
+  # frontend job.
+  i18n-status:
+    name: "Check for Missing i18n Keys"
+    needs: [frontend]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: "Require frontend i18n step to pass"
+        run: |
+          res="${{ needs.frontend.result }}"
+          echo "frontend=$res"
+          # "skipped" means the PR touched no frontend files — nothing to check.
+          if [ "$res" != "success" ] && [ "$res" != "skipped" ]; then
+            echo "The frontend job runs npm run check-i18n and did not pass."
             exit 1
           fi
-          echo "All checks passed (skipped = no changes in that area)."
-          echo "passed=true" >> "$GITHUB_OUTPUT"

@@ -1,8 +1,7 @@
 name: Release E2E
 
 # Reusable: builds the full compose stack and runs the Playwright suite
-# against it. Called by release.yml before a release is published, and by
-# check-build.yml before a manually pushed tag publishes images.
+# against it. Called by release.yml before a release is published.
 
 on:
   workflow_call: {}
