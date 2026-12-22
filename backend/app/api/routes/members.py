@@ -28,7 +28,7 @@ from app.core.exceptions import QuotaExceeded
 from app.core.rate_limit import neighborhood_rate_limiter, search_rate_limiter
 from app.core.request_ip import client_ip
 from app.db.session import get_db
-from app.models import Event, EventMemberLink, Member, SectionMember, Workspace
+from app.models import Member, SectionMember, Workspace
 from app.models.user import User
 from app.schemas.family import (
     MemberCollapsedUpdate,
@@ -75,7 +75,7 @@ from app.services.members.member_search import (
     member_name_search_clause,
 )
 from app.services.members.member_update import update_member as update_member_service
-from app.services.members.member_vitals import event_updates_allowed, sync_vital_event
+from app.services.members.member_vitals import plan_merge_vitals, sync_merged_vitals
 from app.services.provenance import origin_section
 from app.services.saved_views.saved_views import degrade_saved_views_for_member
 from app.services.system.settings_service import get_media_limits
@@ -292,33 +292,6 @@ def update_member_collapsed(
                 member.is_collapsed = p.is_collapsed
 
 
-def _sync_merged_vital_events(db: Session, tree: Workspace, member: Member) -> None:
-    """After a merge re-points event links onto ``member``, drop duplicate
-    birth/death mirror events.
-
-    ``merge_members_in_place`` unions every event link from ``remove`` onto
-    ``keep`` without knowing which are derived vital-event mirrors, so a
-    duplicate birth/death event survives whenever both members had one —
-    ``sync_vital_event`` assumes exactly one per type (#812).
-    """
-    for event_type in ("birth", "death"):
-        mirrors = list(
-            db.scalars(
-                select(Event)
-                .join(EventMemberLink, EventMemberLink.event_id == Event.id)
-                .where(
-                    Event.workspace_id == tree.id,
-                    Event.event_type == event_type,
-                    EventMemberLink.member_id == member.id,
-                )
-                .order_by(Event.id)
-            )
-        )
-        for duplicate in mirrors[1:]:
-            db.delete(duplicate)
-    db.flush()
-
-
 @router.post("/members/merge", response_model=MemberOut)
 def merge_members(
     payload: MemberMergeRequest,
@@ -342,17 +315,11 @@ def merge_members(
     context.require_write_member(db, payload.remove_id, mode="delete")
     keep = get_member_row(db, tree, payload.keep_id)
     remove = get_member_row(db, tree, payload.remove_id)
+    # Which events are the pair's own is only knowable before the merge
+    # re-points every event link onto ``keep``.
+    vitals = plan_merge_vitals(db, tree, keep, remove)
     merged, details = merge_members_in_place(db, tree, keep, remove, payload.fields)
-
-    # Vital-event mirror consistency: dedup always runs (integrity cleanup);
-    # the date/location resync is skipped when the actor can't touch Events,
-    # mirroring update_member's own gating.
-    _sync_merged_vital_events(db, tree, merged)
-    if event_updates_allowed(db, tree, user):
-        sync_vital_event(
-            db, tree, merged, "birth", merged.date_of_birth, merged.birthplace
-        )
-        sync_vital_event(db, tree, merged, "death", merged.date_of_death, merged.cemetery)
+    sync_merged_vitals(db, tree, merged, vitals, user=user)
 
     label = " ".join(filter(None, [merged.first_name, merged.last_name])) or None
     record_activity(
