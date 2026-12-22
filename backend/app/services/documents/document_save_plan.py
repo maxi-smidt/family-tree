@@ -82,7 +82,6 @@ class DocumentSavePlan:
     attachments: list[DocumentUpload]
     removed_rows: list[DocumentFile]
     renames: list[Rename]
-    delete_urls: list[str]
 
 
 def build_save_plan(
@@ -147,13 +146,10 @@ def build_save_plan(
     if is_create:
         check_workspace_quota(db, tree, _estimated_document_bytes(payload))
 
-    delete_urls = [row.url for row in removed_rows if row.kind == "file"]
-
     return DocumentSavePlan(
         is_create=is_create,
         new_links=new_links,
         attachments=attachments,
         removed_rows=removed_rows,
         renames=renames,
-        delete_urls=delete_urls,
     )

@@ -1019,6 +1019,87 @@ describe("useMemberStore — fetchMemberDetail caching", () => {
     expect(WorkspaceService.getMember).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps loaded details across a refresh and a further neighborhood page", async () => {
+    // Real list rows omit these fields.
+    const { additionalData: _, adopted: __, ...surface } = MEMBER_DB_ROW;
+    const listRow = surface as MemberDB;
+    selectTree();
+    mockServiceEmpty();
+    vi.mocked(WorkspaceService.getMembers).mockResolvedValue([listRow]);
+    vi.mocked(WorkspaceService.getMember).mockResolvedValue({
+      ...MEMBER_DB_ROW,
+      additionalData: "Notes",
+      adopted: true,
+    });
+    await useMemberStore.getState().refreshMembers();
+    await useMemberStore.getState().fetchMemberDetail("m1");
+
+    const expected = { additionalData: "Notes", adopted: true };
+    await useMemberStore.getState().refreshMembers();
+    expect(useMemberStore.getState().members[0]).toMatchObject(expected);
+
+    useMemberStore.setState({
+      windowed: true,
+      windowedForTreeId: TREE_ID,
+      focusRootId: "m1",
+      neighborhoodMemberRows: [listRow],
+      neighborhoodCursor: "cursor-1",
+    });
+    await useMemberStore.getState().loadMoreNeighborhood();
+    expect(useMemberStore.getState().members[0]).toMatchObject(expected);
+  });
+
+  it("does not let details read before a save replace the saved values", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+    const saved = { ...MEMBER_DB_ROW, additionalData: "New" };
+    let respond: (row: MemberDB) => void = () => {};
+    vi.mocked(WorkspaceService.getMember)
+      .mockReturnValueOnce(new Promise((resolve) => (respond = resolve)))
+      .mockResolvedValue(saved);
+    vi.mocked(WorkspaceService.updateMember).mockResolvedValue(saved);
+
+    const detail = useMemberStore.getState().fetchMemberDetail("m1");
+    await useMemberStore
+      .getState()
+      .updateMemberPartial("m1", { additionalData: "New" });
+    respond({ ...MEMBER_DB_ROW, additionalData: "Old" });
+    await detail;
+
+    expect(useMemberStore.getState().members[0].additionalData).toBe("New");
+  });
+
+  it("does not undo to a detail value that was never loaded", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+    vi.mocked(WorkspaceService.updateMember).mockResolvedValue(undefined);
+
+    await useMemberStore
+      .getState()
+      .updateMemberPartial("m1", { lastName: "Smith", additionalData: "New" });
+    await useMemberStore.getState().undo();
+
+    expect(WorkspaceService.updateMember).toHaveBeenLastCalledWith(
+      TREE_ID,
+      "m1",
+      { lastName: "Doe" },
+    );
+  });
+
+  it("resolves to undefined when the detail cannot be loaded", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+    vi.mocked(WorkspaceService.getMember).mockRejectedValue(new Error("x"));
+
+    expect(
+      await useMemberStore.getState().fetchMemberDetail("m1"),
+    ).toBeUndefined();
+    expect(useMemberStore.getState().detailLoadedIds.has("m1")).toBe(false);
+  });
+
   it("clear() resets detailLoadedIds", () => {
     useMemberStore.setState({
       members: [{ id: "m1" } as never],
