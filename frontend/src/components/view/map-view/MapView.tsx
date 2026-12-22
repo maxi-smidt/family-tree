@@ -64,11 +64,22 @@ import {
 } from "@/components/ui/empty";
 import { ViewLayout } from "@/components/layout/ViewLayout";
 import { useTranslation } from "react-i18next";
-import { formatDate, formatDateWithFallback } from "@/utils/dateUtils";
+import { formatDate, formatDateWithFallback, getYear } from "@/utils/dateUtils";
 import { getEventTypeLabel, getEventTypeInfo } from "@/types/eventTypes";
 import { GeocodeCandidate, GeocodeResult } from "@/types/geocode";
 import { Member } from "@/types/member";
 import type { Translate } from "@/i18n/types";
+import {
+  familyMoves,
+  lineageOf,
+  type Coordinate,
+} from "@/lib/family-graph/familyMoves";
+import {
+  FamilyMovesLayer,
+  FamilyMovesLegend,
+  highlightedSince,
+} from "./FamilyMovesLayer";
+import { MemberNameLink } from "./MemberNameLink";
 
 // Fix Leaflet default icon paths in bundler environments
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)
@@ -268,10 +279,13 @@ function TypeSwatch({
 
 function FitBounds({
   groups,
+  morePoints,
   fitSignal,
   suppress,
 }: {
   groups: LocationGroup[];
+  // Places without a marker that belong in view, e.g. where a move started.
+  morePoints: Coordinate[];
   fitSignal: number;
   // While a cross-view "show on map" request (#554) is pending/being
   // consumed, `MapFocus` owns the viewport for that one interaction — skip
@@ -299,18 +313,19 @@ function FitBounds({
       lastSignalRef.current = fitSignal;
       return;
     }
-    if (groups.length === 0) return;
+    if (groups.length === 0 && morePoints.length === 0) return;
     const signalChanged = lastSignalRef.current !== fitSignal;
     if (hasFitRef.current && !signalChanged) return;
     const points = groups
       .filter((g) => g.coord.lat !== null && g.coord.lon !== null)
-      .map((g) => [g.coord.lat!, g.coord.lon!] as [number, number]);
+      .map((g) => [g.coord.lat!, g.coord.lon!] as [number, number])
+      .concat(morePoints.map(({ lat, lon }) => [lat, lon]));
     if (points.length > 0) {
       map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 10 });
       hasFitRef.current = true;
       lastSignalRef.current = fitSignal;
     }
-  }, [groups, map, fitSignal, suppress]);
+  }, [groups, morePoints, map, fitSignal, suppress]);
   return null;
 }
 
@@ -374,33 +389,6 @@ function MapFocus({
   }, [focus, groups, coords, map, markerRefs, onConsumed]);
 
   return null;
-}
-
-// Renders a member's name as a clickable inline button that jumps to them in
-// the tree view. Kept separate so both member-based and event popup items can
-// share the same look/behavior.
-function MemberNameLink({
-  id,
-  name,
-  title,
-  onShowMember,
-}: {
-  id: string;
-  name: string;
-  title: string;
-  onShowMember: (memberId: string) => void;
-}) {
-  return (
-    <button
-      type="button"
-      className="underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
-      title={title}
-      aria-label={title}
-      onClick={() => onShowMember(id)}
-    >
-      {name}
-    </button>
-  );
 }
 
 // A member-based popup line (birthplace/hometown/cemetery/places-lived): the
@@ -877,6 +865,7 @@ export const MapView = () => {
     useState<LocationType[]>(LOCATION_TYPES);
   const [fitSignal, setFitSignal] = useState(0);
   const [showLifePath, setShowLifePath] = useState(true);
+  const [showMoves, setShowMoves] = useState(false);
   const [asOfYear, setAsOfYear] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   // Whether the user has moved the always-visible time slider off its default
@@ -1013,13 +1002,15 @@ export const MapView = () => {
     }
   }, [pendingMapFocus]);
 
+  // Family moves compare birthplaces, whether or not those have markers.
+  const birthplacesNeeded =
+    showMoves || visibleLocationTypeSet.has("birthplace");
+
   // Gather visible location strings from all sources for geocoding
   const allLocations = useMemo(() => {
     const locs = new Set<string>();
     for (const m of members) {
-      if (visibleLocationTypeSet.has("birthplace") && m.birthplace) {
-        locs.add(m.birthplace);
-      }
+      if (birthplacesNeeded && m.birthplace) locs.add(m.birthplace);
       if (visibleLocationTypeSet.has("hometown") && m.hometown) {
         locs.add(m.hometown);
       }
@@ -1038,7 +1029,7 @@ export const MapView = () => {
       }
     }
     return [...locs];
-  }, [members, events, visibleLocationTypeSet]);
+  }, [members, events, visibleLocationTypeSet, birthplacesNeeded]);
 
   useEffect(() => {
     if (allLocations.length > 0) resolveLocations(allLocations);
@@ -1265,6 +1256,38 @@ export const MapView = () => {
     isPointDateVisible,
   ]);
 
+  // Family moves: arcs from parents' birthplaces to their children's, growing
+  // with the time slider. With a person selected, only their direct line.
+  const moves = useMemo(() => {
+    if (!showMoves) return null;
+    const locate = (location: string): Coordinate | null => {
+      const c = coords.get(location);
+      if (!c?.resolved || c.lat === null || c.lon === null) return null;
+      return { lat: c.lat, lon: c.lon };
+    };
+    const line =
+      selectedMemberId === "all" ? null : lineageOf(members, selectedMemberId);
+    return familyMoves(
+      line ? members.filter((m) => line.has(m.id)) : members,
+      locate,
+      (child) => isPointDateVisible(child.date.birth),
+    );
+  }, [showMoves, selectedMemberId, members, coords, isPointDateVisible]);
+  const movesSince = moves
+    ? highlightedSince(moves, getYear(effectiveDateTo) ?? maxYear)
+    : null;
+  const movePlaces = useMemo(
+    () => moves?.moves.flatMap(({ from, to }) => [from, to]) ?? [],
+    [moves],
+  );
+  const mapEmpty = locationGroups.length === 0 && movePlaces.length === 0;
+
+  const toggleMoves = (show: boolean) => {
+    setShowMoves(show);
+    // Bring both ends of every arc into view.
+    if (show) setFitSignal((s) => s + 1);
+  };
+
   // Leaflet renders the polyline into an SVG overlay, where a raw
   // `var(--token)` string is not guaranteed to resolve as a `stroke` value.
   // Resolve an existing map accent token to a concrete color string once.
@@ -1303,7 +1326,7 @@ export const MapView = () => {
 
     for (const m of members) {
       const name = getMemberLabel(m);
-      if (visibleLocationTypeSet.has("birthplace") && m.birthplace) {
+      if (birthplacesNeeded && m.birthplace) {
         addUsage(m.birthplace, {
           kind: "member",
           fieldLabelKey: "legend-birthplace",
@@ -1358,7 +1381,15 @@ export const MapView = () => {
       location,
       usages,
     }));
-  }, [allLocations, coords, members, events, visibleLocationTypeSet, i18n.t]);
+  }, [
+    allLocations,
+    coords,
+    members,
+    events,
+    visibleLocationTypeSet,
+    birthplacesNeeded,
+    i18n.t,
+  ]);
 
   const noLocationTypesVisible = visibleLocationTypes.length === 0;
 
@@ -1496,19 +1527,29 @@ export const MapView = () => {
               </span>
             </label>
           )}
+          <label className="flex shrink-0 items-center gap-2">
+            <Switch
+              checked={showMoves}
+              onCheckedChange={toggleMoves}
+              aria-label={t("show-moves")}
+            />
+            <span className="text-sm text-muted-foreground">
+              {t("show-moves")}
+            </span>
+          </label>
         </div>
       }
     >
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
-          {locationGroups.length === 0 && loading && !noLocationTypesVisible ? (
+          {mapEmpty && loading && !noLocationTypesVisible ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
               <Spinner className="size-6 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">
                 {t("resolving-locations")}
               </p>
             </div>
-          ) : locationGroups.length === 0 ? (
+          ) : mapEmpty ? (
             <Empty className="min-h-0 flex-1">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -1549,6 +1590,7 @@ export const MapView = () => {
                 />
                 <FitBounds
                   groups={locationGroups}
+                  morePoints={movePlaces}
                   fitSignal={fitSignal}
                   suppress={pendingMapFocus !== null}
                 />
@@ -1572,6 +1614,14 @@ export const MapView = () => {
                       }}
                     />
                   )}
+                {moves && (
+                  <FamilyMovesLayer
+                    moves={moves}
+                    since={movesSince}
+                    t={t}
+                    onShowMember={showMemberInTree}
+                  />
+                )}
                 <MarkerClusterGroup
                   showCoverageOnHover={false}
                   spiderfyOnMaxZoom
@@ -1676,13 +1726,16 @@ export const MapView = () => {
                 variant="outline"
                 size="icon"
                 className="absolute top-3 right-3 z-[500] shadow-sm"
-                disabled={locationGroups.length === 0}
+                disabled={mapEmpty}
                 onClick={() => setFitSignal((s) => s + 1)}
                 aria-label={t("fit-to-markers")}
                 title={t("fit-to-markers")}
               >
                 <LocateFixed />
               </Button>
+              {moves && (
+                <FamilyMovesLegend moves={moves} since={movesSince} t={t} />
+              )}
             </div>
           )}
 
