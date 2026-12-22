@@ -1,0 +1,31 @@
+name: Dependency Review
+
+# Blocks PRs that introduce a dependency with a known critical vulnerability.
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: "Dependency Review"
+    # Needs the dependency graph, which private personal repos don't have.
+    if: ${{ !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: "Checkout Code"
+        uses: actions/checkout@v7
+
+      - name: "Review dependency changes"
+        uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: critical

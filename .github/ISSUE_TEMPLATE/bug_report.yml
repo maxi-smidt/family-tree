@@ -17,9 +17,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for taking the time to report a bug! Please fill out the information below to help GitHub Copilot and maintainers understand and fix the issue.
-
-        💡 **Tip for Copilot**: The more specific you are about file paths, error messages, and expected behavior, the better Copilot can assist in fixing the issue.
+        Thanks for taking the time to report a bug! Please fill out the information below so it can be understood and fixed.
 
   - type: textarea
     id: description
@@ -37,7 +35,7 @@ body:
       label: Steps to Reproduce
       description: Detailed steps to reproduce the behavior
       placeholder: |
-        1. Open the Family Tree application
+        1. Open a workspace in the tree view
         2. Click on 'Add Member' button
         3. Fill in the member details (Name: John Doe, Birth Date: 1990-01-01)
         4. Click 'Save'
@@ -73,13 +71,13 @@ body:
       label: Environment
       description: Please provide information about your environment
       placeholder: |
-        - OS: [e.g., Windows 11, macOS 14.0, Ubuntu 22.04]
-        - App Version: [e.g., 0.1.14 - found in About dialog or package.json]
-        - Database: [e.g., new database, imported database]
+        - Browser and OS: [e.g., Firefox 145 on Windows 11, Safari on iPhone]
+        - App version: [e.g., 2.4.2 - shown at the bottom of the sidebar]
+        - Data: [e.g., new workspace, imported from GEDCOM]
       value: |
-        - OS: 
-        - App Version: 
-        - Database:
+        - Browser and OS: 
+        - App version: 
+        - Data:
     validations:
       required: true
 
@@ -87,27 +85,12 @@ body:
     id: logs
     attributes:
       label: Error Messages / Console Logs
-      description: |
-        Include any error messages, console logs, or stack traces. 
-        💡 For Copilot: Console logs can be found in DevTools (Ctrl+Shift+I / Cmd+Option+I in dev mode)
+      description: Include any error messages, console logs, or stack traces.
       placeholder: |
         Paste error messages or logs here. Include:
         - Browser console errors (F12 DevTools)
-        - Rust/Tauri logs from terminal (if running in dev mode)
+        - Backend logs (docker compose logs backend)
       render: shell
-
-  - type: textarea
-    id: files
-    attributes:
-      label: Relevant Files/Components
-      description: |
-        If you know which files or components might be affected, list them here.
-        💡 For Copilot: This helps identify where to look for the bug.
-      placeholder: |
-        Examples:
-        - src/components/shared/dialog/MemberDetailDialog.tsx
-        - src/hooks/useFamilyStore.ts (addMember action)
-        - src/services/TreeService.ts
 
   - type: textarea
     id: screenshots
