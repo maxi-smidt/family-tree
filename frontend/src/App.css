@@ -380,6 +380,12 @@
   color: var(--muted-foreground);
 }
 
+/* React Flow follows the app theme and paints its own dark backdrop; the canvas
+   colour comes from the page. */
+.ft-tree-canvas {
+  --xy-background-color: transparent;
+}
+
 /* Keep React Flow's attribution quiet on the warm canvas (both themes). */
 .ft-tree-canvas .react-flow__attribution {
   background: transparent;

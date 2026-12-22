@@ -668,7 +668,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       return;
     }
     const frame = requestAnimationFrame(() => {
-      fitViewToAllNodes(rfInstance, 0.2);
+      fitViewToAllNodes(rfInstance);
       previousFocusRef.current = focusKey;
     });
     return () => cancelAnimationFrame(frame);

@@ -1,4 +1,5 @@
 import { RelationTypeDB } from "@/types/member";
+import type { Translate } from "@/i18n/types";
 
 /**
  * Resolve the display label for a relation type using the precedence:
@@ -12,7 +13,7 @@ import { RelationTypeDB } from "@/types/member";
  */
 export function resolveRelationLabel(
   type: RelationTypeDB,
-  tRelation: (key: string, opts?: Record<string, unknown>) => string,
+  tRelation: Translate,
 ): string {
   if (type.label) return type.label;
   return tRelation(type.id, { defaultValue: type.description ?? type.id });

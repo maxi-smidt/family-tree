@@ -1,7 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import type { Node } from "@xyflow/react";
 import { NODE_HEIGHT, NODE_WIDTH } from "@/constants";
-import { computeNodesBounds } from "./flowFit";
+import { computeNodesBounds, fitViewToAllNodes } from "./flowFit";
 
 function node(
   partial: Partial<Node> & { id: string; position: { x: number; y: number } },
@@ -57,5 +57,20 @@ describe("computeNodesBounds", () => {
         node({ id: "hidden", position: { x: 5000, y: 5000 }, hidden: true }),
       ]),
     ).toEqual({ x: 0, y: 0, width: 500, height: 400 });
+  });
+});
+
+describe("fitViewToAllNodes", () => {
+  it("frames every node with a margin relative to the canvas size", () => {
+    const fitBounds = vi.fn();
+    const nodes = [node({ id: "a", position: { x: 0, y: 0 } })];
+
+    fitViewToAllNodes({ getNodes: () => nodes, fitBounds });
+
+    // A bare number would be read as pixels and leave no visible margin.
+    expect(fitBounds).toHaveBeenCalledWith(
+      { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT },
+      { padding: expect.stringMatching(/%$/) },
+    );
   });
 });

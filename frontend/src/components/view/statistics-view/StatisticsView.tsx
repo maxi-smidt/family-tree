@@ -29,8 +29,7 @@ import {
   NamesCard,
   RankedCard,
 } from "./widgets";
-
-type T = (key: string, opts?: Record<string, unknown>) => string;
+import type { Translate } from "@/i18n/types";
 
 /** Names shared by at least two people — a list of ones says nothing. */
 const recurring = (names: NameCount[]) =>
@@ -39,7 +38,7 @@ const recurring = (names: NameCount[]) =>
 const joinName = (first: string | null, last: string | null) =>
   [first, last].filter(Boolean).join(" ");
 
-function KpiRow({ report, t }: { report: StatisticsReport; t: T }) {
+function KpiRow({ report, t }: { report: StatisticsReport; t: Translate }) {
   const total = report.total_members;
   const living = report.living_count ?? 0;
   const longest = report.longest_lives?.[0];
