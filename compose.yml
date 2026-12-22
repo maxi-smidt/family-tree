@@ -1,16 +1,19 @@
-# Family Tree — full web application stack, built from source.
+# Family Tree — the web application (published images).
+#
+# This is the file to deploy: put it next to a .env (see .env.example) and run
+# `docker compose up -d`. In a checkout of the repo, compose.override.yml is
+# picked up as well and builds the images from source instead.
 #
 # PostgreSQL is NOT part of this stack (as is common for e.g. Unraid apps):
 # run your own Postgres and point the backend at it via the .env file
-# (POSTGRES_* values or a full DATABASE_URL). For development,
-# `docker compose -f docker-compose.dev.yml up -d db` starts a local Postgres.
+# (POSTGRES_* values or a full DATABASE_URL).
 # Redis is also external — set REDIS_URL in your .env to enable it (optional).
 #
-# Configure via a .env file next to this one (see .env.example). The headline
-# settings:
+# The headline settings:
 #   UI_PORT        host port the web UI is served on
 #   APP_DATA_PATH  host path for application data (backend appdata: exports, logs)
 #   DATA_PATH      host path for the "real" data (member photos, gallery media)
+#   APP_IMAGE_TAG  app image tag for both frontend and backend
 #   POSTGRES_*     where to reach your PostgreSQL instance
 #   REDIS_URL      optional external Redis (leave unset to run without Redis)
 #
@@ -20,7 +23,7 @@
 
 services:
   backend:
-    build: ./backend
+    image: ghcr.io/maxi-smidt/family-tree-backend:${APP_IMAGE_TAG:-latest}
     environment:
       ENVIRONMENT: production
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in your .env}
@@ -38,6 +41,7 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:${UI_PORT:-8080}}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:${UI_PORT:-8080}}
       ALLOW_SELF_REGISTRATION: ${ALLOW_SELF_REGISTRATION:-false}
+      NEIGHBORHOOD_QUERY_TIMEOUT_MS: ${NEIGHBORHOOD_QUERY_TIMEOUT_MS:-5000}
       MATRICULA_MAX_REQUESTS: ${MATRICULA_MAX_REQUESTS:-10}
       MATRICULA_RATE_LIMIT_WINDOW_SECONDS: ${MATRICULA_RATE_LIMIT_WINDOW_SECONDS:-60}
       FIRST_ADMIN_USERNAME: ${FIRST_ADMIN_USERNAME:-admin}
@@ -68,9 +72,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
+    image: ghcr.io/maxi-smidt/family-tree-frontend:${APP_IMAGE_TAG:-latest}
     # Not service_healthy: nginx must be up (serving the SPA's maintenance
     # screen) for as long as a v2 startup migration keeps the backend's
     # /health/ready failing, potentially minutes (#1020) — gating frontend

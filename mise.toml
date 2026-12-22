@@ -1,0 +1,75 @@
+# Local development: tool versions and commands. See "Local development" in
+# README.md, or run `mise tasks` for the list of commands.
+
+[tools]
+node = "24"
+uv = "0.14" # also installs the Python version from backend/.python-version
+
+[tasks.install]
+description = "Install all dev dependencies (git hooks, frontend, backend)"
+run = [
+  "npm ci",
+  "npm ci --prefix frontend",
+  "uv sync --directory backend --frozen",
+]
+
+[tasks.up]
+description = "Start Postgres and Redis in Docker"
+run = "docker compose -f compose.dev.yml up -d --wait"
+
+[tasks.down]
+description = "Stop Postgres and Redis (keeps the data)"
+run = "docker compose -f compose.dev.yml down"
+
+[tasks.backend]
+description = "Run the backend on http://localhost:8000, reloading on changes"
+depends = ["up"]
+dir = "backend"
+run = "uv run uvicorn app.main:app --port 8000 --reload --reload-dir app --reload-dir alembic"
+
+[tasks.frontend]
+description = "Run the frontend on http://localhost:1420, reloading on changes"
+dir = "frontend"
+run = "npm run dev"
+
+[tasks.dev]
+description = "Run Postgres, Redis, backend and frontend together"
+depends = ["backend", "frontend"]
+
+[tasks.check]
+description = "Run the frontend and backend checks that CI runs"
+depends = ["check:frontend", "check:backend"]
+
+[tasks."check:frontend"]
+description = "Build, test and lint the frontend"
+dir = "frontend"
+run = [
+  "npm run build",
+  "npm run check-bundle-size",
+  "npx vitest run",
+  "npm run check-i18n",
+  "npm run check-no-any",
+]
+
+[tasks."check:backend"]
+description = "Lint and test the backend"
+dir = "backend"
+run = [
+  "uv run ruff check",
+  "uv run pytest -n auto",
+]
+
+[tasks.e2e]
+description = "Build the app and run the Playwright suite against it"
+run = """
+set -e
+npm ci --prefix e2e
+npm exec --prefix e2e -- playwright install chromium
+trap 'docker compose down -v' EXIT
+docker compose up --build -d --wait
+cd e2e && npx playwright test
+"""
+
+[tasks.e2e.env]
+COMPOSE_FILE = "compose.yml:compose.override.yml:compose.ci.yml"
+COMPOSE_ENV_FILES = "e2e/stack.env"
