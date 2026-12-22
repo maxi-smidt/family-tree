@@ -195,6 +195,21 @@ def test_authentik_admin_revoked_when_not_in_group(db):
     assert result.is_admin is False, "admin should be revoked after leaving the group"
 
 
+def test_blank_admin_group_leaves_admins_alone(db, monkeypatch):
+    """A blank AUTHENTIK_ADMIN_GROUP turns the sync off in both directions."""
+    monkeypatch.setattr(settings, "AUTHENTIK_ADMIN_GROUP", "")
+    for name, is_admin in (("oidc-admin", True), ("oidc-user", False)):
+        user = make_user(db, name, is_admin=is_admin)
+        user.auth_provider = "authentik"
+        user.oauth_subject = f"authentik|{name}"
+        db.commit()
+
+        result = _provision_user(db, {"sub": user.oauth_subject, "groups": [""]})
+
+        assert result is not None
+        assert result.is_admin is is_admin
+
+
 def test_local_admin_not_affected_by_oidc_login(db):
     """Local admin account retains admin even when matched by email via OIDC."""
     _ = make_user(db, "local-admin", is_admin=True)
