@@ -136,9 +136,9 @@ jobs:
     defaults:
       run:
         working-directory: backend
-    # tests/test_alembic_postgres.py needs a real Postgres — the rest of the
+    # The tests/test_*_postgres.py files need a real Postgres — the rest of the
     # suite runs on SQLite (see the "backend" job above) and never exercises
-    # the real `alembic upgrade head` path. Throwaway credentials, matching
+    # the real `alembic upgrade head` path or concurrent transactions. Throwaway credentials, matching
     # docker-compose.dev.yml.
     services:
       postgres:
@@ -167,14 +167,14 @@ jobs:
       - name: "Install dependencies"
         run: uv sync --frozen
 
-      - name: "Real-Postgres Alembic suite"
+      - name: "Real-Postgres suites (Alembic + backups)"
         env:
           POSTGRES_HOST: localhost
           POSTGRES_PORT: 5432
           POSTGRES_USER: familytree
           POSTGRES_PASSWORD: familytree
           POSTGRES_DB: familytree
-        run: uv run pytest tests/test_alembic_postgres.py -v
+        run: uv run pytest tests/test_alembic_postgres.py tests/test_backup_postgres.py -v
 
   compose-config:
     name: "Compose backend env propagation"

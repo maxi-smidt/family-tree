@@ -49,3 +49,19 @@ def statement_timeout(db: Session, milliseconds: int) -> Iterator[None]:
         if _is_query_canceled(exc):
             raise QueryTimeoutError() from exc
         raise
+
+
+def disable_timeouts(db: Session) -> None:
+    """Lift every server-side time limit for the rest of this transaction.
+
+    For long maintenance reads such as a backup, which would otherwise be cut
+    off by limits an operator set for normal requests. Goes through
+    ``pg_settings`` because ``transaction_timeout`` only exists on Postgres 17+.
+    """
+    db.execute(
+        text(
+            "SELECT set_config(name, '0', true) FROM pg_settings WHERE name IN "
+            "('statement_timeout', 'idle_in_transaction_session_timeout', "
+            "'transaction_timeout')"
+        )
+    )

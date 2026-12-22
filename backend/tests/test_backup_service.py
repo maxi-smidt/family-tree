@@ -1323,3 +1323,41 @@ def test_streaming_backup_from_before_newer_tables_restores(db, tmp_path, monkey
     )
 
     assert db.get(Member, "member-1") is not None
+
+
+def test_media_deleted_during_a_backup_is_logged_not_fatal(
+    db, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUP_DIR", tmp_path / "backups")
+    tree = make_tree(db, make_user(db, "admin", is_admin=True))
+    for name in ("deleted", "kept"):
+        add_member(
+            db,
+            tree,
+            name,
+            image_data=f"{settings.API_PREFIX}/media/{tree.id}/{name}.jpg",
+        )
+    tree_media = tmp_path / "media" / tree.id
+    tree_media.mkdir(parents=True)
+    for name in ("deleted.jpg", "kept.jpg"):
+        (tree_media / name).write_bytes(b"photo")
+
+    iter_media_files = backup_service._iter_media_files
+
+    def _delete_after_listing(root):
+        for path in iter_media_files(root):
+            if path.name == "deleted.jpg":
+                path.unlink()
+            yield path
+
+    monkeypatch.setattr(backup_service, "_iter_media_files", _delete_after_listing)
+
+    with caplog.at_level("WARNING", logger="app.backup_service"):
+        record = backup_service.create_backup(db)
+
+    assert record.status == "success", record.error
+    manifest = backup_service.verify_archive(backup_service.BACKUP_DIR / record.filename)
+    assert manifest["media_count"] == 1
+    assert "1 media reference(s) without a file" in caplog.text
+    assert f"{tree.id}/deleted.jpg" in caplog.text
