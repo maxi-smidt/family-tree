@@ -444,8 +444,74 @@ def _drop_legacy_feature_metadata(bundle_dict: dict[str, Any]) -> dict[str, Any]
     return bundle_dict
 
 
+class _ReferenceChecker:
+    """Checks that foreign keys between backed-up tables resolve in a backup.
+
+    Rows must be fed in archive order. That order is parent tables first (see
+    BACKUP_MODELS) and is also the order a restore inserts them in, so a
+    parent that has not been seen yet is one the restore would fail on.
+
+    Only the key values of referenced tables are kept, never whole rows.
+    References with a NULL column and references to tables that are not part
+    of a backup are ignored, like the database itself would.
+    """
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[str, tuple[str, ...]], set[tuple[Any, ...]]] = {}
+        # table -> [(own columns, parent table, parent columns)]
+        self._references: dict[
+            str, list[tuple[tuple[str, ...], str, tuple[str, ...]]]
+        ] = {name: [] for name in _MODEL_BY_TABLE}
+        for name, model in _MODEL_BY_TABLE.items():
+            for constraint in model.__table__.foreign_key_constraints:
+                parent = constraint.referred_table.name
+                if parent not in _MODEL_BY_TABLE:
+                    continue
+                parent_columns = tuple(fk.column.name for fk in constraint.elements)
+                self._references[name].append(
+                    (tuple(constraint.column_keys), parent, parent_columns)
+                )
+                self._seen[(parent, parent_columns)] = set()
+
+    @staticmethod
+    def _key(
+        table: str, row: dict[str, Any], columns: tuple[str, ...]
+    ) -> tuple[Any, ...] | None:
+        values = tuple(row.get(column) for column in columns)
+        if any(value is None for value in values):
+            return None
+        if not all(isinstance(value, (str, int)) for value in values):
+            raise BackupValidationError(f"Backup contains a malformed row for {table}")
+        return values
+
+    def add_rows(self, table: str, rows: list[Any]) -> None:
+        if not all(isinstance(row, dict) for row in rows):
+            raise BackupValidationError(f"Backup contains a malformed row for {table}")
+        for (parent, columns), seen in self._seen.items():
+            if parent == table:
+                seen.update(
+                    key
+                    for row in rows
+                    if (key := self._key(table, row, columns)) is not None
+                )
+        for columns, parent, parent_columns in self._references[table]:
+            seen = self._seen[(parent, parent_columns)]
+            for row in rows:
+                key = self._key(table, row, columns)
+                if key is not None and key not in seen:
+                    reference = ", ".join(
+                        f"{column}={value}"
+                        for column, value in zip(columns, key, strict=True)
+                    )
+                    raise BackupValidationError(
+                        f"Backup is inconsistent and cannot be restored: a row in "
+                        f"{table} refers to a row in {parent} that is missing from "
+                        f"the backup ({reference})"
+                    )
+
+
 def validate_bundle(bundle: BackupBundle | dict[str, Any]) -> BackupBundle:
-    """Validate format, all table counts, and every embedded media hash.
+    """Validate format, table counts, media hashes, and references between rows.
 
     Accepts either a ``BackupBundle`` model or a raw dict (e.g. decrypted from
     an existing file). Returns the validated model.
@@ -468,6 +534,10 @@ def validate_bundle(bundle: BackupBundle | dict[str, Any]) -> BackupBundle:
     for name, rows in bundle.tables.items():
         if bundle.manifest.table_row_counts.get(name) != len(rows):
             raise BackupValidationError(f"Backup row count does not match for {name}")
+
+    references = _ReferenceChecker()
+    for model in BACKUP_MODELS:
+        references.add_rows(model.__tablename__, bundle.tables[model.__tablename__])
 
     return bundle
 
@@ -823,13 +893,15 @@ def _consume_streaming_archive(
     With both ``None`` this is a pure self-verify pass: it never writes to
     disk or touches the database, only recomputing counts and media hashes
     from the decrypted frames and checking them against the archive's own
-    manifest. Bounded to O(one frame) of memory, regardless of the archive's
-    total size. Returns the manifest record on success.
+    manifest, and checking that references between rows resolve. Bounded to
+    one frame of memory plus the ids that other rows can refer to. Returns
+    the manifest record on success.
     """
     seen_meta = False
     manifest_record: dict[str, Any] | None = None
     table_counts: dict[str, int] = dict.fromkeys(_expected_table_names(), 0)
     row_count_total = 0
+    references = _ReferenceChecker()
     media = _MediaStager(staging_root)
 
     try:
@@ -867,6 +939,7 @@ def _consume_streaming_archive(
                 if table in DROPPED_TABLES:
                     continue
                 table_counts[table] += len(rows)
+                references.add_rows(table, rows)
                 if db is not None:
                     _insert_row_batch(db, table, rows)
             elif kind == "media":
@@ -896,7 +969,8 @@ def _consume_streaming_archive(
 def verify_archive(filepath: Path) -> dict[str, Any]:
     """Stream-validate a completed archive without touching the database or media.
 
-    Used to self-verify a freshly written backup.
+    Used to self-verify a freshly written backup, and to check an archive
+    before a restore changes anything.
     """
     return _consume_streaming_archive(filepath, db=None, staging_root=None)
 
@@ -1163,6 +1237,9 @@ def restore_streaming_backup(
         raise RestoreTargetNotEmptyError(
             "Restore target is not empty; use replace=True only for deliberate recovery"
         )
+    # Read the archive once in full first, so a damaged or inconsistent one is
+    # refused before any existing data is touched.
+    verify_archive(filepath)
 
     restore_id = new_uuid()
     staging = target_media.with_name(f"{target_media.name}.restore-stage-{restore_id}")
