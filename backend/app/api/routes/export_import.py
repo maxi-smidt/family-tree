@@ -398,9 +398,26 @@ def _saved_view_position_rows(
 # for the same rule applied to the legacy (pre-identity-link) bridge pointer.
 
 
+async def _read_import_file(file: UploadFile) -> bytes:
+    """Read an import into memory, refusing one above the configured size.
+
+    Checked against the size the multipart parser counted before anything is
+    read, and again while reading, so an oversized file never fills memory.
+    """
+    limit = settings.MAX_IMPORT_UPLOAD_MB * 1024 * 1024
+    if file.size is None or file.size <= limit:
+        blob = await file.read(limit + 1)
+        if len(blob) <= limit:
+            return blob
+    raise HTTPException(
+        status_code=413,
+        detail=f"File exceeds the {settings.MAX_IMPORT_UPLOAD_MB} MB limit.",
+    )
+
+
 @router.post("/import/inspect")
-async def inspect_import(file: UploadFile, db: Session = Depends(get_db)):
-    blob = await file.read()
+async def inspect_import(file: UploadFile, _user: User = Depends(get_current_user)):
+    blob = await _read_import_file(file)
     try:
         if crypto_export.is_password_protected(blob):
             return {
@@ -434,7 +451,7 @@ async def import_tree(
     db: Session = Depends(get_db),
     background_tasks: BackgroundTasks = BackgroundTasks(),
 ):
-    blob = await file.read()
+    blob = await _read_import_file(file)
     # Validate synchronously so bad/future files get an immediate error response.
     try:
         bundle = cast(
@@ -519,7 +536,7 @@ async def import_tree_gedcom(
     background_tasks: BackgroundTasks = BackgroundTasks(),
 ) -> JobStarted:
     """Import a GEDCOM 5.5.1 file into a new tree owned by the current user."""
-    raw = await file.read()
+    raw = await _read_import_file(file)
     text = await run_in_threadpool(gedcom.decode_gedcom_bytes, raw)
 
     try:

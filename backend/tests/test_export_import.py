@@ -1,9 +1,14 @@
+import asyncio
 import base64
 import io
+from unittest.mock import patch
 
+import pytest
+from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
 
-from app.api.routes.export_import import BUNDLE_VERSION
+from app.api.routes.export_import import BUNDLE_VERSION, _read_import_file
+from app.core.config import settings
 from app.models import (
     GalleryImage,
     GalleryMemberLink,
@@ -1095,3 +1100,46 @@ def test_native_export_import_preserves_synthetic_saved_view_anchor(client, db):
     ]
 
 
+def test_inspect_needs_a_signed_in_user(client, db):
+    owner = make_user(db, "inspect-owner")
+    tree = make_tree(db, owner, "Inspect")
+    blob = client.post(
+        f"{API}/workspaces/{tree.id}/export", headers=auth(owner), json={}
+    ).content
+    files = {"file": ("tree.treedb", blob, "application/octet-stream")}
+    assert client.post(f"{API}/workspaces/import/inspect", files=files).status_code == 401
+
+
+@pytest.mark.parametrize(
+    ("path", "filename"),
+    [
+        ("import/inspect", "tree.treedb"),
+        ("import", "tree.treedb"),
+        ("import-gedcom", "tree.ged"),
+    ],
+)
+def test_import_files_are_size_limited(client, db, monkeypatch, path, filename):
+    """An oversized upload is refused before it is read into memory."""
+    owner = make_user(db, "limited-owner")
+    monkeypatch.setattr(settings, "MAX_IMPORT_UPLOAD_MB", 1)
+    url = f"{API}/workspaces/{path}"
+    limit = 1024 * 1024
+
+    def send(size: int):
+        files = {"file": (filename, b"0" * size, "application/octet-stream")}
+        return client.post(url, headers=auth(owner), files=files)
+
+    assert send(limit).status_code != 413
+    with patch("starlette.datastructures.UploadFile.read") as read:
+        assert send(limit + 1).status_code == 413
+    read.assert_not_called()
+
+
+def test_import_reader_never_reads_past_the_limit(monkeypatch):
+    """A size the parser didn't count doesn't lift the limit."""
+    monkeypatch.setattr(settings, "MAX_IMPORT_UPLOAD_MB", 1)
+    stream = io.BytesIO(b"0" * (3 * 1024 * 1024))
+    with pytest.raises(HTTPException) as caught:
+        asyncio.run(_read_import_file(UploadFile(stream, size=None)))
+    assert caught.value.status_code == 413
+    assert stream.tell() == 1024 * 1024 + 1
