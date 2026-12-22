@@ -6,16 +6,14 @@ import {
   useEffect,
 } from "react";
 import {
-  applyEdgeChanges,
-  applyNodeChanges,
   Connection,
   Edge,
-  EdgeChange,
-  EdgeRemoveChange,
+  EdgeChangeset,
   Node,
-  NodeChange,
-  NodePositionChange,
+  NodeChangeset,
   OnSelectionChangeParams,
+  PositionChange,
+  RemoveChange,
 } from "@xyflow/react";
 import { Member, RelationType } from "@/types/member";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -59,7 +57,7 @@ export const useFlowInteractions = (
   const debouncedSave = useRef(debounce(processUpdates, 1000)).current;
 
   const changeMemberPosition = useCallback(
-    (change: NodePositionChange) => {
+    (change: PositionChange) => {
       // Union nodes are ephemeral — never persist their positions.
       if (change.position && !change.id.startsWith("union-")) {
         pendingUpdates.current[change.id] = change.position;
@@ -87,12 +85,14 @@ export const useFlowInteractions = (
   );
 
   const onNodesChange = useCallback(
-    (changes: NodeChange[]) => {
+    (changeset: NodeChangeset<Node>) => {
+      const changes = [...changeset];
       const removeChanges = changes.filter((c) => c.type === "remove");
       const otherChanges = changes.filter((c) => c.type !== "remove");
 
       if (otherChanges.length > 0) {
-        setNodes((nds) => applyNodeChanges(otherChanges, nds));
+        const applied = new NodeChangeset<Node>(otherChanges);
+        setNodes((nds) => applied.applyTo(nds));
         otherChanges.forEach((change) => {
           if (change.type === "position") changeMemberPosition(change);
         });
@@ -121,7 +121,7 @@ export const useFlowInteractions = (
   );
 
   const removeMemberEdge = useCallback(
-    async (change: EdgeRemoveChange) => {
+    async (change: RemoveChange) => {
       // Couple relations and two-parent child links are drawn through a union
       // node, so their edge ids are "ue:<unionId>:left|right" (the couple) or
       // "ue:<unionId>:child:<childId>" (a shared child). The union/member ids
@@ -200,7 +200,7 @@ export const useFlowInteractions = (
   );
 
   const removeMemberEdges = useCallback(
-    async (changes: EdgeRemoveChange[]) => {
+    async (changes: RemoveChange[]) => {
       try {
         // One keypress is one undo step, however many records it touched.
         const entry = await runHistoryGroup(async () => {
@@ -222,12 +222,10 @@ export const useFlowInteractions = (
   );
 
   const onEdgesChange = useCallback(
-    (changes: EdgeChange[]) => {
-      const removeChanges = changes.filter(
-        (c): c is EdgeRemoveChange => c.type === "remove",
-      );
+    (changes: EdgeChangeset<Edge>) => {
+      const removeChanges = [...changes].filter((c) => c.type === "remove");
       if (removeChanges.length > 0) void removeMemberEdges(removeChanges);
-      setEdges((edgeSnapshot) => applyEdgeChanges(changes, edgeSnapshot));
+      setEdges((edgeSnapshot) => changes.applyTo(edgeSnapshot));
     },
     [removeMemberEdges, setEdges],
   );

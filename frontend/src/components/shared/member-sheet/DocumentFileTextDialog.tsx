@@ -87,6 +87,7 @@ import {
   type CitationDraft,
 } from "@/components/shared/evidence/CitationDialog";
 import { useCanEditEvidence } from "@/components/shared/evidence/useCanEditEvidence";
+import type { Translate } from "@/i18n/types";
 
 const CITATION_HIGHLIGHT = "document-citation";
 const CITATION_FOCUS_HIGHLIGHT = "document-citation-focus";
@@ -132,10 +133,7 @@ interface DocumentFileTextDialogProps {
   focusCitationId?: string | null;
 }
 
-function sourceLine(
-  t: (key: string, options?: Record<string, unknown>) => string,
-  text: DocumentFileText,
-): string {
+function sourceLine(t: Translate, text: DocumentFileText): string {
   return text.model
     ? t("source-ai-model", { model: text.model })
     : t("source-ai");

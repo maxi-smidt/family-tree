@@ -1,4 +1,4 @@
-import { useStore } from "@xyflow/react";
+import { useViewportStore } from "@xyflow/react";
 import { NODE_HEIGHT } from "@/constants";
 import { DEFAULT_GENERATION_LINE_GAP } from "@/utils/generationLineSpacing";
 
@@ -50,7 +50,7 @@ export default function GenerationLines({
   visible,
   gap = GENERATION_LINE_GAP,
 }: GenerationLinesProps) {
-  const transform = useStore(transformSelector);
+  const transform = useViewportStore(transformSelector);
   // Phase the lines by half a card so a node's vertical center — not its top —
   // can land on a line when placed at a multiple of the gap.
   const { scaledGap, offsetY } = getRuledLinePattern(
