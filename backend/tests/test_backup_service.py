@@ -1303,3 +1303,23 @@ def test_restore_refuses_inconsistent_backup_before_touching_data(
     assert db.get(Member, "member-1") is not None
     assert [p.name for p in tmp_path.iterdir() if "restore" in p.name] == []
     assert (media_root / "keep.txt").read_text() == "keep"
+
+
+def test_streaming_backup_from_before_newer_tables_restores(db, tmp_path, monkeypatch):
+    """A v2.0/v2.1 archive has no count for the tables added in v2.2.0."""
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    tree = make_tree(db, make_user(db, "admin", is_admin=True))
+    add_member(db, tree, "member-1")
+    backup_path = tmp_path / "old.ftbackup"
+    _write_archive(
+        backup_path,
+        _instance_rows(db),
+        omit_tables={"document_file_texts", "member_field_citations", "user_ai_settings"},
+    )
+
+    backup_service.verify_archive(backup_path)
+    backup_service.restore_backup_file(
+        db, backup_path, replace=True, media_root=tmp_path / "media"
+    )
+
+    assert db.get(Member, "member-1") is not None

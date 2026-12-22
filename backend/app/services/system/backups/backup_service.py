@@ -549,7 +549,8 @@ def _verify_database_counts(db: Session, expected_counts: dict[str, int]) -> Non
     # archive's pre-cleanup expectation; nothing else to verify for it.
     for model in BACKUP_MODELS:
         actual = db.scalar(select(func.count()).select_from(model))
-        if actual != expected_counts[model.__tablename__]:
+        # Older streaming archives have no count for tables added since.
+        if actual != expected_counts.get(model.__tablename__, 0):
             raise BackupValidationError(
                 f"Restored row count does not match for {model.__tablename__}"
             )
@@ -867,6 +868,9 @@ def _validate_manifest_totals(
             for name, count in manifest_counts.items()
             if name not in DROPPED_TABLES
         }
+        # An archive from before one of these tables existed has no count.
+        for name in LEGACY_OPTIONAL_TABLES:
+            manifest_counts.setdefault(name, 0)
     if manifest_counts != table_counts:
         raise BackupValidationError(
             "Backup archive manifest row counts do not match its contents"
