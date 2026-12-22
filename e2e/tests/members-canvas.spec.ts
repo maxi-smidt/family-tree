@@ -450,7 +450,7 @@ canvasTest.fixme(
 );
 
 canvasTest(
-  "fit view reveals a node culled outside the viewport",
+  "a tree opens fitted, and fit view reveals nodes culled outside the viewport",
   async ({ page, secondUser, secondApi, ownedTree }) => {
     const near = await createMember(secondApi, ownedTree.id, {
       firstName: "Near",
@@ -462,15 +462,23 @@ canvasTest(
       firstName: "Far",
       lastName: "Below",
       positionX: 300,
-      // Far below the default {x:0,y:0,zoom:1} viewport, so onlyRenderVisibleElements
-      // culls it from the DOM until the view is fitted.
+      // Far below the first screen, so it only shows when the tree is fitted.
       positionY: 2000,
     });
 
     await login(page, secondUser);
 
+    // A tree opened for the first time on a device shows everyone.
     await expect(memberNode(page, near.id)).toBeVisible();
-    await expect(memberNode(page, far.id)).toHaveCount(0);
+    await expect(memberNode(page, far.id)).toBeVisible();
+
+    // Zoom into the empty middle until onlyRenderVisibleElements culls both.
+    const zoomIn = page.getByRole("button", { name: "Zoom in" });
+    await expect(async () => {
+      await zoomIn.click();
+      await expect(memberNode(page, far.id)).toHaveCount(0, { timeout: 500 });
+    }).toPass();
+    await expect(memberNode(page, near.id)).toHaveCount(0);
 
     // Fit view must frame the whole tree — including the culled node — not just
     // the nodes React Flow has already measured on-screen.

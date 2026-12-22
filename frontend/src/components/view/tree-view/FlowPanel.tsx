@@ -57,7 +57,7 @@ import {
   resolveRelationStyle,
   relationStyleOverrideFromType,
 } from "@/utils/relationStyleUtils";
-import { fitViewToAllNodes } from "@/utils/flowFit";
+import { fitViewToAllNodes, MIN_ZOOM, openingViewport } from "@/utils/flowFit";
 import { useMemberLocator } from "@/hooks/useMemberLocator";
 import { useConnectionMode } from "@/hooks/useConnectionMode";
 import { useSelectionMode } from "@/hooks/useSelectionMode";
@@ -648,21 +648,21 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
         neighborhoodDown,
       ])
     : null;
+  /** Whether the canvas has caught up with the people in the store. */
+  const canvasShowsMembers = () =>
+    members.every((member) => {
+      const position = nodePositions.get(member.id);
+      return (
+        position?.x === member.position.x && position?.y === member.position.y
+      );
+    });
   useEffect(() => {
     if (!rfInstance || focusPending || !isReady) return;
     if (focusKey === previousFocusRef.current) return;
     // Store focus changes before React Flow receives its replacement nodes.
     // Fitting the old graph can leave a restored position overlay offscreen
     // and culled from the DOM. Wait until the new graph has reached the canvas.
-    if (
-      !members.every((member) => {
-        const position = nodePositions.get(member.id);
-        return (
-          position?.x === member.position.x && position?.y === member.position.y
-        );
-      })
-    )
-      return;
+    if (!canvasShowsMembers()) return;
     if (restoringRef.current) {
       previousFocusRef.current = focusKey;
       return;
@@ -680,6 +680,44 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     nodePositions,
     rfInstance,
     restoringRef,
+  ]);
+
+  // Frame the whole family the first time a tree is opened on this device.
+  // Later visits keep the stored camera, and a focused canvas, a link to a
+  // person or Back/forward bring their own.
+  const openedCanvasRef = useRef<ReactFlowInstance | null>(null);
+  useEffect(() => {
+    if (!rfInstance || !isReady || !activeTree) return;
+    if (openedCanvasRef.current === rfInstance) return;
+    if (
+      windowed ||
+      viewports[activeTree.id] ||
+      pendingLocateMemberId ||
+      restoringRef.current ||
+      members.length === 0
+    ) {
+      openedCanvasRef.current = rfInstance;
+      return;
+    }
+    const canvas = canvasRef.current?.getBoundingClientRect();
+    if (!canvas || !rfInstance.viewportInitialized || !canvasShowsMembers())
+      return;
+    openedCanvasRef.current = rfInstance;
+    const camera = openingViewport(nodes, canvas);
+    if (camera) void rfInstance.setViewport(camera);
+    // canvasShowsMembers only reads members and nodePositions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeTree,
+    isReady,
+    members,
+    nodePositions,
+    nodes,
+    pendingLocateMemberId,
+    restoringRef,
+    rfInstance,
+    viewports,
+    windowed,
   ]);
 
   useEffect(() => {
@@ -824,7 +862,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
             connection.handleNodeClick(event, node);
           }}
           onPaneClick={isMobile ? () => setPeekMemberId(null) : undefined}
-          minZoom={0.1}
+          minZoom={MIN_ZOOM}
           snapToGrid={true}
           snapGrid={SNAP_GRID}
           nodesDraggable={

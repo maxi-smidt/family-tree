@@ -89,8 +89,9 @@ export const MemberSheet = ({
   // id is client-only), so their active tab lives in local component state.
   const [newMemberTab, setNewMemberTab] = useState<MemberSheetTab>("identity");
   const flushAutosaveRef = useRef<() => Promise<void>>(async () => {});
-  const effectiveCanEdit = canEdit || isNewMember;
-  const isViewingEditMode = effectiveCanEdit && isEditMode;
+  // A new person only exists in this form until "Create", so there is no view
+  // mode to switch to: leaving the form would throw the typed input away.
+  const isViewingEditMode = isNewMember || (canEdit && isEditMode);
   const activeTab: MemberSheetTab = isNewMember
     ? newMemberTab
     : savedSheetState && savedSheetState.memberId === member?.id
@@ -100,8 +101,8 @@ export const MemberSheet = ({
   const isMobile = useIsMobile();
 
   useEffect(() => {
-    setIsEditMode(effectiveCanEdit ? initialEditMode : false);
-  }, [effectiveCanEdit, initialEditMode, isOpen]);
+    setIsEditMode(canEdit ? initialEditMode : false);
+  }, [canEdit, initialEditMode, isOpen]);
 
   // Each new member starts on Identity; reset the local tab when a different
   // new member is opened so state never carries over between sessions.
@@ -207,7 +208,7 @@ export const MemberSheet = ({
     // never an unsaved change to warn about there — only new members, which
     // are purely client-side until an explicit "Create member", need the
     // discard/save/stay prompt.
-    if (isNewMember && isDirty && isViewingEditMode) {
+    if (isNewMember && isDirty) {
       setIsUnsavedDialogOpen(true);
       return;
     }
@@ -243,7 +244,7 @@ export const MemberSheet = ({
   };
 
   const handleModeToggle = async () => {
-    if (isViewingEditMode && !isNewMember) {
+    if (isViewingEditMode) {
       await flushAutosaveRef.current();
     }
     setIsEditMode((value) => !value);
@@ -303,7 +304,7 @@ export const MemberSheet = ({
                 </div>
               )}
             </div>
-            {effectiveCanEdit ? (
+            {canEdit && !isNewMember ? (
               <Button
                 variant="ghost"
                 size="icon"
@@ -341,7 +342,7 @@ export const MemberSheet = ({
                 </div>
               )}
             </div>
-            {effectiveCanEdit && (
+            {canEdit && !isNewMember && (
               <Button
                 variant="outline"
                 size="sm"
@@ -416,7 +417,6 @@ export const MemberSheet = ({
                 }}
                 activeTab={activeTab}
                 onTabChange={handleTabChange}
-                isNew={isNewMember}
                 onOpenMember={onOpenMember}
               />
             )}

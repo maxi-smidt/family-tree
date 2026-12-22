@@ -1,4 +1,10 @@
-import { FitBoundsOptions, Node, Rect } from "@xyflow/react";
+import {
+  FitBoundsOptions,
+  getViewportForBounds,
+  Node,
+  Rect,
+  Viewport,
+} from "@xyflow/react";
 import { NODE_HEIGHT, NODE_WIDTH } from "@/constants";
 
 /**
@@ -39,6 +45,8 @@ interface FitViewInstance {
 // Margin on each side, as a share of the canvas. A bare number means pixels.
 const FIT_PADDING = "8.3%";
 
+export const MIN_ZOOM = 0.1;
+
 /**
  * Fit the viewport to ALL nodes, including those currently culled by
  * `onlyRenderVisibleElements`. React Flow's built-in `fitView()` only frames
@@ -50,4 +58,24 @@ export function fitViewToAllNodes(instance: FitViewInstance): void {
   const bounds = computeNodesBounds(instance.getNodes());
   if (!bounds) return;
   void instance.fitBounds(bounds, { padding: FIT_PADDING });
+}
+
+/**
+ * The camera for a tree opened for the first time: everyone in view, but never
+ * larger than life, so a tree of one or two people isn't blown up.
+ */
+export function openingViewport(
+  nodes: Node[],
+  canvas: { width: number; height: number },
+): Viewport | null {
+  const bounds = computeNodesBounds(nodes);
+  if (!bounds) return null;
+  return getViewportForBounds(
+    bounds,
+    canvas.width,
+    canvas.height,
+    MIN_ZOOM,
+    1,
+    FIT_PADDING,
+  );
 }

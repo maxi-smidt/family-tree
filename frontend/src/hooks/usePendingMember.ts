@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { createMember, Member } from "@/types/member";
 import {
+  MemberPlacement,
   PendingRelation,
+  freeMemberPosition,
   nextMemberPosition,
 } from "@/utils/pendingMemberUtils";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -43,13 +45,22 @@ export const usePendingMember = ({
       ? pendingNewMember
       : existingMember;
 
+  /** A free spot next to `anchor`, clear of the people already there. */
+  const placeNextTo = (
+    anchor: { x: number; y: number },
+    placement: MemberPlacement,
+  ) =>
+    freeMemberPosition(
+      nextMemberPosition(anchor, placement),
+      members.map((m) => m.position),
+      placement,
+    );
+
   const onAddChild = (parentId: string) => {
     const parent = members.find((m) => m.id === parentId);
     if (!parent) return;
 
-    const newMember = createMember(
-      nextMemberPosition(parent.position, "child"),
-    );
+    const newMember = createMember(placeNextTo(parent.position, "child"));
     setPendingNewMember(newMember);
     setPendingRelation({ type: "child-of", parentId });
     setEditingMemberId(newMember.id);
@@ -65,7 +76,7 @@ export const usePendingMember = ({
       x: (p1.position.x + p2.position.x) / 2,
       y: (p1.position.y + p2.position.y) / 2,
     };
-    const newMember = createMember(nextMemberPosition(midpoint, "child"));
+    const newMember = createMember(placeNextTo(midpoint, "child"));
     setPendingNewMember(newMember);
     setPendingRelation({ type: "child-of-union", parent1Id, parent2Id });
     setEditingMemberId(newMember.id);
@@ -77,9 +88,7 @@ export const usePendingMember = ({
     const child = members.find((m) => m.id === childId);
     if (!child) return;
 
-    const newMember = createMember(
-      nextMemberPosition(child.position, "parent"),
-    );
+    const newMember = createMember(placeNextTo(child.position, "parent"));
     setPendingNewMember(newMember);
     setPendingRelation({ type: "parent-of", childId });
     setEditingMemberId(newMember.id);
@@ -92,9 +101,7 @@ export const usePendingMember = ({
     if (!member) return;
 
     const placement = side === "left" ? "left" : "right";
-    const newMember = createMember(
-      nextMemberPosition(member.position, placement),
-    );
+    const newMember = createMember(placeNextTo(member.position, placement));
     setPendingNewMember(newMember);
     setPendingHorizontalSourceId(memberId);
     setEditingMemberId(newMember.id);
@@ -111,7 +118,13 @@ export const usePendingMember = ({
 
   /** Create a brand-new member from an externally-built Member object (e.g. MemberControls). */
   const createNew = (member: Member) => {
-    setPendingNewMember(member);
+    setPendingNewMember({
+      ...member,
+      position: freeMemberPosition(
+        member.position,
+        members.map((m) => m.position),
+      ),
+    });
     setEditingMemberId(member.id);
     setIsEditMode(true);
     setIsNewMemberSession(true);
