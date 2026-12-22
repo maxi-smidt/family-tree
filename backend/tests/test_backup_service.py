@@ -1,5 +1,6 @@
 """Integration coverage for encrypted full-instance backup and restore."""
 
+import asyncio
 import base64
 import hashlib
 import shutil
@@ -7,6 +8,7 @@ import shutil
 import pytest
 from sqlalchemy import delete, func, inspect, select
 
+from app.api.routes.backups import download_backup
 from app.core.config import settings
 from app.db.base import Base
 from app.models import (
@@ -25,7 +27,7 @@ from app.models import (
 )
 from app.services.crypto_export import encrypt_bundle
 from app.services.system.backups import backup_service, streaming_archive
-from tests.conftest import add_member, make_tree, make_user
+from tests.conftest import API, add_member, auth, make_tree, make_user
 
 
 def test_backup_models_cover_every_registered_model():
@@ -1361,3 +1363,63 @@ def test_media_deleted_during_a_backup_is_logged_not_fatal(
     assert manifest["media_count"] == 1
     assert "1 media reference(s) without a file" in caplog.text
     assert f"{tree.id}/deleted.jpg" in caplog.text
+
+
+def test_download_streams_the_backup_to_admins_only(client, db, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUP_DIR", tmp_path / "backups")
+    admin = make_user(db, "admin", is_admin=True)
+    record = backup_service.create_backup(db, actor=admin)
+    path = backup_service.BACKUP_DIR / record.filename
+    content = path.read_bytes()
+    url = f"{API}/admin/backups/{record.id}/download"
+
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=auth(make_user(db, "bob"))).status_code == 403
+
+    def _no_read_bytes(_self):
+        raise AssertionError("the backup was read into memory")
+
+    monkeypatch.setattr(type(path), "read_bytes", _no_read_bytes)
+    response = client.get(url, headers=auth(admin))
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "application/octet-stream"
+    assert response.headers["content-length"] == str(len(content))
+    assert (
+        response.headers["content-disposition"]
+        == f'attachment; filename="{record.filename}"'
+    )
+
+    path.unlink()
+    assert client.get(url, headers=auth(admin)).status_code == 404
+    missing = client.get(f"{API}/admin/backups/nope/download", headers=auth(admin))
+    assert missing.status_code == 404
+
+
+def test_download_completes_when_the_backup_is_deleted_meanwhile(
+    db, tmp_path, monkeypatch
+):
+    """Pruning only unlinks the file, which the running download holds open."""
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUP_DIR", tmp_path / "backups")
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "large.bin").write_bytes(b"x" * 500_000)
+    record = backup_service.create_backup(db)
+    content = (backup_service.BACKUP_DIR / record.filename).read_bytes()
+    response = download_backup(record.id, db)
+    received = []
+
+    async def _send(message):
+        if message.get("body"):
+            if not received:
+                backup_service.prune_backups(db, keep=0)
+            received.append(message["body"])
+
+    asyncio.run(response({"type": "http", "method": "GET", "headers": []}, None, _send))
+
+    assert len(received) > 1
+    assert b"".join(received) == content
+    assert backup_service.list_backups(db) == []
