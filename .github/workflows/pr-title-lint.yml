@@ -1,8 +1,7 @@
 name: PR Title Lint
 
 # PRs are squash-merged, so the PR title becomes a commit subject on `main`
-# and, in turn, a changelog line (see cliff.toml / AGENTS.md "PR titles &
-# changelog"). Reject titles that don't parse as a Conventional Commit.
+# and, in turn, a changelog line (see release-please-config.json). Reject titles that don't parse as a Conventional Commit.
 
 on:
   pull_request:
@@ -28,7 +27,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          # Kept in sync with the commit_parsers types in cliff.toml.
+          # feat/fix/perf/refactor/security appear in the release notes (see
+          # release-please-config.json); the rest are internal-only.
           types: |
             feat
             fix
