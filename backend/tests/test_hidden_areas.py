@@ -569,6 +569,24 @@ def test_undoing_a_person_needs_edit_on_what_comes_back_with_them(
     assert client.post(undo, headers=auth(owner)).status_code == 200
 
 
+def test_taking_back_your_own_delete_needs_no_other_area(client, db, owner, tree, bob):
+    """Deleting a person removes Health records an editor can't see; the same
+    editor must be able to bring them back, without learning about them."""
+    seed(db, tree)
+    set_grant(db, tree, bob, hidden=["diseases"], view=["stories"])
+    base = f"{API}/workspaces/{tree.id}"
+    assert client.delete(
+        f"{base}/members/person-a", headers=auth(bob)
+    ).status_code == 204
+
+    res = client.post(
+        f"{base}/activity/{_entry(db, tree, 'member').id}/undo", headers=auth(bob)
+    )
+    assert res.status_code == 200, res.text
+    assert "diseases" not in marked_areas(res.text)
+    assert db.scalars(select(MemberDisease)).one().member_id == "person-a"
+
+
 def test_undo_answer_leaves_out_hidden_areas(client, db, owner, tree, bob):
     """Links of a hidden area come back with the person but aren't reported."""
     seed(db, tree)

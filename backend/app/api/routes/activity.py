@@ -106,7 +106,8 @@ def undo_activity(
     today. Restores the main row plus every child reference that still
     validates against the tree's current state, skipping (and reporting) the
     rest rather than failing outright — see app.services.activity.activity_undo.
-    Needs edit access to every area the restore brings content back to.
+    Needs edit access to every area the restore brings content back to, except
+    that people can always take back their own delete of a record they may edit.
     """
     # A restore can recreate multiple rows and references across sections.
     # Read access plus an editor grant in one section is not sufficient.
@@ -139,7 +140,12 @@ def undo_activity(
         )
 
     # Putting a record back is an edit of every area it brings content to.
-    for area in sorted(undo_areas(entry.target_type, snapshot)):
+    # Reverting one's own delete is the exception: whoever deletes a person
+    # also removes content they can't edit, and must be able to take it back.
+    areas = undo_areas(entry.target_type, snapshot)
+    if entry.actor_id == user.id:
+        areas = undo_areas(entry.target_type, {})
+    for area in sorted(areas):
         context.require_write_scope(None, domain=area)
 
     try:
