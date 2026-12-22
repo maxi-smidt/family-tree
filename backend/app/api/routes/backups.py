@@ -1,6 +1,7 @@
 """Admin API for instance-wide encrypted backups."""
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -57,14 +58,18 @@ def download_backup(backup_id: str, db: Session = Depends(get_db)):
     if record is None or record.filename is None:
         raise HTTPException(status_code=404, detail="Backup not found")
 
-    filepath = backup_service.BACKUP_DIR / record.filename
+    filename = record.filename
+    filepath = backup_service.BACKUP_DIR / filename
     if not filepath.is_file():
         raise HTTPException(status_code=404, detail="Backup file not found on disk")
 
-    return Response(
-        content=filepath.read_bytes(),
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f'attachment; filename="{record.filename}"'},
+    # Dependencies are only cleaned up after the response is sent. Release the
+    # database connection now instead of holding it for a long download.
+    db.close()
+    # If the backup is deleted or pruned meanwhile, the already open file stays
+    # readable and the download still completes.
+    return FileResponse(
+        filepath, media_type="application/octet-stream", filename=filename
     )
 
 
