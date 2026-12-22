@@ -1,7 +1,7 @@
 """Application configuration.
 
 All settings are read from environment variables (or an optional ``.env`` file),
-which makes the service straightforward to configure from ``docker-compose``.
+which makes the service straightforward to configure from ``compose.yml``.
 """
 
 from functools import lru_cache
@@ -12,8 +12,8 @@ from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 # Load the repo-root .env regardless of the process working directory — the
-# same file docker-compose reads, so there is exactly one place to configure
-# the stack. Real environment variables (e.g. those injected by docker-compose)
+# same file Docker Compose reads, so there is exactly one place to configure
+# the stack. Real environment variables (e.g. those injected by Compose)
 # still take precedence over the file, so containers don't need a .env at all.
 _ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 
@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     APP_VERSION: str = "dev"
     APP_REVISION: str = "dev"
     APP_BUILD_DATE: str = ""
-    # Host/dev default. The shipped docker-compose files inject
+    # Host/dev default. The shipped compose.yml injects
     # ENVIRONMENT=production explicitly (real env vars take precedence over
     # this default and over the .env file), so real deployments still run the
     # production credential validation below; a host-run dev backend does not.
@@ -48,8 +48,8 @@ class Settings(BaseSettings):
     # --- Database ----------------------------------------------------------
     # Either provide a full DATABASE_URL or the individual POSTGRES_* parts.
     # The default host is "localhost" so a host-run dev backend connects to the
-    # db published by `docker compose up -d db` with no extra config; in
-    # production docker-compose sets POSTGRES_HOST=db (the service name).
+    # db published by compose.dev.yml with no extra config; deployments set
+    # POSTGRES_HOST through compose.yml.
     DATABASE_URL: str | None = None
 
     # --- Redis (optional) --------------------------------------------------

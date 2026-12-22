@@ -1,7 +1,9 @@
 """Command-line entry point for a guarded full-instance restore.
 
 Run from ``backend/`` with
-``uv run python -m app.services.system.backups.restore_backup``.
+``uv run python -m app.services.system.backups.restore_backup``, or in the
+deployed container with
+``docker compose exec backend python -m app.services.system.backups.restore_backup``.
 The command targets a blank database and media volume by default.  Passing
 ``--replace`` is a deliberate disaster-recovery operation that removes the
 current restorable instance data before loading the backup.

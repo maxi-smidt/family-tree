@@ -244,10 +244,9 @@ jobs:
     timeout-minutes: 10
     env:
       APP_IMAGE_TAG: "${{ needs.bump.outputs.version }}-rehearsal"
-      SECRET_KEY: smoke-test-not-for-production-use-only
-      POSTGRES_HOST: db
-      FIRST_ADMIN_USERNAME: e2e-admin
-      FIRST_ADMIN_PASSWORD: e2e-admin-password
+      # The published compose file + throwaway Postgres and Redis.
+      COMPOSE_FILE: compose.yml:compose.ci.yml
+      COMPOSE_ENV_FILES: e2e/stack.env
       E2E_ADMIN_USERNAME: e2e-admin
       E2E_ADMIN_PASSWORD: e2e-admin-password
       E2E_BASE_URL: http://localhost:8080
@@ -258,23 +257,10 @@ jobs:
         with:
           ref: ${{ needs.land.outputs.sha }}
 
-      # docker-compose.prod.yml bind-mounts host paths into the backend, which
-      # runs as UID 1000 (backend/Dockerfile). An operator creates those
-      # directories themselves — on a typical Linux host that yields UID 1000
-      # and everything matches. CI does not, so Docker auto-creates the bind
-      # source as root:root and the container dies on its first write:
-      # "PermissionError: [Errno 13] Permission denied: '/appdata/logs'".
-      # Paths mirror the compose defaults (APP_DATA_PATH/DATA_PATH are unset
-      # for this job, so ./appdata/backend and ./data apply).
-      - name: "Pre-create bind mounts owned by the container user"
-        run: |
-          mkdir -p appdata/backend data
-          sudo chown -R 1000:1000 appdata data
-
       - name: "Pull candidate images and start the stack"
         run: |
-          docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml pull
-          docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d
+          docker compose pull
+          docker compose up -d
 
       - name: "Wait for stack to be healthy"
         run: |
@@ -293,7 +279,7 @@ jobs:
           done
           curl -sf http://localhost:8080/api/health/ready || {
             echo "Backend health check failed — the candidate image likely could not migrate a fresh database."
-            docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml logs
+            docker compose logs
             exit 1
           }
 
@@ -338,11 +324,11 @@ jobs:
 
       - name: "Dump compose logs on failure"
         if: failure()
-        run: docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml logs
+        run: docker compose logs
 
       - name: "Tear down"
         if: always()
-        run: docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml down -v
+        run: docker compose down -v
 
   promote-images:
     name: "Promote tags on the rehearsed candidate"
@@ -409,6 +395,6 @@ jobs:
             --target "${{ needs.land.outputs.sha }}" \
             --title "v${{ needs.bump.outputs.version }}" \
             --notes-file RELEASE_NOTES.md \
-            docker-compose.prod.yml \
+            compose.yml \
             .env.example \
             sbom-*.cdx.json
