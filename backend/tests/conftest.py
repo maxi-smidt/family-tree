@@ -39,6 +39,7 @@ from app.models import (
     WorkspaceMembership,
 )
 from app.services.system.settings_service import DEFAULT_LEGAL_VERSION, get_setting
+from tests.postgres import pg_database  # noqa: F401  (fixture)
 
 # The dev .env uses a short key; patch before any JWT operation so
 # PyJWT's InsecureKeyLengthWarning (RFC 7518 §3.2, 32-byte minimum) is silent.

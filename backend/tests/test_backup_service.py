@@ -1,5 +1,6 @@
 """Integration coverage for encrypted full-instance backup and restore."""
 
+import asyncio
 import base64
 import hashlib
 import shutil
@@ -7,6 +8,7 @@ import shutil
 import pytest
 from sqlalchemy import delete, func, inspect, select
 
+from app.api.routes.backups import download_backup
 from app.core.config import settings
 from app.db.base import Base
 from app.models import (
@@ -25,7 +27,7 @@ from app.models import (
 )
 from app.services.crypto_export import encrypt_bundle
 from app.services.system.backups import backup_service, streaming_archive
-from tests.conftest import add_member, make_tree, make_user
+from tests.conftest import API, add_member, auth, make_tree, make_user
 
 
 def test_backup_models_cover_every_registered_model():
@@ -1166,3 +1168,258 @@ def test_restore_refuses_a_v1_backup(db, tmp_path, monkeypatch):
         backup_service.restore_backup_file(
             db, backup_path, replace=True, media_root=tmp_path / "media"
         )
+
+
+def _write_archive(path, rows: dict[str, list[dict]], *, omit_tables=()) -> None:
+    """Write a well-formed archive holding *rows*, in BACKUP_MODELS order."""
+    with streaming_archive.ArchiveWriter(path) as writer:
+        _write_meta_frame(writer)
+        counts = {}
+        for model in backup_service.BACKUP_MODELS:
+            table = model.__tablename__
+            if table in omit_tables:
+                continue
+            counts[table] = len(rows.get(table, []))
+            if table in rows:
+                writer.write_frame({"t": "row", "table": table, "rows": rows[table]})
+        writer.write_frame(
+            {
+                "t": "manifest",
+                "format": streaming_archive.STREAM_FORMAT,
+                "version": streaming_archive.STREAM_FORMAT_VERSION,
+                "table_row_counts": counts,
+                "row_count_total": sum(counts.values()),
+                "media_count": 0,
+                "media_bytes_total": 0,
+            }
+        )
+        writer.close()
+
+
+def _instance_rows(db) -> dict[str, list[dict]]:
+    return {
+        model.__tablename__: rows
+        for model in backup_service.BACKUP_MODELS
+        if (rows := backup_service._model_rows(db, model))
+    }
+
+
+def test_backup_models_list_parents_before_children():
+    """Restores insert, and verification checks, in this order."""
+    seen = set()
+    for model in backup_service.BACKUP_MODELS:
+        parents = {
+            constraint.referred_table.name
+            for constraint in model.__table__.foreign_key_constraints
+        }
+        assert parents <= seen | {model.__tablename__}, model.__tablename__
+        seen.add(model.__tablename__)
+
+
+@pytest.mark.parametrize(
+    ("table", "row", "parent"),
+    [
+        (
+            "event_member_link",
+            {"event_id": "event-1", "member_id": "member-1"},
+            "events",
+        ),
+        # Composite key: the section exists, but in another workspace.
+        (
+            "content_scopes",
+            {"workspace_id": "ws-2", "section_id": "section-1"},
+            "sections",
+        ),
+    ],
+)
+def test_verify_archive_rejects_dangling_references(tmp_path, table, row, parent):
+    path = tmp_path / "archive.bin"
+    _write_archive(
+        path,
+        {
+            "workspaces": [{"id": "ws-1"}, {"id": "ws-2"}],
+            "members": [{"id": "member-1", "workspace_id": "ws-1"}],
+            "sections": [{"id": "section-1", "workspace_id": "ws-1"}],
+            table: [row],
+        },
+    )
+
+    with pytest.raises(
+        backup_service.BackupValidationError,
+        match=f"a row in {table} refers to a row in {parent} that is missing",
+    ):
+        backup_service.verify_archive(path)
+
+
+def test_verify_archive_ignores_null_and_excluded_references(tmp_path, monkeypatch):
+    path = tmp_path / "archive.bin"
+    _write_archive(
+        path,
+        {
+            "workspaces": [{"id": "ws-1", "previous_owner_id": None}],
+            # A composite key with one NULL column is not checked either.
+            "content_scopes": [{"workspace_id": "ws-1", "section_id": None}],
+        },
+    )
+    backup_service.verify_archive(path)
+
+    _write_archive(path, {"workspaces": [{"id": "ws-1", "owner_id": "gone"}]})
+    with pytest.raises(backup_service.BackupValidationError, match="users"):
+        backup_service.verify_archive(path)
+    monkeypatch.delitem(backup_service._MODEL_BY_TABLE, "users")
+    backup_service.verify_archive(path)
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_restore_refuses_inconsistent_backup_before_touching_data(
+    db, tmp_path, monkeypatch, legacy
+):
+    media_root = tmp_path / "media"
+    media_root.mkdir()
+    (media_root / "keep.txt").write_text("keep")
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    tree = make_tree(db, make_user(db, "admin", is_admin=True))
+    add_member(db, tree, "member-1")
+    backup_path = tmp_path / "broken.ftbackup"
+    if legacy:
+        bundle = backup_service._collect_bundle(db).model_dump()
+        bundle["tables"]["members"] = [
+            {**row, "workspace_id": "gone"} for row in bundle["tables"]["members"]
+        ]
+        backup_path.write_bytes(encrypt_bundle(bundle, None))
+    else:
+        rows = _instance_rows(db)
+        rows["members"][0]["workspace_id"] = "gone"
+        _write_archive(backup_path, rows)
+
+    def _fail(_db):
+        raise AssertionError("existing data was touched")
+
+    monkeypatch.setattr(backup_service, "_clear_instance", _fail)
+
+    with pytest.raises(backup_service.BackupValidationError, match="cannot be restored"):
+        backup_service.restore_backup_file(
+            db, backup_path, replace=True, media_root=media_root
+        )
+
+    assert db.get(Member, "member-1") is not None
+    assert [p.name for p in tmp_path.iterdir() if "restore" in p.name] == []
+    assert (media_root / "keep.txt").read_text() == "keep"
+
+
+def test_streaming_backup_from_before_newer_tables_restores(db, tmp_path, monkeypatch):
+    """A v2.0/v2.1 archive has no count for the tables added in v2.2.0."""
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    tree = make_tree(db, make_user(db, "admin", is_admin=True))
+    add_member(db, tree, "member-1")
+    backup_path = tmp_path / "old.ftbackup"
+    _write_archive(
+        backup_path,
+        _instance_rows(db),
+        omit_tables={"document_file_texts", "member_field_citations", "user_ai_settings"},
+    )
+
+    backup_service.verify_archive(backup_path)
+    backup_service.restore_backup_file(
+        db, backup_path, replace=True, media_root=tmp_path / "media"
+    )
+
+    assert db.get(Member, "member-1") is not None
+
+
+def test_media_deleted_during_a_backup_is_logged_not_fatal(
+    db, tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUP_DIR", tmp_path / "backups")
+    tree = make_tree(db, make_user(db, "admin", is_admin=True))
+    for name in ("deleted", "kept"):
+        add_member(
+            db,
+            tree,
+            name,
+            image_data=f"{settings.API_PREFIX}/media/{tree.id}/{name}.jpg",
+        )
+    tree_media = tmp_path / "media" / tree.id
+    tree_media.mkdir(parents=True)
+    for name in ("deleted.jpg", "kept.jpg"):
+        (tree_media / name).write_bytes(b"photo")
+
+    iter_media_files = backup_service._iter_media_files
+
+    def _delete_after_listing(root):
+        for path in iter_media_files(root):
+            if path.name == "deleted.jpg":
+                path.unlink()
+            yield path
+
+    monkeypatch.setattr(backup_service, "_iter_media_files", _delete_after_listing)
+
+    with caplog.at_level("WARNING", logger="app.backup_service"):
+        record = backup_service.create_backup(db)
+
+    assert record.status == "success", record.error
+    manifest = backup_service.verify_archive(backup_service.BACKUP_DIR / record.filename)
+    assert manifest["media_count"] == 1
+    assert "1 media reference(s) without a file" in caplog.text
+    assert f"{tree.id}/deleted.jpg" in caplog.text
+
+
+def test_download_streams_the_backup_to_admins_only(client, db, tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUP_DIR", tmp_path / "backups")
+    admin = make_user(db, "admin", is_admin=True)
+    record = backup_service.create_backup(db, actor=admin)
+    path = backup_service.BACKUP_DIR / record.filename
+    content = path.read_bytes()
+    url = f"{API}/admin/backups/{record.id}/download"
+
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=auth(make_user(db, "bob"))).status_code == 403
+
+    def _no_read_bytes(_self):
+        raise AssertionError("the backup was read into memory")
+
+    monkeypatch.setattr(type(path), "read_bytes", _no_read_bytes)
+    response = client.get(url, headers=auth(admin))
+
+    assert response.status_code == 200
+    assert response.content == content
+    assert response.headers["content-type"] == "application/octet-stream"
+    assert response.headers["content-length"] == str(len(content))
+    assert (
+        response.headers["content-disposition"]
+        == f'attachment; filename="{record.filename}"'
+    )
+
+    path.unlink()
+    assert client.get(url, headers=auth(admin)).status_code == 404
+    missing = client.get(f"{API}/admin/backups/nope/download", headers=auth(admin))
+    assert missing.status_code == 404
+
+
+def test_download_completes_when_the_backup_is_deleted_meanwhile(
+    db, tmp_path, monkeypatch
+):
+    """Pruning only unlinks the file, which the running download holds open."""
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    monkeypatch.setattr(backup_service, "BACKUP_DIR", tmp_path / "backups")
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "large.bin").write_bytes(b"x" * 500_000)
+    record = backup_service.create_backup(db)
+    content = (backup_service.BACKUP_DIR / record.filename).read_bytes()
+    response = download_backup(record.id, db)
+    received = []
+
+    async def _send(message):
+        if message.get("body"):
+            if not received:
+                backup_service.prune_backups(db, keep=0)
+            received.append(message["body"])
+
+    asyncio.run(response({"type": "http", "method": "GET", "headers": []}, None, _send))
+
+    assert len(received) > 1
+    assert b"".join(received) == content
+    assert backup_service.list_backups(db) == []
