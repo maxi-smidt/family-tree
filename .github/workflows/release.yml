@@ -21,8 +21,7 @@ name: Release
 #     github-actions[bot] does not get its checks run without approval, and
 #     the required checks would never report.
 #   * Tagging stays on GITHUB_TOKEN. A tag it creates does not trigger other
-#     workflow runs; one created with the PAT would make check-build.yml
-#     publish the images a second time.
+#     workflow runs.
 #
 # Promotion order (#1022): `publish-candidate` pushes the built images under
 # a non-discoverable `<version>-rehearsal` tag only — no `latest`, no semver
@@ -178,9 +177,7 @@ jobs:
       version: ${{ needs.detect.outputs.version }}
       revision: ${{ github.sha }}
       push: true
-      tag-latest: false
-      tag-version: false
-      extra-tag: "${{ needs.detect.outputs.version }}-rehearsal"
+      tag: "${{ needs.detect.outputs.version }}-rehearsal"
     permissions:
       contents: read
       packages: write

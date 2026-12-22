@@ -1,45 +1,32 @@
 name: Security Scan
 
-# Dependency vulnerability scanning for both dependency trees. Dependency Review
-# blocks newly introduced critical vulnerable dependencies in PRs; the broader
-# npm/pip audits stay report-only so existing baseline noise remains visible
-# without blocking routine work.
+# Weekly scan of what is on `main`, to catch advisories published after a PR
+# was merged. The npm/pip audits are report-only. The image scan uses the same
+# gate as a release, so a run that fails here means the next release would
+# fail too. New dependencies in a PR are covered by dependency-review.yml.
 
 on:
-  pull_request:
-    branches:
-      - main
   schedule:
-    # Weekly, Monday 05:00 UTC - catches advisories published between PRs.
+    # Weekly, Monday 05:00 UTC.
     - cron: "0 5 * * 1"
   workflow_dispatch:
 
 permissions:
   contents: read
-  pull-requests: read
-
-# Cancel superseded scans on the same PR; leave scheduled/dispatch runs alone.
-# No path filtering here: dependency-review may be a required check, and a
-# workflow-level path skip would leave it permanently pending and block merges.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  dependency-review:
-    name: "Dependency Review"
-    # Dependency review requires the dependency graph + GitHub Advanced Security, which private personal repos don't have.
-    if: ${{ !github.event.repository.private && github.event_name == 'pull_request' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: "Checkout Code"
-        uses: actions/checkout@v7
-
-      - name: "Review dependency changes"
-        uses: actions/dependency-review-action@v5
-        with:
-          fail-on-severity: critical
+  images:
+    name: "Image scan"
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      push: false
+    # A called workflow must be granted everything it declares, even though
+    # nothing is pushed or signed with `push: false`.
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
 
   npm-audit:
     name: "Frontend (npm audit)"
@@ -56,11 +43,11 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: "24"
-          cache: "npm"
-          cache-dependency-path: frontend/package-lock.json
+          # No npm cache: nothing is installed here, and saving the near-empty
+          # cache would take the key the CI workflow wants to fill.
 
       - name: "Audit production dependencies"
-        # Report-only: surface the report in the job summary, don't fail the PR.
+        # Report-only: surface the report in the job summary, don't fail the run.
         run: |
           echo '## npm audit (production deps)' >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
@@ -81,11 +68,12 @@ jobs:
       - name: "Set up uv"
         uses: astral-sh/setup-uv@v7
         with:
-          enable-cache: true
+          # Same as above: not enough is downloaded to be worth caching.
+          enable-cache: false
 
       - name: "Audit locked dependencies"
         # Audit exactly what uv.lock pins for production (no dev group).
-        # Report-only: surface the report in the job summary, don't fail the PR.
+        # Report-only: surface the report in the job summary, don't fail the run.
         run: |
           uv export --frozen --no-dev --no-emit-project --no-hashes \
             --format requirements-txt -o requirements-audit.txt
