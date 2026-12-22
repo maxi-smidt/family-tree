@@ -28,6 +28,7 @@ from app.services.media.storage import (
     ImageTooLarge,
     UnsupportedImageType,
     delete_media,
+    is_data_url,
     process_image_field,
 )
 from app.services.media.storage_usage import check_media_quota
@@ -82,7 +83,10 @@ def update_member(
         except (UnsupportedImageType, ValueError) as exc:
             raise InvalidInputError(str(exc)) from exc
         changes["image_data"] = new_url
-        if new_url and new_url.startswith(MEDIA_URL_PREFIX):
+        # Only a data URL is written to disk here. A media URL points at a file
+        # that already exists (the current portrait, a gallery image) and must
+        # neither count against the quota nor be cleaned up below.
+        if is_data_url(image_url):
             new_image_url = new_url
 
     # Check media quota for the new image (write-then-verify: file already on

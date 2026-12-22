@@ -53,6 +53,7 @@ from app.services.media.storage import (
     ImageTooLarge,
     UnsupportedImageType,
     delete_media,
+    is_data_url,
     process_image_field,
 )
 from app.services.media.storage_usage import check_media_quota, check_workspace_quota
@@ -153,15 +154,15 @@ def create_member(
         require_read_media(db, context, image_url)
     new_image_url: str | None = None
     try:
-        new_image_url_candidate = process_image_field(
+        data["image_data"] = process_image_field(
             tree.id,
-            data.get("image_data"),
+            image_url,
             get_media_limits(db),
         )
-        data["image_data"] = new_image_url_candidate
-        prefix = MEDIA_URL_PREFIX
-        if new_image_url_candidate and new_image_url_candidate.startswith(prefix):
-            new_image_url = new_image_url_candidate
+        # Only a data URL is written to disk here; a reused media URL points at
+        # a file that already exists and must survive a quota rejection.
+        if is_data_url(image_url):
+            new_image_url = data["image_data"]
     except ImageTooLarge as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except (UnsupportedImageType, ValueError) as exc:
