@@ -1,231 +1,183 @@
 name: Release
 
-# Manual release pipeline: verify -> bump -> PR -> checks + E2E (via the
-# normal PR trigger) -> merge -> publish candidate images -> rehearse the
-# packaged upgrade + smoke-test -> promote tags -> tag + GitHub Release.
+# Releases are driven by release-please. Every push to `main` runs this
+# workflow, which does one of two things:
 #
-# The release commit lands on `main` through a normal PR/squash-merge rather
-# than a direct push, because the "Main" ruleset requires every change to go
-# through a PR and has no bypass actors configured. required_approving_review
-# _count is 0 and no CODEOWNERS file exists, so the PR merges automatically
-# once its checks (the existing check-build.yml + e2e.yml, triggered exactly
-# as they are for any other PR) pass — no bypass needed.
+#   * No release pending: release-please opens or refreshes the release PR. It
+#     bumps the version files and lists the notes, both derived from the
+#     Conventional Commit subjects on `main`. Nothing is published.
+#   * Release pending, meaning the version on `main` has no `vX.Y.Z` tag yet
+#     (the release PR was just merged): build candidate images -> E2E +
+#     smoke-test -> promote tags -> tag + GitHub Release.
+#
+# So merging the release PR is what ships a release. If a release fails, its
+# version stays pending: re-run the failed jobs, or merge a fix, which retries
+# the same version from the fixed commit. release-please opens no new release
+# PR until then.
 #
 # Token split — this matters, do not collapse it into one token:
 #
-#   * The PR is opened with RELEASE_PAT. A PR authored by github-actions[bot]
-#     has its workflow runs parked at `action_required` awaiting manual
-#     approval, so no checks ever report and the `land` job below times out
-#     on an empty check list. A PAT belonging to a repo contributor is not
-#     subject to that gate.
-#   * Everything else — including the merge — stays on GITHUB_TOKEN. A push
-#     produced by GITHUB_TOKEN does not trigger other workflow runs, which is
-#     exactly what we want: check-build.yml publishes images on every push to
-#     main, so merging with the PAT would race a second publish against the
-#     `publish-candidate` job below. That same property is why
-#     publish-images.yml is called directly here instead of being left to
-#     main's push trigger.
+#   * The release PR is opened with RELEASE_PAT. A PR authored by
+#     github-actions[bot] does not get its checks run without approval, and
+#     the required checks would never report.
+#   * Tagging stays on GITHUB_TOKEN. A tag it creates does not trigger other
+#     workflow runs.
 #
 # Promotion order (#1022): `publish-candidate` pushes the built images under
 # a non-discoverable `<version>-rehearsal` tag only — no `latest`, no semver
 # tag, no GitHub Release yet. `smoke-test` then exercises that exact
-# candidate. Only once it passes does
-# `promote-images` retarget the semver + `latest` tags onto the already-
-# rehearsed digest (no rebuild), and `github-release` creates the Release. A
-# failure anywhere before `promote-images` leaves no version tag, no
-# `latest`, and no Release for a self-hoster to stumble into.
+# candidate. Only once it and the E2E suite pass does `promote-images`
+# retarget the semver + `latest` tags onto the already-rehearsed digest (no
+# rebuild), and `github-release` creates the Release. A failure anywhere
+# before `promote-images` leaves no version tag, no `latest`, and no Release
+# for a self-hoster to stumble into.
 #
 # See the epic's constraint note (#899, #902).
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
-    inputs:
-      bump:
-        description: "Version segment to bump"
-        type: choice
-        options: [patch, minor, major]
-        required: true
-      dry_run:
-        description: "Compute the version and notes only — no commit, PR, or publish"
-        type: boolean
-        default: false
 
 permissions:
-  contents: write
-  packages: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  bump:
-    name: "Bump version & open release PR"
+  detect:
+    name: "Check for a pending release"
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     outputs:
-      version: ${{ steps.bump.outputs.version }}
-      pr_number: ${{ steps.pr.outputs.pr_number }}
+      pending: ${{ steps.version.outputs.pending }}
+      version: ${{ steps.version.outputs.version }}
+      pr_number: ${{ steps.notes.outputs.pr_number }}
     steps:
-      - name: "Require main"
-        run: |
-          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
-            echo "Releases can only be dispatched from main (got ${{ github.ref }})."
-            exit 1
-          fi
-
-      - name: "Require RELEASE_PAT"
-        if: ${{ !inputs.dry_run }}
-        env:
-          RELEASE_PAT: ${{ secrets.RELEASE_PAT }}
-        run: |
-          if [ -z "$RELEASE_PAT" ]; then
-            echo "RELEASE_PAT is not set. A release PR opened by"
-            echo "github-actions[bot] has its checks parked awaiting manual"
-            echo "approval, which stalls the 'land' job — so the PR must be"
-            echo "opened with a contributor PAT. Add a fine-grained token with"
-            echo "Contents: read/write and Pull requests: read/write as the"
-            echo "RELEASE_PAT repository secret."
-            exit 1
-          fi
-
-      - name: "Checkout main"
+      - name: "Checkout"
         uses: actions/checkout@v7
         with:
-          ref: main
-          # Full history + tags: git-cliff needs to find the previous tag.
+          # Full history: the notes list what landed after the release PR.
           fetch-depth: 0
 
-      - name: "Set up Node.js"
-        uses: actions/setup-node@v7
-        with:
-          node-version: "24"
-
-      - name: "Bump version files"
-        id: bump
-        working-directory: frontend
+      - name: "Compare the version on main with the release tags"
+        id: version
         run: |
-          node scripts/bump-version.js ${{ inputs.bump }}
-          echo "version=$(jq -r .version package.json)" >> "$GITHUB_OUTPUT"
+          VERSION=$(jq -r '."."' .release-please-manifest.json)
+          TAG=$(git ls-remote --tags origin "refs/tags/v${VERSION}")
+          if [ -n "$TAG" ]; then PENDING=false; else PENDING=true; fi
+          echo "v${VERSION}: pending=${PENDING}"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "pending=${PENDING}" >> "$GITHUB_OUTPUT"
 
-      - name: "Generate release notes"
-        id: cliff
-        uses: orhun/git-cliff-action@v4
-        with:
-          config: cliff.toml
-          args: --unreleased --tag v${{ steps.bump.outputs.version }} --strip header -o RELEASE_NOTES.md
-
-      - name: "Write dry-run summary"
-        if: ${{ inputs.dry_run }}
-        run: |
-          {
-            echo "## Dry run: v${{ steps.bump.outputs.version }}"
-            echo
-            echo "No commit, PR, or publish happened."
-            echo
-            cat RELEASE_NOTES.md
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # NOTE: the branch name deliberately avoids the `release/*` namespace.
-      # The "release protection" ruleset covers `refs/heads/release/*` with
-      # deletion + non-fast-forward rules and an empty bypass list, which is
-      # right for the long-lived `release/v1.7`-style maintenance branches but
-      # would pin these throwaway ones in place forever: they would survive
-      # delete_branch_on_merge, and a retry of the same version could neither
-      # force-push nor delete the leftover branch.
-      - name: "Commit and open release PR"
-        if: ${{ !inputs.dry_run }}
-        id: pr
+      # release-please keeps the notes in the release PR's body, between the
+      # version heading and the closing rule.
+      - name: "Take the release notes from the release PR"
+        id: notes
+        if: steps.version.outputs.pending == 'true'
         env:
-          # Not github.token — see the token split note at the top of the file.
-          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          BRANCH="chore/release-v${{ steps.bump.outputs.version }}"
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b "$BRANCH"
-          git add frontend/package.json frontend/package-lock.json backend/pyproject.toml backend/uv.lock
-          git commit -m "chore(release): v${{ steps.bump.outputs.version }}"
-          git push origin "$BRANCH"
+          gh api "repos/${GH_REPO}/issues?state=closed&labels=autorelease:%20pending" \
+            --jq '[.[] | select(.pull_request.merged_at)][0] // empty' > pr.json
+          PR=$(jq -r .number pr.json)
+          if [ -z "$PR" ]; then
+            echo "v${VERSION} is not tagged, but no merged PR is labelled 'autorelease: pending'."
+            exit 1
+          fi
 
-          PR_URL=$(gh pr create --base main --head "$BRANCH" \
-            --title "chore(release): v${{ steps.bump.outputs.version }}" \
-            --body-file RELEASE_NOTES.md)
-          echo "pr_number=$(basename "$PR_URL")" >> "$GITHUB_OUTPUT"
+          jq -r .body pr.json | tr -d '\r' \
+            | awk '/^## /{on=1} on && /^---$/{exit} on' > RELEASE_NOTES.md
+          if ! grep -qF "$VERSION" RELEASE_NOTES.md; then
+            echo "PR #${PR} does not contain the notes for v${VERSION}."
+            exit 1
+          fi
+
+          # Usually empty. A retry after a fix, or a merge right behind the
+          # release PR, ships commits the PR did not list.
+          MERGED=$(gh api "repos/${GH_REPO}/pulls/${PR}" --jq .merge_commit_sha)
+          LATER=$(git log --reverse --format='* %s' "${MERGED}..HEAD")
+          if [ -n "$LATER" ]; then
+            printf '\n### Also included\n\n%s\n' "$LATER" >> RELEASE_NOTES.md
+          fi
+
+          cat RELEASE_NOTES.md >> "$GITHUB_STEP_SUMMARY"
+          echo "pr_number=${PR}" >> "$GITHUB_OUTPUT"
 
       - name: "Upload release notes"
-        if: ${{ !inputs.dry_run }}
+        if: steps.version.outputs.pending == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: release-notes
           path: RELEASE_NOTES.md
           retention-days: 5
 
-  land:
-    name: "Wait for checks & merge release PR"
-    needs: bump
-    if: ${{ !inputs.dry_run }}
+  release-pr:
+    name: "Open or refresh the release PR"
+    needs: detect
+    if: needs.detect.outputs.pending == 'false'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-    outputs:
-      sha: ${{ steps.merge.outputs.sha }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
     steps:
-      # PR checks include the normal required checks (Check Application Build,
-      # Check Version Bump, Check for Missing i18n Keys) plus the non-required
-      # ones this release still needs to gate on — Playwright E2E and the
-      # PR-title lint on this job's own generated title.
-      #
-      # `gh pr checks --watch` waits for known checks to finish, but exits 1
-      # immediately with "no checks reported" when none have registered yet —
-      # checks can take a few seconds to appear after the PR is opened. Poll
-      # for the first check to show up before handing off to --watch.
-      - name: "Wait for PR checks"
+      - name: "Require RELEASE_PAT"
+        env:
+          RELEASE_PAT: ${{ secrets.RELEASE_PAT }}
         run: |
-          PR="${{ needs.bump.outputs.pr_number }}"
-          for i in $(seq 1 30); do
-            if [ -n "$(gh pr checks "$PR" --json name -q '.[].name' 2>/dev/null)" ]; then
-              echo "Checks registered after ${i} attempt(s)."
-              break
-            fi
-            if [ "$i" -eq 30 ]; then
-              echo "No checks registered on PR #${PR} after 5 minutes."
-              echo "If the runs are parked at 'action_required', the PR author"
-              echo "tripped a workflow-approval gate — see the token split note"
-              echo "in this workflow."
-              gh run list --branch "chore/release-v${{ needs.bump.outputs.version }}" \
-                --limit 10 || true
-              exit 1
-            fi
-            echo "  attempt $i/30 — no checks yet, waiting 10s"
-            sleep 10
-          done
-          gh pr checks "$PR" --watch --fail-fast
+          if [ -z "$RELEASE_PAT" ]; then
+            echo "RELEASE_PAT is not set. Add a fine-grained token with"
+            echo "Contents: read/write and Pull requests: read/write as the"
+            echo "RELEASE_PAT repository secret (see the token split note at"
+            echo "the top of this workflow)."
+            exit 1
+          fi
 
-      - name: "Squash-merge release PR"
-        id: merge
+      # release-please labels its PRs. Creating a label needs Issues access,
+      # which RELEASE_PAT does not have.
+      - name: "Ensure the release-please labels exist"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          gh pr merge "${{ needs.bump.outputs.pr_number }}" --squash
-          echo "sha=$(gh api repos/${{ github.repository }}/git/ref/heads/main -q .object.sha)" >> "$GITHUB_OUTPUT"
+          gh label create "autorelease: pending" --color ededed --force
+          gh label create "autorelease: tagged" --color ededed --force
+
+      - name: "Run release-please"
+        uses: googleapis/release-please-action@v5
+        with:
+          token: ${{ secrets.RELEASE_PAT }}
+          # The jobs below tag and publish, once the images are proven.
+          skip-github-release: true
+
+  e2e:
+    name: "Release E2E"
+    needs: detect
+    if: needs.detect.outputs.pending == 'true'
+    uses: ./.github/workflows/release-e2e.yml
 
   publish-candidate:
     name: "Publish candidate images"
-    needs: [bump, land]
-    if: ${{ !inputs.dry_run }}
+    needs: detect
+    if: needs.detect.outputs.pending == 'true'
     uses: ./.github/workflows/publish-images.yml
     with:
-      ref: ${{ needs.land.outputs.sha }}
-      version: ${{ needs.bump.outputs.version }}
-      revision: ${{ needs.land.outputs.sha }}
+      ref: ${{ github.sha }}
+      version: ${{ needs.detect.outputs.version }}
+      revision: ${{ github.sha }}
       push: true
-      tag-latest: false
-      tag-version: false
-      extra-tag: "${{ needs.bump.outputs.version }}-rehearsal"
+      tag: "${{ needs.detect.outputs.version }}-rehearsal"
     permissions:
       contents: read
       packages: write
@@ -233,17 +185,16 @@ jobs:
       attestations: write
 
   # Everything above this point can pass while the *published* artifact is
-  # still broken: release-e2e builds from source with different build args
+  # still broken: the E2E job builds from source with different build args
   # than publish-images pushes. This is the job that pulls the actual
   # candidate GHCR image against a fresh database.
   smoke-test:
     name: "Smoke-test the candidate images"
-    needs: [bump, land, publish-candidate]
-    if: ${{ !inputs.dry_run }}
+    needs: [detect, publish-candidate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      APP_IMAGE_TAG: "${{ needs.bump.outputs.version }}-rehearsal"
+      APP_IMAGE_TAG: "${{ needs.detect.outputs.version }}-rehearsal"
       # The published compose file + throwaway Postgres and Redis.
       COMPOSE_FILE: compose.yml:compose.ci.yml
       COMPOSE_ENV_FILES: e2e/stack.env
@@ -255,7 +206,7 @@ jobs:
       - name: "Checkout"
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.land.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: "Pull candidate images and start the stack"
         run: |
@@ -286,9 +237,9 @@ jobs:
       - name: "Assert the reported version matches the release"
         run: |
           REPORTED=$(curl -sf http://localhost:8080/api/health | jq -r .version)
-          echo "Reported version: $REPORTED (expected ${{ needs.bump.outputs.version }})"
-          if [ "$REPORTED" != "${{ needs.bump.outputs.version }}" ]; then
-            echo "Candidate image reports version '$REPORTED', expected '${{ needs.bump.outputs.version }}'."
+          echo "Reported version: $REPORTED (expected ${{ needs.detect.outputs.version }})"
+          if [ "$REPORTED" != "${{ needs.detect.outputs.version }}" ]; then
+            echo "Candidate image reports version '$REPORTED', expected '${{ needs.detect.outputs.version }}'."
             exit 1
           fi
 
@@ -332,8 +283,7 @@ jobs:
 
   promote-images:
     name: "Promote tags on the rehearsed candidate"
-    needs: [bump, land, publish-candidate, smoke-test]
-    if: ${{ !inputs.dry_run }}
+    needs: [detect, e2e, publish-candidate, smoke-test]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -357,24 +307,25 @@ jobs:
           for service in backend frontend; do
             IMAGE="ghcr.io/${{ github.repository }}-${service}"
             docker buildx imagetools create \
-              --tag "${IMAGE}:${{ needs.bump.outputs.version }}" \
+              --tag "${IMAGE}:${{ needs.detect.outputs.version }}" \
               --tag "${IMAGE}:latest" \
-              "${IMAGE}:${{ needs.bump.outputs.version }}-rehearsal"
+              "${IMAGE}:${{ needs.detect.outputs.version }}-rehearsal"
           done
 
   github-release:
     name: "Tag and create GitHub Release"
-    needs: [bump, land, promote-images]
-    if: ${{ !inputs.dry_run }}
+    needs: [detect, promote-images]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
+      issues: write
+      pull-requests: write
     steps:
       - name: "Checkout release commit"
         uses: actions/checkout@v7
         with:
-          ref: ${{ needs.land.outputs.sha }}
+          ref: ${{ github.sha }}
 
       - name: "Download release notes"
         uses: actions/download-artifact@v8
@@ -391,10 +342,27 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v${{ needs.bump.outputs.version }}" \
-            --target "${{ needs.land.outputs.sha }}" \
-            --title "v${{ needs.bump.outputs.version }}" \
+          TAG="v${{ needs.detect.outputs.version }}"
+          # Lets a re-run get past this step if only the labelling below failed.
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "$TAG is already released."
+            exit 0
+          fi
+          gh release create "$TAG" \
+            --target "${{ github.sha }}" \
+            --title "$TAG" \
             --notes-file RELEASE_NOTES.md \
             compose.yml \
             .env.example \
             sbom-*.cdx.json
+
+      # Tells release-please this version is out, so it can start the next
+      # release PR.
+      - name: "Mark the release PR as released"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh pr edit "${{ needs.detect.outputs.pr_number }}" \
+            --remove-label "autorelease: pending" \
+            --add-label "autorelease: tagged"

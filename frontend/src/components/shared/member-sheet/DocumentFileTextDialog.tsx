@@ -57,7 +57,7 @@ import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { MarkdownEditor } from "@/components/shared/member-sheet/MarkdownEditor";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
 import { downloadMedia, openMedia } from "@/hooks/useMediaUrl";
-import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 import { useNativeFullscreen } from "@/hooks/useNativeFullscreen";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import type { DocumentFile, DocumentFileText } from "@/types/document";
@@ -408,7 +408,10 @@ export const DocumentFileTextDialog = ({
     [documentId, file.id, draft, saveFileText],
   );
 
-  useUnsavedGuard(`document-file-text-${file.id}`, isDirty, save);
+  const { save: saveDraft, guardClose } = useGuardedClose({
+    isDirty,
+    save: () => save(),
+  });
 
   // The last AI version is kept next to an edited text; offer it back
   // (the review banner covers a version that is still waiting).
@@ -439,7 +442,12 @@ export const DocumentFileTextDialog = ({
   ) : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) =>
+        next ? onOpenChange(true) : guardClose(() => onOpenChange(false))
+      }
+    >
       <DialogContent
         ref={dialogRef}
         aria-describedby={undefined}
@@ -698,7 +706,7 @@ export const DocumentFileTextDialog = ({
                       variant="ghost"
                       className="h-7 px-2 text-xs"
                       disabled={saving}
-                      onClick={() => setEditing(false)}
+                      onClick={() => guardClose(() => setEditing(false))}
                     >
                       {t("cancel")}
                     </Button>
@@ -708,7 +716,7 @@ export const DocumentFileTextDialog = ({
                       className="h-7 px-2 text-xs"
                       shortcut="save"
                       disabled={saving}
-                      onClick={() => void save()}
+                      onClick={() => void saveDraft()}
                     >
                       {saving && <Spinner />}
                       {t("save")}

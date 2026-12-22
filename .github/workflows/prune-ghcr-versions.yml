@@ -2,10 +2,10 @@ name: Prune GHCR Versions
 
 # Registry hygiene, not cost control (GHCR is free on this public repo).
 # Deletes only *untagged* container versions — ones no `docker pull` can ever
-# reach, because every reachable tag (a version, `latest`, or a branch name
-# like `main`) was moved off them by a later push. This never touches a
-# version that still carries a tag: semver releases, `latest`, and `main`
-# are always tagged, so they can never be selected here regardless of age.
+# reach, because every reachable tag (a version or `latest`) was moved off
+# them by a later push. This never touches a version that still carries a
+# tag: semver releases and `latest` are always tagged, so they can never be
+# selected here regardless of age.
 
 on:
   schedule:

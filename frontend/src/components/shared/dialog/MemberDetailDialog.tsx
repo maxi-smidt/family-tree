@@ -20,6 +20,7 @@ import { useGalleryStore } from "@/hooks/useGalleryStore";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useMemberDetail } from "@/hooks/useMemberDetail";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { useEffect, useRef, useState } from "react";
 import { Spinner } from "@/components/ui/spinner";
@@ -64,7 +65,7 @@ export const MemberDetailDialog = ({ member, open, onOpenChange }: Props) => {
     refreshStories,
     initialized: storiesInitialized,
   } = useStoryStore();
-  const { members, fetchMemberDetail, detailLoadedIds } = useMemberStore();
+  const { members } = useMemberStore();
   const [navigation, setNavigation] = useState<{
     rootId: string;
     id: string;
@@ -74,24 +75,15 @@ export const MemberDetailDialog = ({ member, open, onOpenChange }: Props) => {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [startIndex, setStartIndex] = useState(0);
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
+  const isLoadingDetail =
+    useMemberDetail(displayedId, open).status === "loading";
 
   useEffect(() => {
     if (!open) {
       setNavigation(null);
       setLightboxOpen(false);
-      return;
     }
-    if (!displayedId) return;
-    let active = true;
-    setIsLoadingDetail(!detailLoadedIds.has(displayedId));
-    void fetchMemberDetail(displayedId).finally(() => {
-      if (active) setIsLoadingDetail(false);
-    });
-    return () => {
-      active = false;
-    };
-  }, [open, displayedId, fetchMemberDetail]); // detailLoadedIds is a cache snapshot
+  }, [open]);
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0;

@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { createMember, Member } from "@/types/member";
 import {
   PendingRelation,
   nextMemberPosition,
 } from "@/utils/pendingMemberUtils";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useRetainedMember } from "@/hooks/useRetainedMember";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { SectionSuggestionDB } from "@/types/section";
 import i18n from "@/i18n/i18n";
@@ -36,13 +37,11 @@ export const usePendingMember = ({
     string | null
   >(null);
 
-  const editingMember = useMemo(
-    () =>
-      pendingNewMember && editingMemberId === pendingNewMember.id
-        ? pendingNewMember
-        : members.find((m) => m.id === editingMemberId) || null,
-    [members, editingMemberId, pendingNewMember],
-  );
+  const existingMember = useRetainedMember(editingMemberId);
+  const editingMember =
+    pendingNewMember && editingMemberId === pendingNewMember.id
+      ? pendingNewMember
+      : existingMember;
 
   const onAddChild = (parentId: string) => {
     const parent = members.find((m) => m.id === parentId);

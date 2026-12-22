@@ -19,7 +19,6 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import InvalidInputError
 from app.models import (
     DocumentMemberLink,
-    Event,
     EventMemberLink,
     GalleryMemberLink,
     Member,
@@ -49,6 +48,7 @@ from app.services.members.member_clone import (
     norm,
     to_snake_case,
 )
+from app.services.members.member_vitals import plan_merge_vitals
 from app.services.saved_views.saved_views import repoint_saved_views_for_merge
 
 
@@ -143,41 +143,28 @@ def _count_new_links(
 
 
 def _count_new_event_links(
-    db: Session, workspace_id: str, keep_id: str, remove_id: str
+    db: Session, tree: Workspace, keep: Member, remove: Member
 ) -> int:
-    """Like ``_count_new_links`` for events, but also excludes a remove-side
-    birth/death mirror event when keep already has one of that type — the
-    post-merge vital-event dedup (see the merge route) would collapse it
-    right back out, so counting it as "will transfer" overstates reality."""
-    keep_links = {
-        row.event_id
-        for row in db.scalars(
-            select(EventMemberLink).where(EventMemberLink.member_id == keep_id)
-        )
+    """Like ``_count_new_links`` for events, but also excludes remove's own
+    birth/death event when keep already has one of that type — the post-merge
+    vital-event dedup (see ``sync_merged_vitals``) collapses it right back out,
+    so counting it as "will transfer" overstates reality."""
+    duplicates = {
+        plan.duplicate.id
+        for plan in plan_merge_vitals(db, tree, keep, remove)
+        if plan.duplicate is not None
     }
-    keep_vital_types = {
-        event_type
-        for (event_type,) in db.execute(
-            select(Event.event_type)
-            .join(EventMemberLink, EventMemberLink.event_id == Event.id)
-            .where(
-                Event.workspace_id == workspace_id,
-                EventMemberLink.member_id == keep_id,
-                Event.event_type.in_(("birth", "death")),
-            )
+    keep_links = set(
+        db.scalars(
+            select(EventMemberLink.event_id).where(EventMemberLink.member_id == keep.id)
         )
-    }
-    count = 0
-    for link in db.scalars(
-        select(EventMemberLink).where(EventMemberLink.member_id == remove_id)
-    ):
-        if link.event_id in keep_links:
-            continue
-        event = db.get(Event, link.event_id)
-        if event is not None and event.event_type in keep_vital_types:
-            continue
-        count += 1
-    return count
+    )
+    remove_links = set(
+        db.scalars(
+            select(EventMemberLink.event_id).where(EventMemberLink.member_id == remove.id)
+        )
+    )
+    return len(remove_links - keep_links - duplicates)
 
 
 def _count_new_diseases(db: Session, keep_id: str, remove_id: str) -> int:
@@ -235,7 +222,7 @@ def compute_member_merge_preview(
 
     transfer = MemberMergeTransferCounts(
         relations=relations,
-        events=_count_new_event_links(db, tree.id, keep.id, remove.id),
+        events=_count_new_event_links(db, tree, keep, remove),
         stories=_count_new_links(db, StoryMemberLink, "story_id", keep.id, remove.id),
         gallery=_count_new_links(
             db, GalleryMemberLink, "gallery_image_id", keep.id, remove.id

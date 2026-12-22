@@ -1,8 +1,8 @@
 name: Publish Images
 
 # Reusable: build, Trivy-scan, and (optionally) push the backend/frontend
-# images. Called by check-build.yml on push/tag, and by release.yml once its
-# release PR has merged, with the version about to be tagged.
+# images. Called by release.yml once the release PR has merged, and weekly by
+# security-scan.yml, which only builds and scans.
 
 on:
   workflow_call:
@@ -29,23 +29,11 @@ on:
         type: boolean
         default: true
         required: false
-      tag-latest:
-        description: "Also move the `latest` tag to this build."
-        type: boolean
-        default: false
-        required: false
-      tag-version:
+      tag:
         description: >-
-          Tag the build with the semver `version` above. Disable for a
-          candidate build that must not look like a published release until
-          it has been rehearsed (#1022).
-        type: boolean
-        default: true
-        required: false
-      extra-tag:
-        description: >-
-          One additional raw tag to apply, e.g. a `-rehearsal` candidate
-          suffix. Empty (the default) applies no extra tag.
+          Tag to push the images under, e.g. `1.2.3-rehearsal`. Version tags
+          and `latest` are set by release.yml, once the images are proven
+          (#1022). Required when pushing.
         type: string
         default: ""
         required: false
@@ -64,7 +52,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: publish-images-${{ github.ref }}-${{ matrix.service }}
+      # Keeps a release and the weekly scan, both on `main`, apart.
+      group: publish-images-${{ github.ref }}-${{ inputs.tag }}-${{ matrix.service }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
@@ -89,8 +78,6 @@ jobs:
           SHORT_SHA="${GITHUB_SHA::7}"
           if [ -n "${{ inputs.version }}" ]; then
             VERSION="${{ inputs.version }}"
-          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            VERSION="${GITHUB_REF_NAME#v}"
           elif [[ "$GITHUB_REF" == refs/heads/* ]]; then
             REF_NAME="${GITHUB_REF_NAME//\//-}"
             VERSION="${REF_NAME}-${SHORT_SHA}"
@@ -108,27 +95,24 @@ jobs:
           echo "build_date=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
 
       - name: "Log in to GHCR"
+        if: inputs.push
         uses: docker/login-action@v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # No type=sha tag: nothing pulls a commit-pinned image (branch tags
-      # cover "current main", semver + latest cover releases), and it was
-      # the single biggest source of untagged/unreferenced clutter on the
-      # GHCR package pages (#909).
+      # No branch or commit tags: nothing pulls them, and they were the biggest
+      # source of clutter on the GHCR package pages (#909).
       - name: "Docker metadata"
         id: meta
+        if: inputs.push
         uses: docker/metadata-action@v6
         with:
           images: ghcr.io/${{ github.repository }}-${{ matrix.service }}
           flavor: latest=false
           tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}},value=v${{ steps.build-meta.outputs.version }},enable=${{ inputs.tag-version }}
-            type=raw,value=latest,enable=${{ inputs.tag-latest }}
-            type=raw,value=${{ inputs.extra-tag }},enable=${{ inputs.extra-tag != '' }}
+            type=raw,value=${{ inputs.tag }}
 
       - name: "Set up Docker Buildx"
         uses: docker/setup-buildx-action@v4
@@ -171,11 +155,12 @@ jobs:
 
       - name: "Build and push"
         id: push
+        if: inputs.push
         uses: docker/build-push-action@v7
         with:
           context: ${{ matrix.context }}
           file: ${{ matrix.dockerfile }}
-          push: ${{ inputs.push }}
+          push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |

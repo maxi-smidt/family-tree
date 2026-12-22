@@ -27,7 +27,9 @@ import {
 } from "@/types/eventTypes";
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
 import { MultiSelect } from "@/components/ui/multi-select";
+import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 import { birthNameContext, getMemberOptions } from "@/utils/memberUtils";
 import { isValidPartialDate } from "@/utils/dateUtils";
 import { DocumentLinkField } from "@/components/shared/member-sheet/DocumentLinkField";
@@ -39,6 +41,17 @@ interface EventDialogProps {
   event?: Event | null;
   initialMemberId?: string;
 }
+
+interface FormValues {
+  formData: Omit<EventInput, "eventType">;
+  selectedCategory: string;
+  customLabel: string;
+  selectedMemberIds: string[];
+  selectedDocumentIds: string[];
+}
+
+/** The form's content as text, to tell whether anything was changed. */
+const formValues = (values: FormValues) => JSON.stringify(values);
 
 export const EventDialog = ({
   open,
@@ -60,51 +73,68 @@ export const EventDialog = ({
   const [customLabel, setCustomLabel] = useState<string>("");
   const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
   const [selectedDocumentIds, setSelectedDocumentIds] = useState<string[]>([]);
+  const [submitting, setSubmitting] = useState(false);
   const [dateError, setDateError] = useState<string | null>(null);
 
   const isCustom = selectedCategory === CUSTOM_EVENT_TYPE;
   const effectiveEventType = isCustom ? customLabel.trim() : selectedCategory;
 
+  const [initialValues, setInitialValues] = useState<string | null>(null);
+  const isDirty =
+    initialValues !== null &&
+    initialValues !==
+      formValues({
+        formData,
+        selectedCategory,
+        customLabel,
+        selectedMemberIds,
+        selectedDocumentIds,
+      });
+
   useEffect(() => {
-    if (event) {
-      setFormData({
-        date: event.date,
-        location: event.location || "",
-        description: event.description || "",
-      });
-      setSelectedMemberIds(event.linkedMemberIds || []);
-      setSelectedDocumentIds(event.documentIds || []);
-      const { isPredefined, predefined } = getEventTypeInfo(event.eventType);
-      if (isPredefined && predefined) {
-        setSelectedCategory(predefined.value);
-        setCustomLabel("");
-      } else {
-        setSelectedCategory(CUSTOM_EVENT_TYPE);
-        setCustomLabel(event.eventType);
-      }
-    } else {
-      setFormData({
-        date: new Date().toISOString().split("T")[0],
-        location: "",
-        description: "",
-      });
-      setSelectedCategory("");
-      setCustomLabel("");
-      setSelectedMemberIds(initialMemberId ? [initialMemberId] : []);
-      setSelectedDocumentIds([]);
-      setDateError(null);
+    if (!open) {
+      setInitialValues(null);
+      return;
     }
+    const predefined = event && getEventTypeInfo(event.eventType).predefined;
+    const values = {
+      formData: {
+        date: event ? event.date : new Date().toISOString().split("T")[0],
+        location: event?.location || "",
+        description: event?.description || "",
+      },
+      selectedCategory: !event
+        ? ""
+        : predefined
+          ? predefined.value
+          : CUSTOM_EVENT_TYPE,
+      customLabel: event && !predefined ? event.eventType : "",
+      selectedMemberIds: event
+        ? event.linkedMemberIds || []
+        : initialMemberId
+          ? [initialMemberId]
+          : [],
+      selectedDocumentIds: event?.documentIds || [],
+    };
+    setInitialValues(formValues(values));
+    setFormData(values.formData);
+    setSelectedCategory(values.selectedCategory);
+    setCustomLabel(values.customLabel);
+    setSelectedMemberIds(values.selectedMemberIds);
+    setSelectedDocumentIds(values.selectedDocumentIds);
+    setDateError(null);
   }, [event, initialMemberId, open]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    // Stop the submit from bubbling through the portal to the surrounding
-    // member-edit form, which would save the member and close the sheet.
-    e.stopPropagation();
+  const isComplete = !!effectiveEventType && selectedMemberIds.length > 0;
 
+  const persist = async (): Promise<boolean> => {
+    if (!isComplete) {
+      toast.error(t("unsaved-changes.incomplete"));
+      return false;
+    }
     if (!isValidPartialDate(formData.date)) {
       setDateError(tDialog("date-invalid"));
-      return;
+      return false;
     }
     setDateError(null);
 
@@ -113,29 +143,46 @@ export const EventDialog = ({
       eventType: effectiveEventType,
     };
 
-    if (event) {
-      await updateEvent(
-        event.id,
-        eventInput,
-        selectedMemberIds,
-        selectedDocumentIds,
-      );
-    } else {
-      await addEvent(selectedMemberIds, eventInput, selectedDocumentIds);
+    setSubmitting(true);
+    try {
+      if (event) {
+        await updateEvent(
+          event.id,
+          eventInput,
+          selectedMemberIds,
+          selectedDocumentIds,
+        );
+      } else {
+        await addEvent(selectedMemberIds, eventInput, selectedDocumentIds);
+      }
+      onOpenChange(false);
+      return true;
+    } catch {
+      toast.error(tDialog("error-save"));
+      return false;
+    } finally {
+      setSubmitting(false);
     }
-
-    onOpenChange(false);
   };
 
-  const isSubmitDisabled =
-    !effectiveEventType || selectedMemberIds.length === 0;
+  const { save, guardClose } = useGuardedClose({ isDirty, save: persist });
+  const handleOpenChange = (next: boolean) =>
+    next ? onOpenChange(true) : guardClose(() => onOpenChange(false));
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    // Stop the submit from bubbling through the portal to the surrounding
+    // member-edit form, which would save the member and close the sheet.
+    e.stopPropagation();
+    void save();
+  };
 
   const memberOptions = getMemberOptions(members, (name, gender) =>
     t("common.nee", { name, context: birthNameContext(gender) }),
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-125">
         <DialogHeader>
           <DialogTitle>
@@ -250,7 +297,7 @@ export const EventDialog = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
             >
               {tDialog("cancel")}
             </Button>
@@ -258,7 +305,7 @@ export const EventDialog = ({
               type="submit"
               size="sm"
               shortcut="save"
-              disabled={isSubmitDisabled}
+              disabled={submitting || !isComplete}
             >
               {event ? tDialog("update") : tDialog("add")}
             </Button>
