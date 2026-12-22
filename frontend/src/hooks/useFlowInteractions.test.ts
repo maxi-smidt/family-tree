@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
-import type { Edge, EdgeChange, Connection } from "@xyflow/react";
+import {
+  EdgeChangeset,
+  NodeChangeset,
+  type Connection,
+  type Edge,
+  type EdgeChange,
+  type Node,
+} from "@xyflow/react";
 import { useFlowInteractions } from "./useFlowInteractions";
 import { Member } from "@/types/member";
 import type { WorkerUnionInfo } from "@/workers/treeProcessor.types";
@@ -97,7 +104,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     ];
 
     const { result } = setup([a, b], edges, []);
-    await act(async () => result.current.onEdgesChange([remove(edgeId)]));
+    await act(async () =>
+      result.current.onEdgesChange(new EdgeChangeset([remove(edgeId)])),
+    );
 
     expect(removeRelationBidirectional).toHaveBeenCalledWith(
       "aaaa-1111",
@@ -121,7 +130,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
 
     const { result } = setup([], edges, [union]);
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-p1-p2:left")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-p1-p2:left")]),
+      ),
     );
 
     expect(removeRelationBidirectional).toHaveBeenCalledWith(
@@ -148,7 +159,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     );
 
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-p1-p2:child:c1")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-p1-p2:child:c1")]),
+      ),
     );
 
     expect(updateMemberPartial).toHaveBeenCalledWith("c1", {
@@ -167,7 +180,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
 
     const { result } = setup([child], edges, []);
     await act(async () =>
-      result.current.onEdgesChange([remove("e:dad-1:child-1")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("e:dad-1:child-1")]),
+      ),
     );
 
     expect(updateMemberPartial).toHaveBeenCalledWith("child-1", {
@@ -205,7 +220,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     const { result } = setup(members, edges, [union]);
 
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-dad-mom:left")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-dad-mom:left")]),
+      ),
     );
 
     expect(removeRelationBidirectional).toHaveBeenCalledWith(
@@ -224,7 +241,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     const { result } = setup(members, edges, [union]);
 
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-dad-mom:right")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-dad-mom:right")]),
+      ),
     );
 
     expect(updateMemberPartial).toHaveBeenCalledWith("kid", {
@@ -238,7 +257,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     const { result } = setup(members, edges, [union]);
 
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-dad-mom:left")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-dad-mom:left")]),
+      ),
     );
 
     expect(removeRelationBidirectional).not.toHaveBeenCalled();
@@ -252,7 +273,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     const { result } = setup(members, edges, [union]);
 
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-dad-mom:left")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-dad-mom:left")]),
+      ),
     );
 
     expect(runHistoryGroup).toHaveBeenCalledTimes(1);
@@ -268,7 +291,9 @@ describe("useFlowInteractions – removeMemberEdge", () => {
     const { result } = setup(members, edges, [union]);
 
     await act(async () =>
-      result.current.onEdgesChange([remove("ue:union-dad-mom:left")]),
+      result.current.onEdgesChange(
+        new EdgeChangeset([remove("ue:union-dad-mom:left")]),
+      ),
     );
 
     expect(toastError).toHaveBeenCalledWith("toast-error-edge-remove");
@@ -409,5 +434,55 @@ describe("useFlowInteractions – union child connection", () => {
     act(() => result.current.onConnect(connection("union-p1-p2", "child-1")));
 
     expect(updateMemberPartial).not.toHaveBeenCalled();
+  });
+});
+
+describe("useFlowInteractions – onNodesChange", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("applies moves but only asks before removing a member", () => {
+    const setNodes = vi.fn();
+    const setMembersToDelete = vi.fn();
+    const member = makeMember("m1");
+    const nodes: Node[] = [
+      { id: "m1", position: { x: 0, y: 0 }, data: { ...member } },
+      { id: "m2", position: { x: 5, y: 5 }, data: { ...makeMember("m2") } },
+    ];
+    const { result } = renderHook(() =>
+      useFlowInteractions(
+        [member],
+        [],
+        [],
+        setNodes,
+        noop,
+        setMembersToDelete,
+        noop,
+        noop,
+      ),
+    );
+
+    act(() =>
+      result.current.onNodesChange(
+        new NodeChangeset([
+          { type: "position", id: "m1", position: { x: 20, y: 40 } },
+          { type: "remove", id: "m2" },
+        ]),
+      ),
+    );
+
+    const [applyMove, askBeforeRemoving] = setNodes.mock.calls.map(
+      ([update]) => update as (current: Node[]) => Node[],
+    );
+    const moved = applyMove(nodes);
+    expect(moved.map((n) => n.position)).toEqual([
+      { x: 20, y: 40 },
+      { x: 5, y: 5 },
+    ]);
+    expect(askBeforeRemoving(moved)).toBe(moved);
+    expect(setMembersToDelete).toHaveBeenCalledWith([
+      expect.objectContaining({ id: "m2" }),
+    ]);
   });
 });
