@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useStoreApi } from "@xyflow/react";
+import { useReactFlowStoreApi } from "@xyflow/react";
 
 interface Props {
   active: boolean;
@@ -24,7 +24,7 @@ interface Props {
  *    it again synchronously (before paint) whenever it turns on.
  */
 export const SelectionModeController = ({ active }: Props) => {
-  const store = useStoreApi();
+  const { optionsStore: store } = useReactFlowStoreApi();
 
   useEffect(() => {
     if (!active) return;

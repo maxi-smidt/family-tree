@@ -31,8 +31,7 @@ import i18n from "@/i18n/i18n";
 import { cn } from "@/lib/utils";
 import { ChartTooltipContent } from "./ChartTooltipContent";
 import { buildOnThisDayItems, type OnThisDayItem } from "./onThisDay";
-
-type T = (key: string, opts?: Record<string, unknown>) => string;
+import type { Translate } from "@/i18n/types";
 
 const GENDER_COLORS = {
   male: "var(--color-chart-gender-male)",
@@ -70,7 +69,7 @@ export function DecadeChartCard({
   className,
 }: {
   report: StatisticsReport;
-  t: T;
+  t: Translate;
   className?: string;
 }) {
   // The report lists only decades with data; fill the gaps so the x-axis is
@@ -187,7 +186,7 @@ export function DecadeChartCard({
 /* Gender + coming up                                                        */
 /* ------------------------------------------------------------------------ */
 
-function GenderBar({ report, t }: { report: StatisticsReport; t: T }) {
+function GenderBar({ report, t }: { report: StatisticsReport; t: Translate }) {
   const g = report.gender_distribution;
   const data = [
     { key: "male", name: t("gender-male"), value: g.male },
@@ -243,7 +242,7 @@ function GenderBar({ report, t }: { report: StatisticsReport; t: T }) {
   );
 }
 
-function upcomingTitle(item: OnThisDayItem, t: T): string {
+function upcomingTitle(item: OnThisDayItem, t: Translate): string {
   const name = item.member
     ? item.member.firstName || memberFullName(item.member)
     : "";
@@ -274,7 +273,7 @@ function UpcomingList({
   events: Event[];
   stories: Story[];
   onOpenMember: (memberId: string) => void;
-  t: T;
+  t: Translate;
 }) {
   const items = useMemo(
     () =>
@@ -372,7 +371,7 @@ export function GenderUpcomingCard({
   events: Event[];
   stories: Story[];
   onOpenMember: (memberId: string) => void;
-  t: T;
+  t: Translate;
   className?: string;
 }) {
   const g = report.gender_distribution;
@@ -419,7 +418,7 @@ export function LivesLivedCard({
 }: {
   report: StatisticsReport;
   onOpenMember: (memberId: string) => void;
-  t: T;
+  t: Translate;
   className?: string;
 }) {
   const lives = report.longest_lives ?? [];
@@ -576,7 +575,7 @@ export function NamesCard({
 }: {
   first: NameCount[];
   last: NameCount[];
-  t: T;
+  t: Translate;
   className?: string;
 }) {
   const columns = [
@@ -619,7 +618,7 @@ export function CompletenessCard({
 }: {
   report: StatisticsReport;
   stories: Story[];
-  t: T;
+  t: Translate;
   onReview?: () => void;
   className?: string;
 }) {

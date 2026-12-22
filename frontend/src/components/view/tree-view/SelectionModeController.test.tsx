@@ -1,16 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { useStore, useStoreApi, type ReactFlowState } from "@xyflow/react";
+import {
+  useOptionsStore,
+  useReactFlowStoreApi,
+  type ReactFlowState,
+} from "@xyflow/react";
 import { act, renderWithProviders } from "@/test/utils";
 import { SelectionModeController } from "./SelectionModeController";
 
 let multiSelectionActive = false;
 let nodesSelectionActive = false;
-let store: ReturnType<typeof useStoreApi<never, never>> | null = null;
+let store: ReturnType<typeof useReactFlowStoreApi>["optionsStore"] | null =
+  null;
 
 function Probe() {
-  multiSelectionActive = useStore((s: ReactFlowState) => s.multiSelectionActive);
-  nodesSelectionActive = useStore((s: ReactFlowState) => s.nodesSelectionActive);
-  store = useStoreApi();
+  multiSelectionActive = useOptionsStore(
+    (s: ReactFlowState) => s.multiSelectionActive,
+  );
+  nodesSelectionActive = useOptionsStore(
+    (s: ReactFlowState) => s.nodesSelectionActive,
+  );
+  store = useReactFlowStoreApi().optionsStore;
   return null;
 }
 

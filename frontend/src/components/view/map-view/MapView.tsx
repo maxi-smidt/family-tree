@@ -68,6 +68,7 @@ import { formatDate, formatDateWithFallback } from "@/utils/dateUtils";
 import { getEventTypeLabel, getEventTypeInfo } from "@/types/eventTypes";
 import { GeocodeCandidate, GeocodeResult } from "@/types/geocode";
 import { Member } from "@/types/member";
+import type { Translate } from "@/i18n/types";
 
 // Fix Leaflet default icon paths in bundler environments
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)
@@ -529,7 +530,7 @@ function LocationFixDialog({
   location: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
   searchLocations: (query: string) => Promise<GeocodeCandidate[]>;
   overrideLocation: (
     location: string,
@@ -732,7 +733,7 @@ function UnresolvedLocationsPopover({
   overrideLocation,
 }: {
   unresolvedLocations: UnresolvedLocation[];
-  t: (key: string, options?: Record<string, unknown>) => string;
+  t: Translate;
   i18nT: (key: string) => string;
   onShowMember: (memberId: string) => void;
   onRetry: (location: string) => void;
