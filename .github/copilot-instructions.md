@@ -12,14 +12,19 @@ Family Tree is a self-hostable **web application** for building and exploring fa
 2. **Build + tests green** — frontend (`npm run build`, `npx vitest run`) and backend (`uv run ruff check`, `uv run pytest`) must pass; the CI workflow runs all of these.
 3. **Never bump versions by hand** — release-please does it in its release PR (`chore(release): vX.Y.Z`), which it keeps up to date from the commit subjects on `main`. Merging that PR publishes the release. PR titles therefore matter: `feat:` bumps minor, `fix:`/`perf:`/`refactor:`/`security:` bump patch, `!` bumps major, and other types don't trigger a release.
 
-> Toolchain: **Node 24** (frontend, npm) and **Python 3.12 + uv** (backend). System defaults are often too old.
+> Toolchain: **Node 24** (frontend, npm) and **Python 3.13 + uv** (backend). `mise install` provides both, at the versions in `mise.toml` and `backend/.python-version`.
 
 ## Repo structure
 
 ```
 frontend/   React + TypeScript + Vite SPA (own Dockerfile + nginx.conf)
 backend/    FastAPI service — SQLAlchemy 2.0 + Alembic, managed with uv (own Dockerfile)
-docker-compose.yml / docker-compose.dev.yml / .env.example
+compose.yml             the deployed stack (published images); attached to each release
+compose.override.yml    picked up automatically in a checkout: builds the images from source
+compose.dev.yml         Postgres + Redis for local development
+compose.ci.yml          throwaway Postgres + Redis for the E2E and release smoke tests
+mise.toml               tool versions + dev commands (`mise tasks`)
+.env.example
 package.json (root)   repo-level tooling only (prettier + husky)
 ```
 
@@ -148,7 +153,13 @@ npm run check-i18n     # verify translations
 # Backend (from ./backend)
 uv run uvicorn app.main:app --reload --port 8000
 
-# Full stack
+# From anywhere in the repo
+mise run install       # all dev dependencies
+mise run dev           # Postgres, Redis, backend and frontend together
+mise run check         # the frontend and backend checks CI runs
+mise run e2e           # Playwright suite against a stack built from source
+
+# Full stack, built from source
 docker compose up -d --build
 ```
 

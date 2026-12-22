@@ -32,20 +32,21 @@ app/
   main.py      app factory, middleware, media mount, lifespan
 ```
 
-## Running locally (without Docker)
+## Running locally
+
+`mise run backend` starts Postgres and Redis in Docker and runs the backend
+with auto-reload (setup: [`../README.md`](../README.md#local-development)).
+Without mise:
 
 ```bash
+docker compose -f compose.dev.yml up -d --wait   # from the repo root
+
 cd backend
 uv sync                       # creates .venv from uv.lock
-
-export SECRET_KEY=dev-secret
-export DATABASE_URL=postgresql+psycopg2://familytree:familytree@localhost:5432/familytree
-export DATA_PATH=./.data APP_DATA_PATH=./.appdata
-
 uv run uvicorn app.main:app --reload --port 8000
 ```
 
-Instead of exporting variables you can configure everything in the repo-root
+The defaults match that database. To change a setting, use the repo-root
 `.env` (see [`../.env.example`](../.env.example)) — it is loaded automatically
 and real environment variables override it.
 

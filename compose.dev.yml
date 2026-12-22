@@ -1,0 +1,40 @@
+# Postgres and Redis for local development. The backend and frontend run on the
+# host (see "Local development" in README.md):
+#
+#   mise run up      # docker compose -f compose.dev.yml up -d --wait
+#
+# Standalone: not combined with compose.yml. The project name and the
+# dev_pgdata volume hold everyone's local database, so renaming either one
+# starts with an empty database.
+name: family-tree-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: familytree
+      POSTGRES_PASSWORD: familytree
+      POSTGRES_DB: familytree
+      PGDATA: /var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    volumes:
+      - dev_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U familytree"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  dev_pgdata:

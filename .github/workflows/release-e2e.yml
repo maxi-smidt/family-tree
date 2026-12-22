@@ -17,6 +17,9 @@ jobs:
     timeout-minutes: 30
 
     env:
+      # Production stack built from source + throwaway Postgres and Redis.
+      COMPOSE_FILE: compose.yml:compose.override.yml:compose.ci.yml
+      COMPOSE_ENV_FILES: e2e/stack.env
       E2E_ADMIN_USERNAME: e2e-admin
       E2E_ADMIN_PASSWORD: e2e-admin-password
       E2E_BASE_URL: http://localhost:8080
@@ -28,16 +31,15 @@ jobs:
 
       - name: "Build & start compose stack"
         run: |
-          docker compose -f docker-compose.e2e.yml up --build -d
-        env:
-          E2E_ADMIN_USERNAME: ${{ env.E2E_ADMIN_USERNAME }}
-          E2E_ADMIN_PASSWORD: ${{ env.E2E_ADMIN_PASSWORD }}
+          docker compose up --build -d
 
       - name: "Wait for stack to be healthy"
         run: |
-          echo "Waiting for frontend to be reachable..."
+          # The frontend starts before the backend is healthy, so poll the
+          # backend's readiness through the frontend proxy.
+          echo "Waiting for the backend to be ready..."
           for i in $(seq 1 30); do
-            if curl -sf http://localhost:8080 > /dev/null 2>&1; then
+            if curl -sf http://localhost:8080/api/health/ready > /dev/null 2>&1; then
               echo "Stack is up after ${i} attempts"
               break
             fi
@@ -46,7 +48,7 @@ jobs:
           done
           curl -sf http://localhost:8080/api/health/ready || {
             echo "Backend health check failed"
-            docker compose -f docker-compose.e2e.yml logs
+            docker compose logs
             exit 1
           }
 
@@ -92,8 +94,8 @@ jobs:
 
       - name: "Dump compose logs on failure"
         if: failure()
-        run: docker compose -f docker-compose.e2e.yml logs
+        run: docker compose logs
 
       - name: "Tear down compose stack"
         if: always()
-        run: docker compose -f docker-compose.e2e.yml down -v
+        run: docker compose down -v
