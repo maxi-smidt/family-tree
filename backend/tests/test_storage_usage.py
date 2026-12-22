@@ -1,9 +1,11 @@
 """Tests for per-tree storage usage calculation and quota enforcement."""
 
 import base64
+import io
 
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -376,6 +378,70 @@ def test_create_member_tree_quota_exceeded(client: TestClient, db: Session):
     )
     assert resp.status_code == 413
     assert resp.json()["detail"] == "quota_exceeded_tree"
+
+
+def _over_quota_tree(db: Session, tmp_path, monkeypatch, **quota):
+    """A tree whose owner is over quota, with one image already stored."""
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    owner = make_user(db, "alice")
+    tree = make_tree(db, owner)
+    path = _tree_media_dir(tree.id) / "portrait.webp"
+    path.write_bytes(b"existing portrait")
+    for key, value in quota.items():
+        setattr(owner, key, value)
+    db.commit()
+    return owner, tree, path, f"{MEDIA_URL_PREFIX}/{tree.id}/portrait.webp"
+
+
+def test_resending_a_portrait_over_quota_saves_and_keeps_the_file(
+    client: TestClient, db: Session, tmp_path, monkeypatch
+):
+    owner, tree, path, url = _over_quota_tree(
+        db, tmp_path, monkeypatch, media_quota_bytes=1
+    )
+    add_member(db, tree, "m1", first_name="Ada", image_data=url)
+    resp = client.patch(
+        f"{API}/workspaces/{tree.id}/members/m1",
+        headers=auth(owner),
+        json={"first_name": "Augusta", "image_data": url},
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["imageData"] == url
+    assert path.read_bytes() == b"existing portrait"
+
+
+@pytest.mark.parametrize("quota", ["media_quota_bytes", "tree_quota_bytes"])
+def test_creating_a_member_with_an_existing_image_over_quota_keeps_the_file(
+    client: TestClient, db: Session, tmp_path, monkeypatch, quota
+):
+    owner, tree, path, url = _over_quota_tree(db, tmp_path, monkeypatch, **{quota: 1})
+    resp = client.post(
+        f"{API}/workspaces/{tree.id}/members",
+        headers=auth(owner),
+        json={"id": "m1", "first_name": "Ada", "image_data": url},
+    )
+    # A reused image adds no media bytes; the member row itself still counts.
+    assert resp.status_code == (201 if quota == "media_quota_bytes" else 413)
+    assert path.read_bytes() == b"existing portrait"
+
+
+def test_a_new_portrait_over_quota_is_rejected_and_cleaned_up(
+    client: TestClient, db: Session, tmp_path, monkeypatch
+):
+    owner, tree, path, url = _over_quota_tree(
+        db, tmp_path, monkeypatch, media_quota_bytes=1
+    )
+    add_member(db, tree, "m1", first_name="Ada", image_data=url)
+    buffer = io.BytesIO()
+    Image.new("RGB", (2, 2)).save(buffer, "PNG")
+    data_url = f"data:image/png;base64,{base64.b64encode(buffer.getvalue()).decode()}"
+    resp = client.patch(
+        f"{API}/workspaces/{tree.id}/members/m1",
+        headers=auth(owner),
+        json={"image_data": data_url},
+    )
+    assert resp.status_code == 413
+    assert [p.name for p in path.parent.iterdir() if p.is_file()] == ["portrait.webp"]
 
 
 def test_create_event_tree_quota_exceeded(client: TestClient, db: Session):

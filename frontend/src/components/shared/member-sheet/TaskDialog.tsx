@@ -16,7 +16,7 @@ import { useMemberStore } from "@/hooks/useMemberStore";
 import { toast } from "sonner";
 import { ResearchTask } from "@/types/task";
 import { useTranslation } from "react-i18next";
-import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 import { birthNameContext, getMemberOptions } from "@/utils/memberUtils";
 
 interface TaskDialogProps {
@@ -77,7 +77,11 @@ export const TaskDialog = ({
       JSON.stringify(selectedMemberIds) !==
         JSON.stringify(initialSnapshot.selectedMemberIds));
 
-  const save = useCallback(async (): Promise<boolean> => {
+  const persist = useCallback(async (): Promise<boolean> => {
+    if (!title) {
+      toast.error(i18n.t("unsaved-changes.incomplete"));
+      return false;
+    }
     setSubmitting(true);
     try {
       if (task) {
@@ -104,6 +108,10 @@ export const TaskDialog = ({
     onOpenChange,
   ]);
 
+  const { save, guardClose } = useGuardedClose({ isDirty, save: persist });
+  const handleOpenChange = (next: boolean) =>
+    next ? onOpenChange(true) : guardClose(() => onOpenChange(false));
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     // Stop the submit from bubbling through the portal to the surrounding
@@ -112,14 +120,12 @@ export const TaskDialog = ({
     void save();
   };
 
-  useUnsavedGuard("task", isDirty, save);
-
   const memberOptions = getMemberOptions(members, (name, gender) =>
     i18n.t("common.nee", { name, context: birthNameContext(gender) }),
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-125">
         <DialogHeader>
           <DialogTitle>{task ? t("title-edit") : t("title-add")}</DialogTitle>
@@ -171,7 +177,7 @@ export const TaskDialog = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
             >
               {t("cancel")}
             </Button>

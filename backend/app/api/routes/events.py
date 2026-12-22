@@ -24,12 +24,13 @@ from app.schemas.content import (
     EventUpdate,
     LinksSet,
 )
-from app.services.activity.activity import event_delete_snapshot, record_activity
+from app.services.activity.activity import record_activity
 from app.services.documents.content_links import (
     replace_document_links,
     replace_member_links,
 )
 from app.services.event_bus import publish_workspace_event
+from app.services.events import delete_event_with_undo
 from app.services.media.storage_usage import check_workspace_quota
 from app.services.provenance import origin_section
 from app.services.unit_of_work import UnitOfWork
@@ -239,17 +240,7 @@ def delete_event(
 ):
     event = _get_event(db, tree, event_id, context)
     with UnitOfWork(db) as uow:
-        record_activity(
-            db,
-            workspace_id=tree.id,
-            actor=user,
-            action="delete",
-            target_type="event",
-            target_id=event.id,
-            target_label=event.event_type,
-            details=event_delete_snapshot(db, event),
-        )
-        db.delete(event)
+        delete_event_with_undo(db, tree=tree, user=user, event=event)
         uow.after_commit(
             lambda: publish_workspace_event(
                 db, tree, "activity.entry_added", {"workspace_id": tree.id}

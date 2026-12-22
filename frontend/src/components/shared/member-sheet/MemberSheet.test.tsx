@@ -45,13 +45,18 @@ vi.mock("./ViewMode", () => ({
 // detail when it opens for a saved member. Stub those hooks so mounting doesn't
 // fire real network requests; `initialized: true` short-circuits every
 // deferred load, and fetchMemberDetail resolves to a no-op.
-vi.mock("@/hooks/useMemberStore", () => ({
-  useMemberStore: () => ({
+vi.mock("@/hooks/useMemberStore", () => {
+  const state = {
     removeMember: vi.fn(),
-    fetchMemberDetail: vi.fn(() => Promise.resolve()),
+    fetchMemberDetail: vi.fn(() => Promise.resolve({ id: "member-1" })),
     detailLoadedIds: new Set<string>(),
-  }),
-}));
+    detailEpoch: 0,
+  };
+  return {
+    useMemberStore: (selector?: (s: typeof state) => unknown) =>
+      selector ? selector(state) : state,
+  };
+});
 vi.mock("@/hooks/useEventStore", () => ({
   useEventStore: () => ({ refreshEvents: vi.fn(), initialized: true }),
 }));

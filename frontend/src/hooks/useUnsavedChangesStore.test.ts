@@ -72,6 +72,17 @@ describe("useUnsavedChangesStore — resolveDiscard", () => {
 });
 
 describe("useUnsavedChangesStore — resolveSave", () => {
+  it("still navigates when the question closes while saving", async () => {
+    const action = vi.fn();
+    useUnsavedChangesStore.getState().register("a", makeGuard(true));
+    useUnsavedChangesStore.getState().guardNavigate(action);
+    const saving = useUnsavedChangesStore.getState().resolveSave();
+    // Clicking any answer closes the question at once, which means "stay".
+    useUnsavedChangesStore.getState().resolveStay();
+    await saving;
+    expect(action).toHaveBeenCalledOnce();
+  });
+
   it("runs pendingNav when all requestSave resolve true", async () => {
     const action = vi.fn();
     useUnsavedChangesStore.getState().register("a", makeGuard(true));

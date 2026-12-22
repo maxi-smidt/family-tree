@@ -1,4 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { UnsavedChangesGuard } from "@/components/layout/UnsavedChangesGuard";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useGalleryStore } from "@/hooks/useGalleryStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -140,5 +141,59 @@ describe("MemberPhotos", () => {
         title: "portrait",
       }),
     );
+  });
+
+  it("goes on to the next uploaded photo after saving from the question", async () => {
+    let uploads = 0;
+    useGalleryStore.setState({
+      addGalleryImage: vi.fn(async ({ title }) => {
+        const id = `upload-${++uploads}`;
+        useGalleryStore.setState((state) => ({
+          galleryImages: [
+            ...state.galleryImages,
+            {
+              ...IMAGE,
+              id,
+              title,
+              linkedMemberIds: [],
+              memberLinks: [],
+              unknownFaces: [],
+            },
+          ],
+        }));
+        return id;
+      }),
+      updateGalleryImage: vi.fn().mockResolvedValue(undefined),
+    });
+    const { container } = render(
+      <>
+        <MemberPhotos member={MEMBER} />
+        <UnsavedChangesGuard />
+      </>,
+    );
+    fireEvent.change(container.querySelector('input[type="file"]')!, {
+      target: {
+        files: ["first", "second"].map(
+          (name) => new File(["x"], `${name}.png`, { type: "image/png" }),
+        ),
+      },
+    });
+    fireEvent.change(await screen.findByDisplayValue("first"), {
+      target: { value: "Wedding" },
+    });
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    const question = screen.getByRole("alertdialog");
+    await act(async () => {
+      fireEvent.click(
+        [...question.querySelectorAll("button")].find((button) =>
+          button.textContent?.startsWith("Save"),
+        )!,
+      );
+    });
+    expect(useGalleryStore.getState().updateGalleryImage).toHaveBeenCalledWith(
+      "upload-1",
+      expect.objectContaining({ title: "Wedding" }),
+    );
+    expect(await screen.findByDisplayValue("second")).toBeInTheDocument();
   });
 });

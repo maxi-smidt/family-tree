@@ -10,3 +10,6 @@ uv.lock
 
 # Backend (Python is not formatted by prettier)
 backend
+
+# Written by release-please
+CHANGELOG.md

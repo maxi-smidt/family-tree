@@ -1,8 +1,8 @@
 name: CodeQL
 
 # Static analysis of this repository's own source (not its dependencies —
-# see security-scan.yml for that). Triggers mirror security-scan.yml: PRs to
-# main, a weekly full scan, and manual dispatch.
+# see dependency-review.yml and security-scan.yml for that). Runs on PRs to
+# main, as a weekly full scan, and on manual dispatch.
 
 on:
   pull_request:

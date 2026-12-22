@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Separator } from "@/components/ui/separator";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { usePendingMember } from "@/hooks/usePendingMember";
+import { useRetainedMember } from "@/hooks/useRetainedMember";
 import { createMember } from "@/types/member";
 import { NODE_WIDTH } from "@/constants";
 import {
@@ -85,8 +86,12 @@ export const ListView = () => {
     direction: "asc",
   });
   const [page, setPage] = useState(0);
-  const [editingMember, setEditingMember] = useState<Member | null>(null);
-  const [viewingMember, setViewingMember] = useState<Member | null>(null);
+  // Keep ids, not row objects: a row object is a snapshot without the details
+  // that load once the profile opens, and saving from it would drop them.
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [viewingMemberId, setViewingMemberId] = useState<string | null>(null);
+  const editingMember = useRetainedMember(editingMemberId);
+  const viewingMember = useRetainedMember(viewingMemberId);
   const [isEditMode, setIsEditMode] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
   const [inlineEdit, setInlineEdit] = useState(false);
@@ -111,6 +116,11 @@ export const ListView = () => {
   useEffect(() => {
     if (!canInlineEdit) setInlineEdit(false);
   }, [canInlineEdit]);
+
+  useEffect(() => {
+    setEditingMemberId(null);
+    setViewingMemberId(null);
+  }, [activeTree?.id]);
 
   // Reset to first page whenever filters, search, or sort change.
   useEffect(() => {
@@ -319,7 +329,7 @@ export const ListView = () => {
               <button
                 type="button"
                 className="truncate text-left font-semibold hover:underline focus-visible:underline focus-visible:outline-none"
-                onClick={() => setViewingMember(member)}
+                onClick={() => setViewingMemberId(member.id)}
               >
                 {fullName}
               </button>
@@ -439,7 +449,7 @@ export const ListView = () => {
   const colCount = visibleColumns.length + 1;
 
   const openEditor = (member: Member) => {
-    setEditingMember(member);
+    setEditingMemberId(member.id);
     setIsEditMode(true);
   };
 
@@ -453,7 +463,7 @@ export const ListView = () => {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel>{t("menu.actions")}</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => setViewingMember(member)}>
+        <DropdownMenuItem onClick={() => setViewingMemberId(member.id)}>
           <Eye />
           {t("menu.details")}
         </DropdownMenuItem>
@@ -598,7 +608,7 @@ export const ListView = () => {
                 <button
                   type="button"
                   className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
-                  onClick={() => setViewingMember(member)}
+                  onClick={() => setViewingMemberId(member.id)}
                 >
                   <MemberAvatar member={member} size="sm" />
                   <span className="min-w-0 flex-1">
@@ -753,7 +763,7 @@ export const ListView = () => {
 
       <MemberSheet
         isOpen={!!editingMember}
-        onClose={() => setEditingMember(null)}
+        onClose={() => setEditingMemberId(null)}
         member={editingMember}
         initialEditMode={isEditMode}
         canEdit={canWrite}
@@ -773,7 +783,7 @@ export const ListView = () => {
       {isMobile ? (
         <MemberSheet
           isOpen={!!viewingMember}
-          onClose={() => setViewingMember(null)}
+          onClose={() => setViewingMemberId(null)}
           member={viewingMember}
           canEdit={canWrite}
         />
@@ -781,7 +791,7 @@ export const ListView = () => {
         <MemberDetailDialog
           member={viewingMember}
           open={!!viewingMember}
-          onOpenChange={(open) => !open && setViewingMember(null)}
+          onOpenChange={(open) => !open && setViewingMemberId(null)}
         />
       )}
 

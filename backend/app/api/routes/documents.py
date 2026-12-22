@@ -46,7 +46,6 @@ from app.models import (
     DocumentMemberLink,
     DocumentUpload,
     EventDocumentLink,
-    MemberFieldCitation,
     StoryDocumentLink,
     Workspace,
 )
@@ -69,7 +68,6 @@ from app.schemas.content import (
 )
 from app.services.activity.activity import (
     document_delete_snapshot,
-    document_file_delete_snapshot,
     record_activity,
 )
 from app.services.ai.transcription import (
@@ -81,6 +79,7 @@ from app.services.ai.transcription import (
 from app.services.documents.content_links import replace_member_links
 from app.services.documents.document_service import (
     DOMAIN,
+    delete_document_file,
     external_link_url,
     prune_stale_uploads,
     save_document,
@@ -798,35 +797,8 @@ def delete_file(
 ):
     document = _get_document(db, tree, document_id, context)
     file = _get_file(db, document, file_id)
-    # Move the bytes to trash only after the row is durably gone: deleting
-    # first would leave a live row pointing at a missing file if the commit
-    # then failed.
-    url = file.url if file.kind == "file" else None
     with UnitOfWork(db) as uow:
-        record_activity(
-            db,
-            workspace_id=tree.id,
-            actor=user,
-            action="delete",
-            target_type="document_file",
-            target_id=file.id,
-            target_label=file.filename,
-            details=document_file_delete_snapshot(
-                file,
-                url,
-                db.get(DocumentFileText, file.id),
-                list(
-                    db.scalars(
-                        select(MemberFieldCitation.id).where(
-                            MemberFieldCitation.document_file_id == file.id
-                        )
-                    )
-                ),
-            ),
-        )
-        db.delete(file)
-        if url is not None:
-            uow.after_commit(lambda: trash_media(url))
+        delete_document_file(db, uow, tree=tree, user=user, file=file)
         uow.after_commit(
             lambda: publish_workspace_event(
                 db, tree, "activity.entry_added", {"workspace_id": tree.id}

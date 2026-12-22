@@ -32,7 +32,7 @@ import { ApiError } from "@/services/api";
 import { getQuotaBucket } from "@/lib/quotaError";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
-import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 import { birthNameContext, getMemberOptions } from "@/utils/memberUtils";
 import {
   ATTACHMENT_ACCEPT,
@@ -232,6 +232,9 @@ export const DocumentDialog = ({
     setShowLinkForm(false);
   };
 
+  // A link still in its input fields counts too: saving must not drop it.
+  const draftLink = showLinkForm ? linkUrl.trim() : "";
+
   const buildFileOps = (): DocumentFileOps => {
     const original = document?.files ?? [];
     const keptIds = new Set(existing.map((f) => f.id));
@@ -253,10 +256,10 @@ export const DocumentDialog = ({
         filename: a.filename.trim() || "file",
         file: a.file,
       })),
-      addedLinks: addedLinks.map((l) => ({
-        url: l.url,
-        label: l.label || undefined,
-      })),
+      addedLinks: [
+        ...addedLinks,
+        ...(draftLink ? [{ url: draftLink, label: linkLabel.trim() }] : []),
+      ].map((l) => ({ url: l.url, label: l.label || undefined })),
       removedIds,
       renamed,
     };
@@ -273,10 +276,14 @@ export const DocumentDialog = ({
         existing.map((f) => ({ id: f.id, filename: f.filename })),
       ) !== initialSnapshot.existingJson ||
       added.length > 0 ||
-      addedLinks.length > 0);
+      addedLinks.length > 0 ||
+      draftLink !== "");
 
-  const save = useCallback(async (): Promise<boolean> => {
-    if (!formData.title.trim()) return false;
+  const persist = useCallback(async (): Promise<boolean> => {
+    if (!formData.title.trim()) {
+      toast.error(i18n.t("unsaved-changes.incomplete"));
+      return false;
+    }
     setSubmitting(true);
     setFailedTempIds(new Set());
     try {
@@ -338,11 +345,17 @@ export const DocumentDialog = ({
     existing,
     added,
     addedLinks,
+    draftLink,
+    linkLabel,
     addDocument,
     updateDocument,
     onCreated,
     onOpenChange,
   ]);
+
+  const { save, guardClose } = useGuardedClose({ isDirty, save: persist });
+  const handleOpenChange = (next: boolean) =>
+    next ? onOpenChange(true) : guardClose(() => onOpenChange(false));
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -351,8 +364,6 @@ export const DocumentDialog = ({
     e.stopPropagation();
     void save();
   };
-
-  useUnsavedGuard("document", isDirty, save);
 
   const memberOptions = getMemberOptions(members, (name, gender) =>
     i18n.t("common.nee", { name, context: birthNameContext(gender) }),
@@ -384,7 +395,7 @@ export const DocumentDialog = ({
       : null;
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-150 max-h-[80vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>
@@ -780,7 +791,7 @@ export const DocumentDialog = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
             >
               {t("cancel")}
             </Button>

@@ -14,10 +14,11 @@ valid document or leak files:
   2. In one transaction: upsert the document, replace member links, attach the
      staged uploads (turning each into a ``DocumentFile`` and consuming its
      ``DocumentUpload`` row), remove/rename files, and record the activity.
-  3. Only after the commit succeeds delete the now-unreferenced old bytes; if
-     the commit fails, the transaction rolls back — the staged uploads stay on
-     disk (referenced by their ``DocumentUpload`` rows) for a retry or the
-     reaper, and the old files are untouched.
+  3. Only after the commit succeeds move the now-unreferenced old bytes to the
+     trash (each removal can be undone from the activity log); if the commit
+     fails, the transaction rolls back — the staged uploads stay on disk
+     (referenced by their ``DocumentUpload`` rows) for a retry or the reaper,
+     and the old files are untouched.
 
 Every change is keyed by a client-supplied id, so replaying the same request is
 a no-op — retries are idempotent.
@@ -36,13 +37,18 @@ from app.models import (
     ContentType,
     Document,
     DocumentFile,
+    DocumentFileText,
     DocumentMemberLink,
     DocumentUpload,
+    MemberFieldCitation,
     Workspace,
 )
 from app.models.user import User
 from app.schemas.content import DocumentSave
-from app.services.activity.activity import record_activity
+from app.services.activity.activity import (
+    document_file_delete_snapshot,
+    record_activity,
+)
 from app.services.documents.content_links import replace_member_links
 from app.services.documents.document_save_plan import (
     DocumentSavePlan,
@@ -50,7 +56,7 @@ from app.services.documents.document_save_plan import (
     external_link_url,
 )
 from app.services.event_bus import publish_workspace_event
-from app.services.media.storage import delete_media
+from app.services.media.storage import delete_media, trash_media
 from app.services.provenance import origin_section
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.visibility import WorkspaceAccessContext
@@ -58,7 +64,12 @@ from app.services.workspaces.visibility import WorkspaceAccessContext
 # The domain gate documents share with the rest of the "sources" surface.
 DOMAIN = "sources"
 
-__all__ = ["external_link_url", "prune_stale_uploads", "save_document"]
+__all__ = [
+    "delete_document_file",
+    "external_link_url",
+    "prune_stale_uploads",
+    "save_document",
+]
 
 # How long a staged upload may sit unclaimed before it is eligible for reaping.
 # Generous enough to cover a slow multi-file upload session, short enough that
@@ -93,6 +104,43 @@ def prune_stale_uploads(db: Session, tree: Workspace) -> None:
         return
 
 
+def delete_document_file(
+    db: Session, uow: UnitOfWork, *, tree: Workspace, user: User, file: DocumentFile
+) -> None:
+    """Remove one file from its document inside *uow*, undoably.
+
+    Shared by the file-delete route and the composite save. Records the delete
+    with a snapshot of the file, its text and the citations pointing at it, and
+    moves the bytes to trash only after the row is durably gone: trashing first
+    would leave a live row pointing at a missing file if the commit then failed.
+    """
+    url = file.url if file.kind == "file" else None
+    record_activity(
+        db,
+        workspace_id=tree.id,
+        actor=user,
+        action="delete",
+        target_type="document_file",
+        target_id=file.id,
+        target_label=file.filename,
+        details=document_file_delete_snapshot(
+            file,
+            url,
+            db.get(DocumentFileText, file.id),
+            list(
+                db.scalars(
+                    select(MemberFieldCitation.id).where(
+                        MemberFieldCitation.document_file_id == file.id
+                    )
+                )
+            ),
+        ),
+    )
+    db.delete(file)
+    if url is not None:
+        uow.after_commit(lambda: trash_media(url))
+
+
 def _persist_save_plan(
     db: Session,
     *,
@@ -106,9 +154,9 @@ def _persist_save_plan(
 ) -> Document:
     """Apply *plan* as one ``UnitOfWork`` — upsert the document, replace member
     links, attach/remove/rename files, and record the activity — then, only
-    once that commits, delete the now-unreferenced old bytes and publish.
+    once that commits, trash the now-unreferenced old bytes and publish.
 
-    The old bytes are removed *after* the rows that replaced them are durable,
+    The old bytes are moved *after* the rows that replaced them are durable,
     so a crash mid-way leaves at worst some unreferenced bytes rather than a
     live row pointing at a missing file. A commit failure rolls the whole edit
     back — the staged uploads (still referenced by their ``DocumentUpload``
@@ -144,7 +192,7 @@ def _persist_save_plan(
         )
 
         for row in plan.removed_rows:
-            db.delete(row)
+            delete_document_file(db, uow, tree=tree, user=user, file=row)
 
         for rename in plan.renames:
             rename.row.filename = rename.filename
@@ -193,8 +241,6 @@ def _persist_save_plan(
             target_label=payload.title,
         )
 
-        delete_urls = plan.delete_urls
-        uow.after_commit(lambda: [delete_media(url) for url in delete_urls])
         uow.after_commit(
             lambda: publish_workspace_event(
                 db, tree, "activity.entry_added", {"workspace_id": tree.id}

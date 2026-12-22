@@ -69,6 +69,14 @@ import { EvidenceChangeWarning } from "@/components/shared/evidence/EvidenceChan
 import { useLoadCitations } from "@/hooks/useCitationStore";
 import { CitableField } from "@/types/citation";
 import { citableFieldValue, withCitableFieldValue } from "@/utils/citations";
+import {
+  copyMemberFields,
+  diffMember,
+  MemberDraft,
+  MemberEditKey,
+  rebaseDraft,
+  settleDraft,
+} from "@/utils/memberEdit";
 
 function getDescendants(memberId: string, allMembers: Member[]): Set<string> {
   const descendants = new Set<string>();
@@ -111,6 +119,11 @@ type Props = {
   onAutosaveFlush?: (flush: () => Promise<void>) => void;
   activeTab: MemberSheetTab;
   onTabChange: (tab: MemberSheetTab) => void;
+  /**
+   * Whether the details that lists omit (notes, adopted) are loaded. Until
+   * then their values are unknown and can't be edited.
+   */
+  detailReady?: boolean;
 };
 
 export const EditMode = ({
@@ -123,6 +136,7 @@ export const EditMode = ({
   onAutosaveFlush,
   activeTab,
   onTabChange,
+  detailReady = true,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.edit-mode",
@@ -147,8 +161,23 @@ export const EditMode = ({
   const biographyEnabled = canEdit("stories");
   const recordsEnabled = !isNew && RECORD_AREAS.some(canEdit);
 
-  const [formData, setFormData] = useState<Member>(member);
-  const [initialData, setInitialData] = useState<Member>(member);
+  // The ref is the source of truth: a save that settles between two renders,
+  // or after unmount, must still see the latest text and baseline.
+  const [draft, setDraft] = useState<MemberDraft>({
+    data: member,
+    baseline: member,
+  });
+  const draftRef = useRef(draft);
+  const updateDraft = useCallback((change: (d: MemberDraft) => MemberDraft) => {
+    draftRef.current = change(draftRef.current);
+    setDraft(draftRef.current);
+  }, []);
+  const setFormData = useCallback(
+    (change: (data: Member) => Member) =>
+      updateDraft((d) => ({ ...d, data: change(d.data) })),
+    [updateDraft],
+  );
+  const formData = draft.data;
   // The values evidence was cited for: the member as editing started.
   const [evidenceBaseline, setEvidenceBaseline] = useState<Member>(member);
   const showEvidence = documentsEnabled && !isNew;
@@ -160,14 +189,16 @@ export const EditMode = ({
     lastName?: string;
   }>({});
   const [recordsMounted, setRecordsMounted] = useState(activeTab === "records");
-  const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
+  const isDirty = useMemo(
+    () => Object.keys(diffMember(draft.data, draft.baseline)).length > 0,
+    [draft],
+  );
   // These identifiers are deliberately captured for the editor's lifetime.
   // A delayed save must never resolve the currently active tree after a switch.
   const editorTreeIdRef = useRef(currentTreeId);
   const editorMemberIdRef = useRef(member.id);
-  const formDataRef = useRef(formData);
-  const isDirtyRef = useRef(isDirty);
+  const lastMemberRef = useRef(member);
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const newMemberCreatedRef = useRef(false);
   const latestSaveRevisionRef = useRef(0);
@@ -176,17 +207,12 @@ export const EditMode = ({
   const lastNameRef = useRef<HTMLInputElement>(null);
   const lastDuplicateSignatureRef = useRef<string | null>(null);
 
-  formDataRef.current = formData;
-  isDirtyRef.current = isDirty;
-
   useEffect(() => {
     newMemberCreatedRef.current = false;
-    setFormData(member);
-    setInitialData(member);
+    lastMemberRef.current = member;
+    updateDraft(() => ({ data: member, baseline: member }));
     setEvidenceBaseline(member);
     setErrors({});
-    setIsDirty(false);
-    onDirtyChange?.(false);
     // Autosave (for existing members) persists in place and updates the
     // `member` prop identity without the user switching members — only reset
     // the form when a genuinely different member is opened.
@@ -205,32 +231,28 @@ export const EditMode = ({
     if (activeTab === "records") setRecordsMounted(true);
   }, [activeTab]);
 
+  // Follow the store while the form is open: details that finished loading,
+  // an undo, someone else's edit. Fields being edited keep their text.
   useEffect(() => {
-    const dirty =
-      (formData.academicTitle || "") !== (initialData.academicTitle || "") ||
-      formData.firstName !== initialData.firstName ||
-      (formData.middleNames || "") !== (initialData.middleNames || "") ||
-      (formData.baptismalName || "") !== (initialData.baptismalName || "") ||
-      formData.lastName !== initialData.lastName ||
-      (formData.maidenName || "") !== (initialData.maidenName || "") ||
-      formData.gender !== initialData.gender ||
-      (formData.imageData || "") !== (initialData.imageData || "") ||
-      formData.date.birth !== initialData.date.birth ||
-      (formData.date.death || "") !== (initialData.date.death || "") ||
-      formData.deceased !== initialData.deceased ||
-      formData.adopted !== initialData.adopted ||
-      (formData.additionalData || "") !== (initialData.additionalData || "") ||
-      (formData.birthplace || "") !== (initialData.birthplace || "") ||
-      (formData.hometown || "") !== (initialData.hometown || "") ||
-      (formData.cemetery || "") !== (initialData.cemetery || "") ||
-      JSON.stringify(formData.placesLived) !==
-        JSON.stringify(initialData.placesLived) ||
-      formData.parents.paternalParent !== initialData.parents.paternalParent ||
-      formData.parents.maternalParent !== initialData.parents.maternalParent;
+    const previous = lastMemberRef.current;
+    lastMemberRef.current = member;
+    if (isNew || previous === member || previous.id !== member.id) return;
+    const { draft: next, adopted } = rebaseDraft(
+      draftRef.current,
+      previous,
+      member,
+    );
+    updateDraft(() => next);
+    if (adopted.length > 0) {
+      setEvidenceBaseline((baseline) =>
+        copyMemberFields(baseline, member, adopted),
+      );
+    }
+  }, [member, isNew, updateDraft]);
 
-    setIsDirty(dirty);
-    onDirtyChange?.(dirty);
-  }, [formData, initialData, onDirtyChange]);
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
 
   const eligibleParents = useMemo(() => {
     const excluded = getDescendants(member.id, members);
@@ -334,10 +356,13 @@ export const EditMode = ({
 
   const persistSnapshot = useCallback(
     async (
-      snapshot: Member,
       revision: number,
       opts?: { autosave?: boolean },
     ): Promise<boolean> => {
+      // Read when the save runs, not when it was queued: an earlier save may
+      // have settled meanwhile, or someone else's edit arrived.
+      const sent = draftRef.current;
+      const snapshot = sent.data;
       const isCurrent = () => revision === latestSaveRevisionRef.current;
       const nextErrors: { firstName?: string; lastName?: string } = {};
       if (!snapshot.firstName.trim())
@@ -400,46 +425,26 @@ export const EditMode = ({
         }
         const workspaceId = editorTreeIdRef.current;
         if (!workspaceId) return false;
-        await updateMemberPartial(
-          editorMemberIdRef.current,
-          {
-            academicTitle: snapshot.academicTitle || null,
-            firstName: snapshot.firstName,
-            middleNames: snapshot.middleNames || null,
-            baptismalName: snapshot.baptismalName || null,
-            lastName: snapshot.lastName,
-            maidenName: snapshot.maidenName || null,
-            gender: snapshot.gender,
-            imageData: snapshot.imageData || undefined,
-            dateOfBirth: snapshot.date.birth,
-            dateOfDeath: snapshot.date.death || null,
-            deceased: snapshot.deceased,
-            adopted: snapshot.adopted,
-            additionalData: snapshot.additionalData || null,
-            birthplace: snapshot.birthplace || null,
-            hometown: snapshot.hometown || null,
-            cemetery: snapshot.cemetery || null,
-            placesLived:
-              snapshot.placesLived.length > 0
-                ? JSON.stringify(snapshot.placesLived)
-                : null,
-            paternalParentId: snapshot.parents.paternalParent,
-            maternalParentId: snapshot.parents.maternalParent,
-          },
-          workspaceId,
-        );
+        const changes = diffMember(snapshot, sent.baseline);
+        const changedKeys = Object.keys(changes) as MemberEditKey[];
+        if (changedKeys.length > 0) {
+          const saved = await updateMemberPartial(
+            editorMemberIdRef.current,
+            changes,
+            workspaceId,
+          );
+          // Settle the baseline on what was actually persisted — text typed
+          // during the save stays (correctly) dirty.
+          updateDraft((current) =>
+            settleDraft(current, sent, changedKeys, saved?.imageData),
+          );
+        }
         if (!opts?.autosave && isCurrent()) {
           toast.success(t("toast-success"));
         }
-        // Settle the dirty baseline on the snapshot that was actually
-        // persisted — if the user kept typing during the in-flight save,
-        // formData has since moved on and stays (correctly) dirty.
         // Serialization prevents reordered writes; this guard also prevents an
         // older response from replacing the status of a newer queued revision.
-        if (isCurrent()) {
-          setInitialData(snapshot);
-          setSaveStatus("saved");
-        }
+        if (isCurrent()) setSaveStatus("saved");
         if (!opts?.autosave && isCurrent()) {
           onSaved?.(snapshot);
         }
@@ -462,18 +467,17 @@ export const EditMode = ({
         return false;
       }
     },
-    [members, isNew, onSaved, t, updateMemberPartial],
+    [members, isNew, member.id, onSaved, t, updateDraft, updateMemberPartial],
   );
 
   // Saves are serialized through one chain.  The debounce below coalesces
-  // rapid form changes into one queued snapshot, and every response carries a
+  // rapid form changes into one queued save, and every response carries a
   // revision so a late result cannot overwrite newer editor state.
   const save = useCallback(
     (opts?: { autosave?: boolean }): Promise<boolean> => {
-      const snapshot = formDataRef.current;
       const revision = ++latestSaveRevisionRef.current;
       const task = saveChainRef.current.then(() =>
-        persistSnapshot(snapshot, revision, opts),
+        persistSnapshot(revision, opts),
       );
       saveChainRef.current = task.then(
         () => undefined,
@@ -503,7 +507,8 @@ export const EditMode = ({
   );
 
   const flushAutosave = useCallback(async () => {
-    if (isDirtyRef.current) {
+    const { data, baseline } = draftRef.current;
+    if (Object.keys(diffMember(data, baseline)).length > 0) {
       await autosave.flush();
     }
     await saveChainRef.current;
@@ -990,6 +995,7 @@ export const EditMode = ({
                   </FieldLabel>
                   <Switch
                     checked={formData.adopted}
+                    disabled={!detailReady}
                     onCheckedChange={(checked) =>
                       handleChange("adopted", checked)
                     }
@@ -1117,12 +1123,20 @@ export const EditMode = ({
                   >
                     {t("notes-field")}
                   </FieldLabel>
-                  <MarkdownEditor
-                    id={fieldId("additionalData")}
-                    value={formData.additionalData || ""}
-                    placeholder={t("notes-placeholder")}
-                    onChange={(value) => handleChange("additionalData", value)}
-                  />
+                  {detailReady ? (
+                    <MarkdownEditor
+                      id={fieldId("additionalData")}
+                      value={formData.additionalData || ""}
+                      placeholder={t("notes-placeholder")}
+                      onChange={(value) =>
+                        handleChange("additionalData", value)
+                      }
+                    />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {t("notes-unavailable")}
+                    </p>
+                  )}
                 </Field>
               )}
             </FieldGroup>

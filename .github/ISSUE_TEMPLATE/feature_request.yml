@@ -17,9 +17,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for suggesting a new feature! Please provide detailed information to help GitHub Copilot and maintainers understand and implement your idea.
-
-        💡 **Tip for Copilot**: Clear technical requirements, file paths, and UI mockups help Copilot generate accurate implementations.
+        Thanks for suggesting a new feature! Please provide detailed information so your idea can be understood and implemented.
 
   - type: textarea
     id: summary
@@ -37,7 +35,7 @@ body:
       label: Problem Statement
       description: What problem does this feature solve? Why is it needed?
       placeholder: |
-        Example: Currently, users can only view their family tree within the app. There's no way to share a printed or digital copy with family members who don't have the app installed.
+        Example: Currently, users can only view their family tree within the app. There's no way to share a printed or digital copy with family members who don't have an account.
     validations:
       required: true
 
@@ -51,7 +49,7 @@ body:
         1. Add an "Export" button in the tree view toolbar
         2. Open a dialog with export options (format: PDF/PNG, orientation: portrait/landscape, paper size: A4/Letter)
         3. Generate a high-quality export of the current tree view
-        4. Save the file to user's chosen location
+        4. Download the file
     validations:
       required: true
 
@@ -65,7 +63,8 @@ body:
         - Member Management / Profiles
         - Gallery / Photos
         - Timeline / Events
-        - Database Management
+        - Documents
+        - Sharing / Permissions
         - Import / Export
         - UI / UX
         - Internationalization
@@ -73,21 +72,6 @@ body:
         - Other
     validations:
       required: true
-
-  - type: textarea
-    id: technical
-    attributes:
-      label: Technical Details
-      description: |
-        If you have technical knowledge, provide implementation suggestions.
-        💡 For Copilot: Include file paths, component names, libraries, or APIs that might be relevant.
-      placeholder: |
-        Examples:
-        - Could use jsPDF library for PDF generation
-        - Should add new action to useFamilyStore: exportTreeAsPdf()
-        - Might need new FastAPI endpoint in backend/app/api/routes/
-        - Related components: src/components/view/tree-view/FlowPanel.tsx
-        - Could extend existing export functionality in src/services/TreeService.ts
 
   - type: textarea
     id: ui-mockup
@@ -106,16 +90,14 @@ body:
     id: acceptance
     attributes:
       label: Acceptance Criteria
-      description: |
-        What needs to be true for this feature to be considered complete?
-        💡 For Copilot: Clear, testable criteria help ensure correct implementation.
+      description: What needs to be true for this feature to be considered complete?
       placeholder: |
         - [ ] User can click Export button in tree view
         - [ ] Export dialog opens with format and layout options
         - [ ] Selected export format is generated correctly
-        - [ ] File is saved to user-selected location
+        - [ ] The file downloads in the browser
         - [ ] Success/error messages are shown
-        - [ ] Feature works on all supported platforms (Windows, macOS, Linux)
+        - [ ] Feature works on desktop and mobile
       value: |
         - [ ] 
         - [ ] 
@@ -128,21 +110,6 @@ body:
       description: Have you considered any alternative solutions or features?
       placeholder: |
         Example: Instead of PDF export, could also support SVG export for vector editing, or direct printing from the app.
-
-  - type: textarea
-    id: related-files
-    attributes:
-      label: Related Files / Components
-      description: |
-        List files or components that might need to be modified.
-        💡 For Copilot: This helps scope the implementation.
-      placeholder: |
-        Examples:
-        - src/components/view/tree-view/FlowPanel.tsx (add export button)
-        - src/hooks/useFamilyStore.ts (add export action)
-        - src/services/ExportService.ts (create new service)
-        - src-tauri/src/lib.rs (add Tauri command if needed)
-        - package.json (add any required dependencies)
 
   - type: dropdown
     id: priority
@@ -168,7 +135,7 @@ body:
       label: Pre-submission Checklist
       description: Please confirm the following
       options:
-        - label: I have searched existing issues and discussions to ensure this is not a duplicate
+        - label: I have searched existing issues to ensure this is not a duplicate
           required: true
         - label: I have provided clear acceptance criteria
           required: true

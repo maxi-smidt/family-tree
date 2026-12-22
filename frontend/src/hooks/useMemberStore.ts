@@ -13,10 +13,12 @@ import {
   MemberUpdate,
   RelationDB,
   RelationType,
+  mapMemberFromDB,
   WorkspaceSearchResultDB,
 } from "@/types/member";
 import { mapDiseaseFromDB, DiseaseDB, DiseaseInput } from "@/types/disease";
 import { mapMembersFromRows } from "@/utils/memberMapping";
+import { memberToEdit } from "@/utils/memberEdit";
 import { treeProcessorClient } from "@/workers/treeProcessorClient";
 import {
   NeighborhoodContinuationDB,
@@ -268,6 +270,50 @@ async function buildAppMembersOffThread(
   return filterPendingDeletions(mapped, workspaceId);
 }
 
+// List and neighborhood rows omit the detail-only fields. Carry over what was
+// already loaded, so a refresh never turns a person's notes into "no notes".
+// The refreshed detail is still due: `detailLoadedIds` is reset separately.
+function keepLoadedDetail(members: Member[], previous: Member[]): Member[] {
+  const detailed = new Map(
+    previous.filter((m) => m.hasDetail).map((m) => [m.id, m]),
+  );
+  if (detailed.size === 0) return members;
+  return members.map((member) => {
+    const known = detailed.get(member.id);
+    return known
+      ? {
+          ...member,
+          additionalData: known.additionalData,
+          adopted: known.adopted,
+          diseases: known.diseases,
+          hasDetail: true,
+        }
+      : member;
+  });
+}
+
+// Apply the row a member update returned. It carries no relations or diseases,
+// and positions may be overlaid by a saved view, so those stay.
+function mergeSavedRow(member: Member, row: MemberDB): Member {
+  return {
+    ...member,
+    ...mapMemberFromDB(row),
+    parents: member.parents,
+    relations: member.relations,
+    diseases: member.diseases,
+    position: member.position,
+    hasDetail: member.hasDetail,
+  };
+}
+
+const DETAIL_ONLY_KEYS: (keyof MemberUpdate)[] = ["additionalData", "adopted"];
+
+// Order detail responses: a slower, older response must not replace a newer
+// one, and one read before a save finished must not replace the saved values.
+let detailRequestSeq = 0;
+const appliedDetailRequests = new Map<string, number>();
+const memberWriteCounts = new Map<string, number>();
+
 async function refreshAfterOptimisticFailure(
   refreshMembers: (workspaceId?: string) => Promise<void>,
   workspaceId: string,
@@ -282,7 +328,10 @@ async function refreshAfterOptimisticFailure(
 
 interface MemberState {
   members: Member[];
+  /** Members whose details are up to date; reset by every refresh. */
   detailLoadedIds: Set<string>;
+  /** Bumped by every refresh, so an open sheet knows to reload its details. */
+  detailEpoch: number;
   windowed: boolean;
   focusRootId: string | null;
   // Section scope (#982/#988) the windowed neighborhood is currently
@@ -365,6 +414,7 @@ interface MemberState {
   // Explicit reset path (#989 hardening): drop every merged expansion page
   // and refetch a fresh, budget-sized window around the current focus.
   resetNeighborhood: () => Promise<void>;
+  /** Load the detail-only fields; resolves to undefined when that failed. */
   fetchMemberDetail: (
     id: string,
     force?: boolean,
@@ -376,7 +426,7 @@ interface MemberState {
     id: string,
     changes: MemberUpdate,
     workspaceId?: string,
-  ) => Promise<void>;
+  ) => Promise<MemberDB | undefined>;
   batchSetCollapsed: (
     updates: { id: string; isCollapsed: boolean }[],
   ) => Promise<void>;
@@ -412,6 +462,7 @@ interface MemberState {
 export const useMemberStore = create<MemberState>((set, get) => ({
   members: [],
   detailLoadedIds: new Set<string>(),
+  detailEpoch: 0,
   windowed: false,
   focusRootId: null,
   focusSectionIds: null,
@@ -563,7 +614,10 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         set({
           members: applyPositionState(
             filterSavedViewMembers(
-              buildAppMembers(nb.members, nb.relations, workspaceId),
+              keepLoadedDetail(
+                buildAppMembers(nb.members, nb.relations, workspaceId),
+                get().members,
+              ),
               get().savedViewFilters,
             ),
             get().savedViewPositions.map((p) => ({
@@ -577,6 +631,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           neighborhoodCursor: nb.next_cursor ?? null,
           continuations: nb.continuations ?? [],
           detailLoadedIds: new Set<string>(),
+          detailEpoch: get().detailEpoch + 1,
           focusRootId: nb.root_id || null,
           neighborhoodTruncated: nb.truncated,
           totalMemberCount: nb.total_member_count,
@@ -618,7 +673,10 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           windowedForTreeId: workspaceId,
           members: applyPositionState(
             filterSavedViewMembers(
-              buildAppMembers(nb.members, nb.relations, workspaceId),
+              keepLoadedDetail(
+                buildAppMembers(nb.members, nb.relations, workspaceId),
+                get().members,
+              ),
               get().savedViewFilters,
             ),
             get().savedViewPositions.map((p) => ({
@@ -632,6 +690,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           neighborhoodCursor: nb.next_cursor ?? null,
           continuations: nb.continuations ?? [],
           detailLoadedIds: new Set<string>(),
+          detailEpoch: get().detailEpoch + 1,
           focusRootId: nb.root_id || null,
           neighborhoodTruncated: nb.truncated,
           totalMemberCount: nb.total_member_count,
@@ -673,12 +732,13 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     set({
       windowed: false,
       windowedForTreeId: null,
-      members: appMembers,
+      members: keepLoadedDetail(appMembers, get().members),
       neighborhoodMemberRows: [],
       neighborhoodRelations: [],
       neighborhoodCursor: null,
       continuations: [],
       detailLoadedIds: new Set<string>(),
+      detailEpoch: get().detailEpoch + 1,
       totalMemberCount: memberRows.length,
     });
   },
@@ -816,7 +876,10 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         neighborhoodRelations: mergedRelations,
         members: applyPositionState(
           filterSavedViewMembers(
-            buildAppMembers(mergedRows, mergedRelations, workspaceId),
+            keepLoadedDetail(
+              buildAppMembers(mergedRows, mergedRelations, workspaceId),
+              get().members,
+            ),
             get().savedViewFilters,
           ),
           get().savedViewPositions.map((p) => ({
@@ -861,37 +924,42 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       return get().members.find((m) => m.id === id);
     }
 
+    const request = ++detailRequestSeq;
+    const epoch = get().detailEpoch;
+    const writeKey = pendingDeletionKey(workspaceId, id);
     let detailRow: MemberDB;
-    let diseases: DiseaseDB[];
+    let diseases: DiseaseDB[] | null;
+    let writes: number | undefined;
 
-    try {
+    do {
+      writes = memberWriteCounts.get(writeKey);
       const [detailResult, diseasesResult] = await Promise.allSettled([
         WorkspaceService.getMember(workspaceId, id),
         WorkspaceService.getDiseases(workspaceId),
       ]);
-
-      if (detailResult.status === "rejected") {
-        // If the detail fetch fails, return the existing surface member from the store
-        return get().members.find((m) => m.id === id);
+      if (detailResult.status === "rejected" || !isActiveTree(workspaceId)) {
+        return undefined;
       }
       detailRow = detailResult.value;
       diseases =
-        diseasesResult.status === "fulfilled" ? diseasesResult.value : [];
-    } catch {
-      // On unexpected failure, return the existing surface member from the store
-      return get().members.find((m) => m.id === id);
-    }
+        diseasesResult.status === "fulfilled" ? diseasesResult.value : null;
+      // A save finished meanwhile: this may be the version from before it.
+    } while (writes !== memberWriteCounts.get(writeKey));
 
     const memberDiseases = diseases
-      .filter((d) => d.member_id === id)
+      ?.filter((d) => d.member_id === id)
       .map(mapDiseaseFromDB);
 
     // Merge detail fields into the existing store member (preserve relations/parents/position)
     const existing = get().members.find((m) => m.id === id);
     if (!existing) return undefined;
+    if ((appliedDetailRequests.get(writeKey) ?? 0) > request) return existing;
+    appliedDetailRequests.set(writeKey, request);
 
     const merged: Member = {
       ...existing,
+      hasDetail: true,
+      adopted: !!detailRow.adopted,
       additionalData: detailRow.additionalData ?? null,
       birthplace: detailRow.birthplace ?? null,
       hometown: detailRow.hometown ?? null,
@@ -906,12 +974,15 @@ export const useMemberStore = create<MemberState>((set, get) => ({
             }
           })()
         : [],
-      diseases: memberDiseases,
+      diseases: memberDiseases ?? existing.diseases ?? [],
     };
 
     set((state) => ({
       members: state.members.map((m) => (m.id === id ? merged : m)),
-      detailLoadedIds: new Set([...state.detailLoadedIds, id]),
+      // A refresh since the request started asks for newer details again.
+      ...(state.detailEpoch === epoch && {
+        detailLoadedIds: new Set([...state.detailLoadedIds, id]),
+      }),
     }));
 
     return merged;
@@ -1099,74 +1170,67 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     requestedTreeId?: string,
   ) => {
     const workspaceId = requestedTreeId ?? activeTreeId();
-    if (!workspaceId) return;
+    if (!workspaceId) return undefined;
 
     const currentMember = get().members.find((m) => m.id === id);
-    await WorkspaceService.updateMember(
-      workspaceId,
-      id,
-      changes,
-      ...contentOriginArgs(workspaceId),
-    );
+    const persist = async (update: MemberUpdate) => {
+      const row = await WorkspaceService.updateMember(
+        workspaceId,
+        id,
+        update,
+        ...contentOriginArgs(workspaceId),
+      );
+      const writeKey = pendingDeletionKey(workspaceId, id);
+      memberWriteCounts.set(
+        writeKey,
+        (memberWriteCounts.get(writeKey) ?? 0) + 1,
+      );
+      if (row?.id === id && isActiveTree(workspaceId)) {
+        set((state) => ({
+          members: state.members.map((m) =>
+            m.id === id ? mergeSavedRow(m, row) : m,
+          ),
+        }));
+      }
+      await get().refreshMembers(workspaceId);
+      if (isActiveTree(workspaceId)) invalidateDerivedViews();
+      return row;
+    };
 
-    await get().refreshMembers(workspaceId);
-    if (isActiveTree(workspaceId)) invalidateDerivedViews();
+    const row = await persist(changes);
     if ("imageData" in changes && isActiveTree(workspaceId))
       useStorageStore.getState().refreshStorageUsage();
 
-    if (!currentMember) return;
+    if (!currentMember) return row;
 
     const previous: MemberUpdate = {
-      gender: currentMember.gender,
-      academicTitle: currentMember.academicTitle,
-      firstName: currentMember.firstName,
-      middleNames: currentMember.middleNames,
-      baptismalName: currentMember.baptismalName,
-      lastName: currentMember.lastName,
-      maidenName: currentMember.maidenName,
-      imageData: currentMember.imageData ?? undefined,
-      dateOfBirth: currentMember.date.birth,
-      dateOfDeath: currentMember.date.death,
-      deceased: currentMember.deceased,
-      adopted: currentMember.adopted,
-      paternalParentId: currentMember.parents.paternalParent,
-      maternalParentId: currentMember.parents.maternalParent,
-      additionalData: currentMember.additionalData,
-      birthplace: currentMember.birthplace,
-      hometown: currentMember.hometown,
-      cemetery: currentMember.cemetery,
-      placesLived:
-        currentMember.placesLived.length > 0
-          ? JSON.stringify(currentMember.placesLived)
-          : null,
+      ...memberToEdit(currentMember),
       isCollapsed: currentMember.isCollapsed,
       positionX: currentMember.position.x,
       positionY: currentMember.position.y,
     };
     const reverseChanges: MemberUpdate = {};
     for (const key of Object.keys(changes) as (keyof MemberUpdate)[]) {
+      // Never "restore" a value that was not loaded.
+      if (DETAIL_ONLY_KEYS.includes(key) && !currentMember.hasDetail) continue;
       reverseChanges[key] = previous[key] as never;
     }
-
-    const restore = async (update: MemberUpdate) => {
-      await WorkspaceService.updateMember(
-        workspaceId,
-        id,
-        update,
-        ...contentOriginArgs(workspaceId),
-      );
-      await get().refreshMembers(workspaceId);
-      if (isActiveTree(workspaceId)) invalidateDerivedViews();
-    };
+    if (Object.keys(reverseChanges).length === 0) return row;
+    // Redo points at the stored portrait instead of uploading it again.
+    const redoChanges: MemberUpdate =
+      changes.imageData && row?.imageData
+        ? { ...changes, imageData: row.imageData }
+        : changes;
 
     get()._pushHistory({
       undo: async () => {
-        await restore(reverseChanges);
+        await persist(reverseChanges);
       },
       redo: async () => {
-        await restore(changes);
+        await persist(redoChanges);
       },
     });
+    return row;
   },
 
   // Persist collapse/expand state for many members in one request and reflect
