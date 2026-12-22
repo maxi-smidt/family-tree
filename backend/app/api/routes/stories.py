@@ -56,29 +56,41 @@ def _get_story(
     return story
 
 
-def _document_ids(db: Session, story_id: str) -> list[str]:
+def _document_ids(
+    db: Session, context: WorkspaceAccessContext, story_id: str
+) -> list[str]:
     return list(
         db.scalars(
             select(StoryDocumentLink.document_id).where(
-                StoryDocumentLink.story_id == story_id
+                StoryDocumentLink.story_id == story_id,
+                *context.readable_content(
+                    ContentType.DOCUMENT, StoryDocumentLink.document_id
+                ),
             )
         ).all()
     )
 
 
-def _story_out(db: Session, story: Story) -> StoryOut:
+def _story_out(
+    db: Session, context: WorkspaceAccessContext, story: Story
+) -> StoryOut:
     return StoryOut.model_validate(story).model_copy(
-        update={"document_ids": _document_ids(db, story.id)}
+        update={"document_ids": _document_ids(db, context, story.id)}
     )
 
 
-def _stories_out(db: Session, stories: list[Story]) -> list[StoryOut]:
+def _stories_out(
+    db: Session, context: WorkspaceAccessContext, stories: list[Story]
+) -> list[StoryOut]:
     if not stories:
         return []
     story_ids = [s.id for s in stories]
     rows = db.execute(
         select(StoryDocumentLink.story_id, StoryDocumentLink.document_id).where(
-            StoryDocumentLink.story_id.in_(story_ids)
+            StoryDocumentLink.story_id.in_(story_ids),
+            *context.readable_content(
+                ContentType.DOCUMENT, StoryDocumentLink.document_id
+            ),
         )
     ).all()
     doc_map: dict[str, list[str]] = {}
@@ -105,7 +117,7 @@ def list_stories(
         filters.append(content_filter)
     statement = select(Story).where(*filters).order_by(Story.created_at, Story.id)
     stories = db.scalars(apply_pagination(statement, pagination)).all()
-    return _stories_out(db, list(stories))
+    return _stories_out(db, context, list(stories))
 
 
 @router.get("/links", response_model=list[StoryLinkOut])
@@ -175,7 +187,7 @@ def create_story(
             )
         )
     db.refresh(story)
-    return _story_out(db, story)
+    return _story_out(db, context, story)
 
 
 @router.patch("/{story_id}", response_model=StoryOut)
@@ -214,7 +226,7 @@ def update_story(
             )
         )
     db.refresh(story)
-    return _story_out(db, story)
+    return _story_out(db, context, story)
 
 
 @router.delete("/{story_id}", status_code=204)
@@ -315,6 +327,7 @@ def set_documents(
             parent_fk=StoryDocumentLink.story_id,
             parent_id=story_id,
             tree=tree,
+            context=context,
             document_ids=payload.document_ids,
         )
         record_activity(

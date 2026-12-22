@@ -392,6 +392,28 @@ def _get_unknown_face(
     return face
 
 
+def _faces_out(
+    db: Session,
+    tree: Workspace,
+    context: WorkspaceAccessContext,
+    faces: list[GalleryUnknownFace],
+) -> list[UnknownFaceOut]:
+    """Faces with their research task, left out where the caller can't see it."""
+    outs = [UnknownFaceOut.model_validate(face) for face in faces]
+    conditions = context.readable_content(ContentType.TASK, MemberTask.id)
+    if not conditions:
+        return outs
+    visible = set(
+        db.scalars(
+            select(MemberTask.id).where(MemberTask.workspace_id == tree.id, *conditions)
+        )
+    )
+    return [
+        out if out.task_id in visible else out.model_copy(update={"task_id": None})
+        for out in outs
+    ]
+
+
 @router.get("/unknown-faces", response_model=list[UnknownFaceOut])
 def list_unknown_faces(
     pagination: Pagination = Depends(pagination_params),
@@ -411,7 +433,8 @@ def list_unknown_faces(
         .where(*filters)
         .order_by(GalleryUnknownFace.gallery_image_id, GalleryUnknownFace.id)
     )
-    return db.scalars(apply_pagination(statement, pagination)).all()
+    faces = db.scalars(apply_pagination(statement, pagination)).all()
+    return _faces_out(db, tree, context, list(faces))
 
 
 @router.post(
@@ -505,7 +528,7 @@ def create_unknown_face(
             )
         )
     db.refresh(face)
-    return face
+    return _faces_out(db, tree, context, [face])[0]
 
 
 @router.patch("/unknown-faces/{face_id}", response_model=UnknownFaceOut)
@@ -548,7 +571,7 @@ def update_unknown_face(
             )
         )
     db.refresh(face)
-    return face
+    return _faces_out(db, tree, context, [face])[0]
 
 
 @router.post(

@@ -16,6 +16,7 @@ from app.db.base import utcnow_iso
 from app.models import Event, EventMemberLink, Member, Relation, Workspace
 from app.models.user import User
 from app.services.workspaces.grants import restricts_domain
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 
 def event_updates_allowed(db: Session, tree: Workspace, user: User) -> bool:
@@ -78,6 +79,7 @@ def sync_vital_event(
 def sync_parent_slots(
     db: Session,
     tree: Workspace,
+    context: WorkspaceAccessContext,
     member: Member,
     paternal_changed: bool,
     paternal_parent_id: str | None,
@@ -90,6 +92,11 @@ def sync_parent_slots(
     slots with the same gender-first rule as the frontend, then replace only a
     slot the request explicitly changed.  Replaying the same payload is a
     no-op, which keeps retries idempotent.
+
+    A parent link belongs to both people, so changing one needs Edit on the
+    parent too, as adding or removing the relation itself does. A parent
+    outside the caller's sections was never shown to them: their client
+    resends that slot as empty, which must not remove the link.
     """
     relations = list(
         db.scalars(
@@ -134,6 +141,15 @@ def sync_parent_slots(
             continue
         if replacement == previous:
             continue
+        if (
+            replacement is None
+            and previous is not None
+            and not context.can_read_member(db, previous)
+        ):
+            continue
+        for parent_id in (previous, replacement):
+            if parent_id is not None and db.get(Member, parent_id) is not None:
+                context.require_write_member(db, parent_id)
         if previous is not None:
             relation = db.get(Relation, (tree.id, member.id, previous, "parent"))
             if relation is not None:

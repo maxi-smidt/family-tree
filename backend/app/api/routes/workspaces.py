@@ -10,6 +10,7 @@ from app.api.deps import (
     get_current_user_optional,
     get_readable_workspace,
     get_readable_workspace_public,
+    get_workspace_access_write,
     get_writable_workspace,
 )
 from app.db.base import new_uuid, utcnow_iso
@@ -28,6 +29,7 @@ from app.services.media.storage import delete_workspace_media
 from app.services.media.storage_usage import compute_owner_usage, owner_quotas
 from app.services.system.admin_audit import record_admin_audit
 from app.services.unit_of_work import UnitOfWork
+from app.services.workspaces.visibility import WorkspaceAccessContext
 from app.services.workspaces.workspace_state import (
     bulk_workspace_last_opened,
     mark_workspace_opened,
@@ -159,8 +161,11 @@ def update_tree(
     payload: WorkspaceUpdate,
     tree: Workspace = Depends(get_writable_workspace),
     user: User = Depends(get_current_user),
+    context: WorkspaceAccessContext = Depends(get_workspace_access_write),
     db: Session = Depends(get_db),
 ):
+    # The name belongs to the whole tree, not to any one section of it.
+    context.require_write_scope(None, domain="tree")
     with UnitOfWork(db) as uow:
         if payload.name is not None and payload.name != tree.name:
             old_name = tree.name
