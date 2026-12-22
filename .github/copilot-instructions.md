@@ -10,7 +10,7 @@ Family Tree is a self-hostable **web application** for building and exploring fa
 
 1. **Translation parity** — run `npm run check-i18n` (from `frontend/`); CI gates it.
 2. **Build + tests green** — frontend (`npm run build`, `npx vitest run`) and backend (`uv run ruff check`, `uv run pytest`) must pass; the CI workflow runs all of these.
-3. **No ordinary PR version bumps** — only release-preparation PRs run `npm run bump:patch` / `bump:minor` / `bump:major`. Release tags must be `vX.Y.Z` and match `frontend/package.json`.
+3. **Never bump versions by hand** — release-please does it in its release PR (`chore(release): vX.Y.Z`), which it keeps up to date from the commit subjects on `main`. Merging that PR publishes the release. PR titles therefore matter: `feat:` bumps minor, `fix:`/`perf:`/`refactor:`/`security:` bump patch, `!` bumps major, and other types don't trigger a release.
 
 > Toolchain: **Node 24** (frontend, npm) and **Python 3.12 + uv** (backend). System defaults are often too old.
 
@@ -144,7 +144,6 @@ export function Component({ prop }: ComponentProps) {
 npm run dev            # Vite dev server (proxies /api to the backend)
 npm test               # unit tests
 npm run check-i18n     # verify translations
-npm run bump:patch     # release prep only — updates frontend/package.json + package-lock.json
 
 # Backend (from ./backend)
 uv run uvicorn app.main:app --reload --port 8000

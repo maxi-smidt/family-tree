@@ -1,7 +1,7 @@
 name: Publish Images
 
 # Reusable: build, Trivy-scan, and (optionally) push the backend/frontend
-# images. Called by check-build.yml on push/tag, and by release.yml once its
+# images. Called by check-build.yml on push/tag, and by release.yml once the
 # release PR has merged, with the version about to be tagged.
 
 on:
@@ -64,7 +64,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     concurrency:
-      group: publish-images-${{ github.ref }}-${{ matrix.service }}
+      # Release candidates build from `main` too; keep them out of the queue of
+      # ordinary main builds, where a newer build cancels a waiting one.
+      group: publish-images-${{ github.ref }}-${{ inputs.extra-tag }}-${{ matrix.service }}
       cancel-in-progress: false
     strategy:
       fail-fast: false
@@ -125,7 +127,7 @@ jobs:
           images: ghcr.io/${{ github.repository }}-${{ matrix.service }}
           flavor: latest=false
           tags: |
-            type=ref,event=branch
+            type=ref,event=branch,enable=${{ inputs.extra-tag == '' }}
             type=semver,pattern={{version}},value=v${{ steps.build-meta.outputs.version }},enable=${{ inputs.tag-version }}
             type=raw,value=latest,enable=${{ inputs.tag-latest }}
             type=raw,value=${{ inputs.extra-tag }},enable=${{ inputs.extra-tag != '' }}
