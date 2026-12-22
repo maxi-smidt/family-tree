@@ -57,6 +57,23 @@ describe("formatLocation", () => {
       }),
     ).toBe("/w/ws-1/timeline");
   });
+
+  it("names the chart and its focus person on the visualizations page", () => {
+    const visualizations: AppLocation = {
+      ...BASE,
+      view: "visualizations-view",
+      visualization: { chart: "river", focusId: "m1" },
+    };
+    expect(formatLocation(visualizations)).toBe(
+      "/w/ws-1/visualizations?chart=river&focus=m1",
+    );
+    expect(
+      formatLocation({
+        ...visualizations,
+        visualization: { chart: "fan", focusId: null },
+      }),
+    ).toBe("/w/ws-1/visualizations?chart=fan");
+  });
 });
 
 describe("parseLocation", () => {
@@ -82,6 +99,19 @@ describe("parseLocation", () => {
         member: location.member,
       });
     }
+  });
+
+  it("reads the chart and focus person of a visualizations link", () => {
+    expect(
+      parseLocation("/w/ws-1/visualizations", "?chart=life&focus=m1"),
+    ).toMatchObject({
+      view: "visualizations-view",
+      scope: { kind: "explore", focusId: null },
+      visualization: { chart: "life", focusId: "m1" },
+    });
+    expect(
+      parseLocation("/w/ws-1/visualizations", "?chart=pie").visualization,
+    ).toEqual({ chart: undefined, focusId: null });
   });
 
   it("asks for nothing on a bare path", () => {

@@ -105,6 +105,7 @@ export function TabSettingsPanel() {
     "activity-view": tTabs("activity"),
     "quality-report-view": tTabs("quality-report"),
     "statistics-view": tTabs("statistics"),
+    "visualizations-view": tTabs("visualizations"),
     "database-management-view": tTabs("database-management"),
     "friends-view": tTabs("friends"),
     "identity-links-view": tTabs("identity-links"),

@@ -57,6 +57,9 @@ vi.mock("@/components/view/statistics-view/StatisticsView", () => ({
 vi.mock("@/components/view/map-view/MapView", () => ({
   MapView: () => <div>Map view</div>,
 }));
+vi.mock("@/components/view/visualizations-view/VisualizationsView", () => ({
+  VisualizationsView: () => <div>Visualizations view</div>,
+}));
 vi.mock("@/components/view/friends-view/FriendsView", () => ({
   FriendsView: () => <div>Friends view</div>,
 }));

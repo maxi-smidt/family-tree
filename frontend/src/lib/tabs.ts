@@ -6,6 +6,7 @@ export const MAP_VIEW = "map-view";
 export const ACTIVITY_VIEW = "activity-view";
 export const QUALITY_REPORT_VIEW = "quality-report-view";
 export const STATISTICS_VIEW = "statistics-view";
+export const VISUALIZATIONS_VIEW = "visualizations-view";
 export const DATABASE_MANAGEMENT_VIEW = "database-management-view";
 export const FRIENDS_VIEW = "friends-view";
 export const IDENTITY_LINKS_VIEW = "identity-links-view";
@@ -19,6 +20,7 @@ export const ALL_VIEWS = [
   ACTIVITY_VIEW,
   QUALITY_REPORT_VIEW,
   STATISTICS_VIEW,
+  VISUALIZATIONS_VIEW,
   DATABASE_MANAGEMENT_VIEW,
   FRIENDS_VIEW,
   IDENTITY_LINKS_VIEW,

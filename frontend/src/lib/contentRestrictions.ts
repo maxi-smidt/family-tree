@@ -4,6 +4,7 @@ import { MEDIA_VIEW, TREE_VIEW, ViewId } from "@/lib/tabs";
 export const VIEW_DOMAINS: Partial<Record<ViewId, string>> = {
   "tree-view": "tree",
   "list-view": "tree",
+  "visualizations-view": "tree",
   "timeline-view": "events",
   "map-view": "map",
 };

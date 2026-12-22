@@ -10,6 +10,7 @@ import {
   Map as MapIcon,
   Network,
   ShieldCheck,
+  Sparkles,
   UserPlus,
   Users,
   type LucideIcon,
@@ -50,7 +51,12 @@ export const NAV_GROUPS: {
   },
   {
     id: "insights",
-    views: ["statistics-view", "quality-report-view", "activity-view"],
+    views: [
+      "statistics-view",
+      "visualizations-view",
+      "quality-report-view",
+      "activity-view",
+    ],
   },
   {
     id: "workspace",
@@ -65,6 +71,7 @@ const ICONS: Record<ViewId, LucideIcon> = {
   "map-view": MapIcon,
   "media-view": Image,
   "statistics-view": BarChart3,
+  "visualizations-view": Sparkles,
   "quality-report-view": ShieldCheck,
   "activity-view": Activity,
   "database-management-view": Folder,
@@ -96,6 +103,7 @@ export function useNavEntries(onNavigate?: () => void) {
     "activity-view": t("main-panel.activity"),
     "quality-report-view": t("main-panel.quality-report"),
     "statistics-view": t("main-panel.statistics"),
+    "visualizations-view": t("main-panel.visualizations"),
     "database-management-view": t("main-panel.database-management"),
     "friends-view": t("main-panel.friends"),
     "identity-links-view": t("main-panel.identity-links"),

@@ -42,6 +42,11 @@ const StatisticsView = lazy(() =>
     default: m.StatisticsView,
   })),
 );
+const VisualizationsView = lazy(() =>
+  import("@/components/view/visualizations-view/VisualizationsView").then(
+    (m) => ({ default: m.VisualizationsView }),
+  ),
+);
 const MapView = lazy(() =>
   import("@/components/view/map-view/MapView").then((m) => ({
     default: m.MapView,
@@ -82,6 +87,7 @@ const VIEW_COMPONENTS: Omit<Record<ViewId, React.ReactNode>, "media-view"> = {
   "activity-view": <ActivityView />,
   "quality-report-view": <QualityReportView />,
   "statistics-view": <StatisticsView />,
+  "visualizations-view": <VisualizationsView />,
   "database-management-view": <DatabaseManagementView />,
   "friends-view": <FriendsView />,
   "identity-links-view": <IdentityLinksView />,

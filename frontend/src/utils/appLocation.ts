@@ -1,4 +1,13 @@
-import { MEDIA_VIEW, TREE_VIEW, type ViewId } from "@/lib/tabs";
+import {
+  MEDIA_VIEW,
+  TREE_VIEW,
+  VISUALIZATIONS_VIEW,
+  type ViewId,
+} from "@/lib/tabs";
+import {
+  isVisualizationChart,
+  type VisualizationChart,
+} from "@/lib/visualizations";
 import {
   MEMBER_SHEET_TABS,
   type MemberSheetTab,
@@ -9,6 +18,7 @@ import {
  *
  *   /w/<workspaceId>/<page>?view=<savedViewId> | ?section=<sectionId>
  *                          &focus=<memberId>&member=<memberId>&tab=<sheetTab>
+ *   /w/<workspaceId>/visualizations?chart=<chart>&focus=<memberId>
  *
  * The stores stay the source of truth inside a session; `useUrlLocation`
  * mirrors them into the URL and applies the URL back on load and on
@@ -24,12 +34,19 @@ export type CanvasScope =
   | { kind: "section"; id: string }
   | { kind: "saved-view"; id: string };
 
+/** The chart shown on the visualizations page and who it is about. */
+export interface VisualizationLocation {
+  chart: VisualizationChart;
+  focusId: string | null;
+}
+
 export interface AppLocation {
   workspaceId: string;
   view: ViewId;
   mediaSection: MediaSection;
   scope: CanvasScope;
   member: { id: string; tab: MemberSheetTab } | null;
+  visualization?: VisualizationLocation;
 }
 
 /** What a URL asks for. Any part may be missing (bare `/`, an old link). */
@@ -39,6 +56,7 @@ export interface ParsedLocation {
   mediaSection: MediaSection | null;
   scope: CanvasScope;
   member: { id: string; tab: MemberSheetTab } | null;
+  visualization?: Partial<VisualizationLocation>;
 }
 
 const WORKSPACE_PREFIX = "w";
@@ -53,6 +71,7 @@ const VIEW_SLUGS: Record<Exclude<ViewId, typeof MEDIA_VIEW>, string> = {
   "activity-view": "activity",
   "quality-report-view": "quality",
   "statistics-view": "statistics",
+  "visualizations-view": "visualizations",
   "database-management-view": "manage",
   "friends-view": "friends",
   "identity-links-view": "identity-links",
@@ -67,6 +86,7 @@ const SECTION_PARAM = "section";
 const FOCUS_PARAM = "focus";
 const MEMBER_PARAM = "member";
 const TAB_PARAM = "tab";
+const CHART_PARAM = "chart";
 // Member links from before #1128 were `/?member=…&memberTab=…&memberMode=…`.
 const LEGACY_TAB_PARAM = "memberTab";
 
@@ -133,12 +153,22 @@ export function parseLocation(
     }
   }
 
+  let visualization: ParsedLocation["visualization"];
+  if (page?.view === VISUALIZATIONS_VIEW) {
+    const chart = param(params, CHART_PARAM);
+    visualization = {
+      chart: chart && isVisualizationChart(chart) ? chart : undefined,
+      focusId: param(params, FOCUS_PARAM),
+    };
+  }
+
   return {
     workspaceId,
     view: page?.view ?? (member ? TREE_VIEW : null),
     mediaSection: page?.mediaSection ?? null,
     scope,
     member,
+    ...(visualization && { visualization }),
   };
 }
 
@@ -149,9 +179,15 @@ export function formatLocation(location: AppLocation): string {
       ? MEDIA_SLUGS[location.mediaSection]
       : VIEW_SLUGS[location.view];
   const path = `/${WORKSPACE_PREFIX}/${encodeURIComponent(location.workspaceId)}/${page}`;
+  const params = new URLSearchParams();
+  if (location.view === VISUALIZATIONS_VIEW && location.visualization) {
+    const { chart, focusId } = location.visualization;
+    params.set(CHART_PARAM, chart);
+    if (focusId) params.set(FOCUS_PARAM, focusId);
+    return `${path}?${params.toString()}`;
+  }
   if (location.view !== TREE_VIEW) return path;
 
-  const params = new URLSearchParams();
   const { scope, member } = location;
   if (scope.kind === "saved-view") params.set(VIEW_PARAM, scope.id);
   else if (scope.kind === "section") params.set(SECTION_PARAM, scope.id);
