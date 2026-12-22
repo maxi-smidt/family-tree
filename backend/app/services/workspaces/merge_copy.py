@@ -14,7 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session
 
 from app.db.base import utcnow_iso
@@ -49,6 +49,7 @@ from app.models import (
 from app.services.media.storage import copy_media_to_workspace
 from app.services.members.member_clone import norm
 from app.services.provenance import scope_of
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 IdMap = dict[str, str]
 
@@ -63,17 +64,28 @@ class MergeContext:
     that calls ``_carry_scope``; the rest start empty and are filled in by
     their own domain's copier as content is copied, so later domains
     (documents) can follow the links.
+
+    ``access`` holds the requester's resolved access per source tree. Records
+    of an area hidden from them are never copied; links, texts and citations
+    follow the id maps and so drop out with the record they belong to.
     """
 
     new_tree_id: str
     sources: list[Workspace]
     member_map: IdMap
+    access: dict[str, WorkspaceAccessContext]
     section_map: IdMap = field(default_factory=dict)
     task_id_map: IdMap = field(default_factory=dict)
     image_map: IdMap = field(default_factory=dict)
     event_map: IdMap = field(default_factory=dict)
     story_map: IdMap = field(default_factory=dict)
     document_map: IdMap = field(default_factory=dict)
+
+    def readable(
+        self, source: Workspace, content_type: ContentType, id_column: ColumnElement
+    ) -> list[ColumnElement]:
+        """WHERE clauses keeping only what the requester may see in ``source``."""
+        return self.access[source.id].readable_content(content_type, id_column)
 
 
 def _carry_scope(
@@ -261,7 +273,10 @@ def copy_diseases(db: Session, ctx: MergeContext) -> None:
     seen: set[tuple] = set()
     for t in ctx.sources:
         for d in db.scalars(
-            select(MemberDisease).where(MemberDisease.workspace_id == t.id)
+            select(MemberDisease).where(
+                MemberDisease.workspace_id == t.id,
+                *ctx.readable(t, ContentType.DISEASE, MemberDisease.id),
+            )
         ):
             mid = ctx.member_map.get(d.member_id)
             if mid is None:
@@ -303,7 +318,12 @@ def copy_tasks(db: Session, ctx: MergeContext) -> None:
         ).scalars()
         for link in link_rows:
             source_links.setdefault(link.task_id, []).append(link.member_id)
-        for task in db.scalars(select(MemberTask).where(MemberTask.workspace_id == t.id)):
+        for task in db.scalars(
+            select(MemberTask).where(
+                MemberTask.workspace_id == t.id,
+                *ctx.readable(t, ContentType.TASK, MemberTask.id),
+            )
+        ):
             mapped_members = sorted(
                 {
                     ctx.member_map[mid]
@@ -339,12 +359,15 @@ def copy_gallery(db: Session, ctx: MergeContext) -> None:
 
     Fills ``ctx.image_map``. Must run after ``copy_tasks`` — unknown-face
     ``task_id`` follows the task into the merge via ``ctx.task_id_map``
-    (falling back to null if the task was somehow not copied), so
+    (falling back to null if the task was not copied), so
     resolving/deleting the face after the merge still closes the right task.
     """
     for t in ctx.sources:
         for img in db.scalars(
-            select(GalleryImage).where(GalleryImage.workspace_id == t.id)
+            select(GalleryImage).where(
+                GalleryImage.workspace_id == t.id,
+                *ctx.readable(t, ContentType.GALLERY_IMAGE, GalleryImage.id),
+            )
         ):
             new_id = str(uuid4())
             ctx.image_map[img.id] = new_id
@@ -413,7 +436,12 @@ def copy_gallery(db: Session, ctx: MergeContext) -> None:
 def copy_events(db: Session, ctx: MergeContext) -> None:
     """Copy events and their member links. Fills ``ctx.event_map``."""
     for t in ctx.sources:
-        for e in db.scalars(select(Event).where(Event.workspace_id == t.id)):
+        for e in db.scalars(
+            select(Event).where(
+                Event.workspace_id == t.id,
+                *ctx.readable(t, ContentType.EVENT, Event.id),
+            )
+        ):
             new_id = str(uuid4())
             ctx.event_map[e.id] = new_id
             _carry_scope(db, ctx, ContentType.EVENT, e.id, new_id)
@@ -448,7 +476,12 @@ def copy_events(db: Session, ctx: MergeContext) -> None:
 def copy_stories(db: Session, ctx: MergeContext) -> None:
     """Copy stories and their member links. Fills ``ctx.story_map``."""
     for t in ctx.sources:
-        for s in db.scalars(select(Story).where(Story.workspace_id == t.id)):
+        for s in db.scalars(
+            select(Story).where(
+                Story.workspace_id == t.id,
+                *ctx.readable(t, ContentType.STORY, Story.id),
+            )
+        ):
             new_id = str(uuid4())
             ctx.story_map[s.id] = new_id
             _carry_scope(db, ctx, ContentType.STORY, s.id, new_id)
@@ -489,7 +522,12 @@ def copy_documents(db: Session, ctx: MergeContext) -> None:
     ``ctx.document_map``.
     """
     for t in ctx.sources:
-        for doc in db.scalars(select(Document).where(Document.workspace_id == t.id)):
+        for doc in db.scalars(
+            select(Document).where(
+                Document.workspace_id == t.id,
+                *ctx.readable(t, ContentType.DOCUMENT, Document.id),
+            )
+        ):
             new_id = str(uuid4())
             ctx.document_map[doc.id] = new_id
             _carry_scope(db, ctx, ContentType.DOCUMENT, doc.id, new_id)
