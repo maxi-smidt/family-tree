@@ -19,14 +19,12 @@ type Props = {
   isOpen: boolean;
   onConfirm: () => void;
   onCancel: () => void;
-  disableCancel?: boolean;
 };
 
 export const CreateDatabaseDialog = ({
   isOpen,
   onConfirm,
   onCancel,
-  disableCancel = false,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "dialog.create-database",
@@ -35,20 +33,8 @@ export const CreateDatabaseDialog = ({
   const createTree = useWorkspaceStore((s) => s.createTree);
 
   return (
-    <Dialog
-      open={isOpen}
-      onOpenChange={(open) => !open && !disableCancel && onCancellation()}
-    >
-      <DialogContent
-        data-tutorial="create-dialog"
-        showCloseButton={!disableCancel}
-        onEscapeKeyDown={(event) => {
-          if (disableCancel) event.preventDefault();
-        }}
-        onInteractOutside={(event) => {
-          if (disableCancel) event.preventDefault();
-        }}
-      >
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onCancellation()}>
+      <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>{t("description")}</DialogDescription>
@@ -64,23 +50,16 @@ export const CreateDatabaseDialog = ({
           </div>
         </div>
         <DialogFooter>
-          {disableCancel ? (
-            <Button variant="outline" size="sm" disabled>
+          <DialogClose asChild>
+            <Button variant="outline" size="sm">
               {t("cancel")}
             </Button>
-          ) : (
-            <DialogClose asChild>
-              <Button variant="outline" size="sm">
-                {t("cancel")}
-              </Button>
-            </DialogClose>
-          )}
+          </DialogClose>
           <Button
             variant="success"
             size="sm"
             onClick={onConfirmation}
             disabled={!databaseName}
-            data-tutorial="tree-create-btn"
           >
             {t("create")}
           </Button>

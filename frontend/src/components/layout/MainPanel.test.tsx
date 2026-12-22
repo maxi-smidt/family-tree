@@ -1,5 +1,4 @@
 import {
-  act,
   fireEvent,
   render,
   screen,
@@ -14,9 +13,7 @@ import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useTabPreferences } from "@/hooks/useTabPreferences";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { resetUrlLocationForTests } from "@/hooks/useUrlLocation";
-import { useTutorialStore } from "@/hooks/useTutorialStore";
 import { useUnsavedChangesStore } from "@/hooks/useUnsavedChangesStore";
-import { type User } from "@/types/user";
 import { MainPanel } from "./MainPanel";
 import { AppNav } from "@/components/sidebar/AppNav";
 import { SidebarProvider } from "@/components/ui/sidebar";
@@ -64,17 +61,6 @@ vi.mock("@/components/layout/MobileManagementSheet", () => ({
   MobileManagementSheet: () => null,
 }));
 
-const USER: User = {
-  id: "user-1",
-  username: "first-user",
-  email: null,
-  full_name: null,
-  is_admin: false,
-  is_active: true,
-  auth_provider: "local",
-  created_at: "2026-01-01T00:00:00Z",
-};
-
 describe("MainPanel", () => {
   beforeEach(() => {
     localStorage.clear();
@@ -116,11 +102,6 @@ describe("MainPanel", () => {
       incomingClaims: [],
       outgoingClaims: [],
       loadClaimInbox: vi.fn().mockResolvedValue(undefined),
-    });
-    useTutorialStore.setState({
-      completed: false,
-      loaded: false,
-      isRunning: false,
     });
   });
 
@@ -226,75 +207,6 @@ describe("MainPanel", () => {
 
     await waitFor(() => {
       expect(screen.getByText("Media documents view")).toBeInTheDocument();
-    });
-  });
-
-  it("starts the tutorial after preferences load", async () => {
-    useAuthStore.setState({
-      user: USER,
-    });
-    useTutorialStore.setState({
-      completed: false,
-      loaded: true,
-      isRunning: false,
-    });
-
-    render(<MainPanel />);
-
-    await waitFor(() => {
-      expect(useTutorialStore.getState().isRunning).toBe(true);
-    });
-  });
-
-  it("does not start the tutorial while the legal gate is open", () => {
-    useAuthStore.setState({
-      user: {
-        ...USER,
-        legal_acceptance_required: true,
-        legal_accepted: false,
-      },
-    });
-    useTutorialStore.setState({
-      completed: false,
-      loaded: true,
-      isRunning: false,
-    });
-
-    render(<MainPanel />);
-
-    expect(useTutorialStore.getState().isRunning).toBe(false);
-  });
-
-  it("starts the tutorial once the legal gate is accepted", async () => {
-    useAuthStore.setState({
-      user: {
-        ...USER,
-        legal_acceptance_required: true,
-        legal_accepted: false,
-      },
-    });
-    useTutorialStore.setState({
-      completed: false,
-      loaded: true,
-      isRunning: false,
-    });
-
-    render(<MainPanel />);
-
-    expect(useTutorialStore.getState().isRunning).toBe(false);
-
-    act(() => {
-      useAuthStore.setState({
-        user: {
-          ...USER,
-          legal_acceptance_required: true,
-          legal_accepted: true,
-        },
-      });
-    });
-
-    await waitFor(() => {
-      expect(useTutorialStore.getState().isRunning).toBe(true);
     });
   });
 });

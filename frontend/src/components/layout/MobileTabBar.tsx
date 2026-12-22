@@ -47,7 +47,6 @@ export function MobileTabBar() {
   return (
     <nav
       aria-label={t("tab-bar")}
-      data-tutorial="views-tabs-mobile"
       className="flex flex-none border-t bg-card px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]"
     >
       {primary.map((entry) => {

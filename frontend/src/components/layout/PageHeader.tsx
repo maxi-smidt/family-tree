@@ -49,10 +49,7 @@ export const PageHeader = ({
       )}
     >
       {hasSidebar && !hasTabBar && (
-        <SidebarTrigger
-          className="size-9 text-muted-foreground"
-          data-tutorial="views-tabs-mobile"
-        />
+        <SidebarTrigger className="size-9 text-muted-foreground" />
       )}
       {heading ? (
         <div className="flex min-w-0 flex-1 items-center">

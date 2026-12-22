@@ -448,7 +448,7 @@ export const DatabaseManagementView = () => {
           </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="outline" data-tutorial="import-menu">
+              <Button variant="outline">
                 <HardDriveDownload />
                 {t("import-menu-button")}
               </Button>
@@ -464,10 +464,7 @@ export const DatabaseManagementView = () => {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <Button
-            data-tutorial="new-tree"
-            onClick={() => setIsCreateDatabaseDialogOpen(true)}
-          >
+          <Button onClick={() => setIsCreateDatabaseDialogOpen(true)}>
             <Plus />
             {t("new-workspace")}
           </Button>

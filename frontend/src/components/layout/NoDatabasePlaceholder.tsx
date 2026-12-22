@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/empty";
 import { CreateDatabaseDialog } from "@/components/shared/dialog/CreateDatabaseDialog";
 import { PasswordDialog } from "@/components/shared/dialog/PasswordDialog";
-import { useTutorialStore } from "@/hooks/useTutorialStore";
 import { pickFile, useWorkspaceManager } from "@/hooks/useWorkspaceManager";
 
 export const NoDatabasePlaceholder = () => {
@@ -25,7 +24,6 @@ export const NoDatabasePlaceholder = () => {
     isOpen: boolean;
     resolve: (password: string | null | undefined) => void;
   } | null>(null);
-  const tutorialRunning = useTutorialStore((s) => s.isRunning);
   const { importDatabase, inspectImport } = useWorkspaceManager();
 
   const askPassword = () =>
@@ -43,10 +41,7 @@ export const NoDatabasePlaceholder = () => {
         <EmptyDescription>{t("description")}</EmptyDescription>
       </EmptyHeader>
       <EmptyContent className="flex-row justify-center gap-2">
-        <Button
-          onClick={() => setIsCreateDialogOpen(true)}
-          data-tutorial="create-tree"
-        >
+        <Button onClick={() => setIsCreateDialogOpen(true)}>
           {t("create")}
         </Button>
         <Button variant="outline" onClick={() => void handleImportDatabase()}>
@@ -57,7 +52,6 @@ export const NoDatabasePlaceholder = () => {
         isOpen={isCreateDialogOpen}
         onConfirm={() => setIsCreateDialogOpen(false)}
         onCancel={() => setIsCreateDialogOpen(false)}
-        disableCancel={tutorialRunning}
       />
       <PasswordDialog
         isOpen={!!passwordDialogState?.isOpen}
