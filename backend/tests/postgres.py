@@ -40,7 +40,7 @@ requires_postgres = pytest.mark.skipif(
     not _postgres_reachable(),
     reason=(
         f"No reachable Postgres server at {_PG_HOST}:{_PG_PORT} — start one "
-        "with `docker compose -f docker-compose.dev.yml up -d db` to run "
+        "with `docker compose -f compose.dev.yml up -d db` to run "
         "this suite locally; CI runs it in a dedicated Postgres job."
     ),
 )

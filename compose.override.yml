@@ -1,0 +1,19 @@
+# Loaded automatically on top of compose.yml when you run `docker compose` in a
+# checkout of this repo: builds both images from source instead of pulling the
+# published ones.
+#
+#   docker compose up -d --build
+#
+# To run the published images from a checkout, leave this file out with
+# `docker compose -f compose.yml up -d`.
+
+services:
+  backend:
+    image: !reset null
+    build: ./backend
+
+  frontend:
+    image: !reset null
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile

@@ -109,7 +109,6 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          python-version: "3.12"
 
       - name: "Install dependencies"
         run: uv sync --frozen
@@ -138,8 +137,8 @@ jobs:
         working-directory: backend
     # The tests/test_*_postgres.py files need a real Postgres — the rest of the
     # suite runs on SQLite (see the "backend" job above) and never exercises
-    # the real `alembic upgrade head` path or concurrent transactions. Throwaway credentials, matching
-    # docker-compose.dev.yml.
+    # the real `alembic upgrade head` path or concurrent transactions.
+    # Throwaway credentials, matching compose.dev.yml.
     services:
       postgres:
         image: postgres:18-alpine
@@ -162,7 +161,6 @@ jobs:
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-          python-version: "3.12"
 
       - name: "Install dependencies"
         run: uv sync --frozen
@@ -184,12 +182,11 @@ jobs:
       - name: "Checkout Code"
         uses: actions/checkout@v7
 
-      # Renders docker-compose.yml / docker-compose.prod.yml with sentinel
-      # values for every documented backend setting and asserts each one
-      # reaches the backend service's *rendered* environment — catches
-      # settings that are readable via .env but missing from a compose
-      # file's `environment:` list (and so never reach the container).
-      - name: "Render compose configs with sentinel values"
+      # Renders compose.yml with sentinel values for every documented backend
+      # setting and asserts each one reaches the backend service's *rendered*
+      # environment — catches settings that are readable via .env but missing
+      # from the `environment:` list (and so never reach the container).
+      - name: "Render compose.yml with sentinel values"
         run: |
           set -euo pipefail
           cat > /tmp/sentinel.env <<'EOF'
@@ -203,6 +200,7 @@ jobs:
           DB_POOL_SIZE=42
           DB_MAX_OVERFLOW=43
           DB_POOL_RECYCLE=4400
+          NEIGHBORHOOD_QUERY_TIMEOUT_MS=4500
           FRONTEND_URL=http://sentinel-frontend
           CORS_ORIGINS=http://sentinel-cors
           ALLOW_SELF_REGISTRATION=true
@@ -221,20 +219,23 @@ jobs:
           WORKERS=7
           EOF
 
-          for f in docker-compose.yml docker-compose.prod.yml; do
-            echo "== $f =="
-            docker compose --env-file /tmp/sentinel.env -f "$f" config --format json \
-              | jq '.services.backend.environment' > /tmp/backend-env.json
-            while IFS='=' read -r key expected; do
-              [ -z "$key" ] && continue
-              actual=$(jq -r --arg k "$key" '.[$k]' /tmp/backend-env.json)
-              if [ "$actual" != "$expected" ]; then
-                echo "::error::$f: backend service environment has $key='$actual', expected the sentinel '$expected' — is $key missing from environment: in $f?"
-                exit 1
-              fi
-            done < /tmp/sentinel.env
-          done
-          echo "Every documented backend setting reaches the backend service environment in both compose files."
+          docker compose --env-file /tmp/sentinel.env -f compose.yml config --format json \
+            | jq '.services.backend.environment' > /tmp/backend-env.json
+          while IFS='=' read -r key expected; do
+            [ -z "$key" ] && continue
+            actual=$(jq -r --arg k "$key" '.[$k]' /tmp/backend-env.json)
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::compose.yml: backend service environment has $key='$actual', expected the sentinel '$expected' — is $key missing from environment:?"
+              exit 1
+            fi
+          done < /tmp/sentinel.env
+          echo "Every documented backend setting reaches the backend service environment."
+
+      - name: "Validate the other compose files"
+        run: |
+          docker compose --env-file e2e/stack.env config --quiet
+          docker compose --env-file e2e/stack.env -f compose.yml -f compose.ci.yml config --quiet
+          docker compose -f compose.dev.yml config --quiet
 
   version-policy:
     name: "Version metadata policy"

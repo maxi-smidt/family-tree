@@ -1,7 +1,19 @@
-FROM python:3.13-slim
+# Install the dependencies in a separate stage so uv, which is only needed at
+# build time, stays out of the published image.
+FROM python:3.13-slim AS build
 
 # uv: fast, reproducible installs from the committed uv.lock.
 COPY --from=ghcr.io/astral-sh/uv:0.11.7 /uv /uvx /bin/
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev
+
+FROM python:3.13-slim
 
 ARG APP_VERSION=dev
 ARG APP_REVISION=dev
@@ -9,8 +21,6 @@ ARG APP_BUILD_DATE=
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    UV_COMPILE_BYTECODE=1 \
-    UV_LINK_MODE=copy \
     PATH="/app/.venv/bin:$PATH" \
     APP_VERSION=${APP_VERSION} \
     APP_REVISION=${APP_REVISION} \
@@ -21,23 +31,21 @@ LABEL org.opencontainers.image.title="Family Tree Backend" \
       org.opencontainers.image.revision=${APP_REVISION} \
       org.opencontainers.image.created=${APP_BUILD_DATE}
 
-WORKDIR /app
-
-# Install dependencies first (cached unless the lock changes).
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev
-
-COPY alembic.ini ./
-COPY alembic ./alembic
-COPY app ./app
-
 # Drop root: create an unprivileged user and pre-create mount points so the
 # process owns them when bind mounts are absent. Operators running bind mounts
 # should ensure the host directories are owned by UID/GID 1000.
 RUN addgroup --system --gid 1000 appuser \
  && adduser --system --uid 1000 --gid 1000 --no-create-home appuser \
- && mkdir -p /data /appdata \
- && chown -R appuser:appuser /app /data /appdata
+ && mkdir -p /app /data /appdata \
+ && chown appuser:appuser /app /data /appdata
+
+WORKDIR /app
+
+# Dependencies first (cached unless the lock changes).
+COPY --from=build --chown=appuser:appuser /app/.venv ./.venv
+COPY --chown=appuser:appuser alembic.ini ./
+COPY --chown=appuser:appuser alembic ./alembic
+COPY --chown=appuser:appuser app ./app
 
 USER appuser
 

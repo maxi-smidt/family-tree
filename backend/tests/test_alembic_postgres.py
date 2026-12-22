@@ -7,7 +7,7 @@ Postgres database created (and dropped) per test, and covers the startup
 guard that refuses databases this release can no longer upgrade.
 
 Skipped automatically when no Postgres server is reachable — locally, start
-one with ``docker compose -f docker-compose.dev.yml up -d db``; CI runs this
+one with ``docker compose -f compose.dev.yml up -d db``; CI runs this
 module in a dedicated job with a ``postgres`` service container (see
 ``.github/workflows/checks.yml``).
 """
