@@ -6,7 +6,13 @@ import {
   Pencil,
   Download,
 } from "lucide-react";
-import { type MouseEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+  type MouseEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AuthenticatedImage } from "@/components/ui/AuthenticatedImage";
 import { Button } from "@/components/ui/button";
@@ -16,6 +22,7 @@ import { ImageSheet } from "@/components/view/gallery-view/ImageSheet";
 import { canEditArea } from "@/utils/accessLevels";
 import "./image-lightbox.css";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useUnsavedChangesStore } from "@/hooks/useUnsavedChangesStore";
 import { useTranslation } from "react-i18next";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
@@ -55,6 +62,9 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
   // update the gallery immediately, preserving unsaved metadata and links.
   const [editingImage, setEditingImage] = useState<GalleryImage | null>(null);
   const editing = editingImage !== null;
+  const editorGuardId = useId();
+  const guardClose = (close: () => void) =>
+    useUnsavedChangesStore.getState().guardClose(editorGuardId, close);
   const [currentId, setCurrentId] = useState(images[startIndex]?.id);
   const [hoveredTag, setHoveredTag] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
@@ -171,7 +181,7 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
   };
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && guardClose(onClose)}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm" />
         <Dialog.Content
@@ -191,7 +201,7 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
           onEscapeKeyDown={(event) => {
             if (editing) {
               event.preventDefault();
-              setEditingImage(null);
+              guardClose(() => setEditingImage(null));
             }
           }}
           onKeyDown={(event) => {
@@ -242,7 +252,7 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
               variant="ghost"
               size="icon"
               className="text-white hover:bg-white/20"
-              onClick={onClose}
+              onClick={() => guardClose(onClose)}
               aria-label={t("close")}
               title={t("close")}
             >
@@ -290,6 +300,7 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
                 key={currentImage.id}
                 isOpen
                 inline
+                guardId={editorGuardId}
                 image={editingImage ?? currentImage}
                 onClose={() => setEditingImage(null)}
                 onOpenMember={onClose}

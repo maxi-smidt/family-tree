@@ -138,7 +138,12 @@ export const MemberPhotos = ({ member }: Props) => {
       {faceTagQueue[0] && (
         <ImageSheet
           isOpen
-          onClose={() => setFaceTagQueue((queue) => queue.slice(1))}
+          // Only ever drop this photo: closing may be reported twice.
+          onClose={() =>
+            setFaceTagQueue((queue) =>
+              queue.filter((image) => image.id !== faceTagQueue[0].id),
+            )
+          }
           image={faceTagQueue[0]}
           initialTagMode
         />

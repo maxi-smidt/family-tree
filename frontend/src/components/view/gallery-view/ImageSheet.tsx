@@ -13,6 +13,7 @@ import { GalleryImage, GalleryMemberLink } from "@/types/gallery";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { getMemberFullName } from "@/utils/memberUtils";
 import { useGalleryStore } from "@/hooks/useGalleryStore";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 import { PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -44,6 +45,8 @@ type Props = {
   initialTagMode?: boolean;
   /** Render the photo and editor as adjacent panels inside the shared viewer. */
   inline?: boolean;
+  /** Set when a surrounding viewer closes the editor through its guard. */
+  guardId?: string;
   onOpenMember?: () => void;
   onImageDeleted?: () => void;
 };
@@ -83,6 +86,7 @@ export const ImageSheet = ({
   image,
   initialTagMode = false,
   inline = false,
+  guardId,
   onOpenMember,
   onImageDeleted,
 }: Props) => {
@@ -110,6 +114,8 @@ export const ImageSheet = ({
   const canWrite = canEditArea(selectedTree, "gallery");
   const researchTasksEnabled = !selectedTree?.restrictions?.includes("tasks");
   const [formData, setFormData] = useState<Partial<GalleryImage>>(image);
+  // What is stored: changes with `image`, and when a face is resolved.
+  const [savedLinks, setSavedLinks] = useState(image.memberLinks);
   const [tagMode, setTagMode] = useState(false);
   const [draftRegion, setDraftRegion] = useState<FaceRegion | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
@@ -124,6 +130,7 @@ export const ImageSheet = ({
 
   useEffect(() => {
     setFormData(image);
+    setSavedLinks(image.memberLinks);
     setTagMode(initialTagMode);
     setDraftRegion(null);
     setEditingMemberId(null);
@@ -155,10 +162,10 @@ export const ImageSheet = ({
       ),
   );
   const hasChanges =
-    formData.title !== image.title ||
-    formData.description !== image.description ||
-    formData.createdAt !== image.createdAt ||
-    JSON.stringify(memberLinks) !== JSON.stringify(image.memberLinks);
+    (formData.title || "") !== (image.title || "") ||
+    (formData.description || "") !== (image.description || "") ||
+    (formData.createdAt || "") !== (image.createdAt || "") ||
+    JSON.stringify(memberLinks) !== JSON.stringify(savedLinks);
 
   const memberName = (memberId: string) => {
     const member = members.find((candidate) => candidate.id === memberId);
@@ -187,9 +194,16 @@ export const ImageSheet = ({
     }
   };
 
-  const handleSave = async () => {
-    if (await saveChanges()) onClose();
-  };
+  const { save: handleSave, guardClose } = useGuardedClose({
+    id: guardId,
+    isDirty: canWrite && hasChanges,
+    save: async () => {
+      const saved = await saveChanges();
+      if (saved) onClose();
+      return saved;
+    },
+  });
+  const requestClose = () => guardClose(onClose);
 
   const handleOpenMember = async (memberId: string) => {
     if (!selectedTree || isSaving || faceOperationPending) return;
@@ -400,12 +414,13 @@ export const ImageSheet = ({
         // link the backend just created must be mirrored into the local
         // snapshot or a later Save would silently delete it again.
         if (!face) return;
+        const withFace = (links: GalleryMemberLink[]) => [
+          ...links.filter((link) => link.memberId !== memberId),
+          { memberId, x: face.x, y: face.y, w: face.w, h: face.h },
+        ];
+        setSavedLinks(withFace);
         setFormData((current) => {
-          const base = current.memberLinks ?? image.memberLinks;
-          const nextLinks = [
-            ...base.filter((link) => link.memberId !== memberId),
-            { memberId, x: face.x, y: face.y, w: face.w, h: face.h },
-          ];
+          const nextLinks = withFace(current.memberLinks ?? image.memberLinks);
           return {
             ...current,
             memberLinks: nextLinks,
@@ -934,7 +949,7 @@ export const ImageSheet = ({
       {canWrite && (
         <div className="mt-4 flex shrink-0 justify-end gap-2 border-t pt-4">
           <Button
-            onClick={handleSave}
+            onClick={() => void handleSave()}
             shortcut="save"
             disabled={isSaving || faceOperationPending}
           >
@@ -983,7 +998,7 @@ export const ImageSheet = ({
               type="button"
               variant="ghost"
               size="icon-sm"
-              onClick={onClose}
+              onClick={requestClose}
               aria-label={t("close-editor")}
               disabled={isSaving || faceOperationPending}
             >
@@ -997,7 +1012,7 @@ export const ImageSheet = ({
   }
 
   return (
-    <Sheet open={isOpen} onOpenChange={onClose}>
+    <Sheet open={isOpen} onOpenChange={requestClose}>
       <SheetContent
         className="image-editor w-full sm:max-w-[92vw] xl:max-w-[85vw] flex flex-col p-4 md:p-6"
         onOpenAutoFocus={(event) => {

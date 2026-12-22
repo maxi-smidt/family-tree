@@ -805,6 +805,7 @@
           "delete": "Delete"
         },
         "dialog": {
+          "error-save": "Could not save the event.",
           "title-edit": "Edit Event",
           "title-add": "Add Event",
           "linked-members": "Linked Members",
@@ -2485,7 +2486,8 @@
     "description": "You have unsaved changes. What would you like to do?",
     "stay": "Stay",
     "save": "Save",
-    "discard": "Discard"
+    "discard": "Discard",
+    "incomplete": "Fill in the required fields before saving."
   },
   "storage-usage": {
     "title": "Owner storage",
