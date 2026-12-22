@@ -4,6 +4,8 @@ import { useActivityStore } from "@/hooks/useActivityStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { Activity, isUndoableDelete } from "@/types/activity";
+import { canEditArea } from "@/utils/accessLevels";
+import { undoAreas } from "@/utils/activityAreas";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { ViewLayout } from "@/components/layout/ViewLayout";
 import { ListPagination } from "@/components/view/list-view/ListPagination";
@@ -170,7 +172,9 @@ function ActivityItem({ item }: { item: Activity }) {
   });
   const { navigateTo } = useNavigationStore();
   const undo = useActivityStore((s) => s.undo);
-  const canWrite = useWorkspaceStore((s) => s.selectedTree?.role !== "viewer");
+  const canUndo = useWorkspaceStore((s) =>
+    undoAreas(item).every((area) => canEditArea(s.selectedTree, area)),
+  );
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [undoing, setUndoing] = useState(false);
 
@@ -182,7 +186,7 @@ function ActivityItem({ item }: { item: Activity }) {
   const destinationView: ViewId | null = TARGET_VIEW[item.targetType] ?? null;
   const canNavigate = destinationView !== null;
   const TargetIcon = TARGET_ICONS[item.targetType] ?? ActivityIcon;
-  const showUndo = canWrite && isUndoableDelete(item);
+  const showUndo = canUndo && isUndoableDelete(item);
 
   const handleNavigate = () => {
     if (canNavigate) {
@@ -204,6 +208,8 @@ function ActivityItem({ item }: { item: Activity }) {
         toast.error(t("undo-conflict"));
       } else if (error instanceof ApiError && error.status === 422) {
         toast.error(t("undo-invalid"));
+      } else if (error instanceof ApiError && error.status === 403) {
+        toast.error(t("undo-forbidden"));
       } else {
         toast.error(t("undo-error"));
       }

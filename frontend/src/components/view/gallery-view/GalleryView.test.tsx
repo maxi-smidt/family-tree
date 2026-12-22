@@ -144,6 +144,62 @@ describe("GalleryView image modes", () => {
   });
 });
 
+describe("GalleryView for people who may only view photos", () => {
+  // An editor whose Photos area is at View, not a plain viewer: the role
+  // alone doesn't tell.
+  const viewOnly = {
+    id: "tree-1",
+    name: "Workspace",
+    role: "editor" as const,
+    read_only: ["gallery"],
+  };
+  const dropTarget = (container: HTMLElement) =>
+    container.querySelector<HTMLElement>(".relative.flex.min-h-0.flex-1")!;
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({ isReady: true, selectedTree: viewOnly });
+    useGalleryStore.setState({ galleryImages, initialized: true });
+  });
+
+  it("offers no way to upload or link photos", () => {
+    const { container } = render(<GalleryView />);
+    expect(
+      screen.getByRole("button", { name: "Matching photo" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /upload|drop/i }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.dragOver(dropTarget(container));
+    expect(
+      screen.queryByText("Drop images here to upload"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers no upload in an empty gallery either", () => {
+    useGalleryStore.setState({ galleryImages: [], initialized: true });
+    const { container } = render(<GalleryView />);
+    expect(screen.getByText("No photos yet")).toBeInTheDocument();
+    expect(screen.queryByText(/upload/i)).not.toBeInTheDocument();
+    fireEvent.dragOver(dropTarget(container));
+    expect(
+      screen.queryByText("Drop images here to upload"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("keeps the upload controls for people who may edit photos", () => {
+    useWorkspaceStore.setState({
+      selectedTree: { ...viewOnly, read_only: ["stories"] },
+    });
+    const { container } = render(<GalleryView />);
+    expect(
+      screen.getAllByRole("button", { name: /upload|drop/i }),
+    ).toHaveLength(2);
+    fireEvent.dragOver(dropTarget(container));
+    expect(screen.getByText("Drop images here to upload")).toBeInTheDocument();
+  });
+});
+
 describe("GalleryView loading", () => {
   const images = Array.from({ length: 145 }, (_, index) => ({
     ...galleryImages[0],

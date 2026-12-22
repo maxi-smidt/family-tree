@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -83,5 +83,42 @@ describe("TimelineView chronology", () => {
       "Year event",
       "Undated story",
     ].forEach((label, index) => expect(items[index]).toHaveTextContent(label));
+  });
+});
+
+describe("TimelineView edit controls", () => {
+  const setTree = (read_only: string[]) =>
+    useWorkspaceStore.setState({
+      isReady: true,
+      selectedTree: { id: "tree-1", name: "Tree", role: "editor", read_only },
+    });
+
+  beforeEach(() => {
+    useMemberStore.setState({ members: [] });
+    useEventStore.setState({
+      events: [event("Wedding", "2000")],
+      initialized: true,
+    });
+    useStoryStore.setState({
+      stories: [story("Memoir", "2001")],
+      initialized: true,
+    });
+  });
+
+  it("follows Stories for stories and Events for events", () => {
+    setTree(["stories"]);
+    const { rerender } = render(<TimelineView />);
+    expect(screen.queryByLabelText("Edit story")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Delete story")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Edit event")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add event" })).toBeVisible();
+
+    act(() => setTree(["events"]));
+    rerender(<TimelineView />);
+    expect(screen.getByLabelText("Edit story")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Edit event")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Add event" }),
+    ).not.toBeInTheDocument();
   });
 });

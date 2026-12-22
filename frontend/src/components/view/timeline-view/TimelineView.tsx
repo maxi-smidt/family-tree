@@ -119,8 +119,11 @@ export const TimelineView = () => {
     initialized: storiesInitialized,
   } = useStoryStore();
   const isReady = useWorkspaceStore((state) => state.isReady);
-  const canWrite = useWorkspaceStore((s) =>
+  const canEditEvents = useWorkspaceStore((s) =>
     canEditArea(s.selectedTree, "events"),
+  );
+  const canEditStories = useWorkspaceStore((s) =>
+    canEditArea(s.selectedTree, "stories"),
   );
   const setMapFocus = useNavigationStore((s) => s.setMapFocus);
   const navigateTo = useNavigationStore((s) => s.navigateTo);
@@ -381,7 +384,7 @@ export const TimelineView = () => {
     onDelete: () => void,
     kind: "event" | "story",
   ) =>
-    canWrite ? (
+    (kind === "event" ? canEditEvents : canEditStories) ? (
       <span className="flex gap-0.5 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100">
         <Button
           variant="ghost"
@@ -510,7 +513,7 @@ export const TimelineView = () => {
           : undefined
       }
       action={
-        canWrite ? (
+        canEditEvents ? (
           <Button onClick={handleAddEvent}>
             <Plus />
             {t("add-event")}

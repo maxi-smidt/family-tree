@@ -27,11 +27,21 @@ vi.mock("@/hooks/useMediaUrl", async () => {
 vi.mock("./MemberPhotos", () => ({
   MemberPhotos: () => <div data-testid="records-child">photos</div>,
 }));
-vi.mock("./MemberEvents", () => ({ MemberEvents: () => null }));
-vi.mock("./MemberStories", () => ({ MemberStories: () => null }));
-vi.mock("./MemberDocuments", () => ({ MemberDocuments: () => null }));
-vi.mock("./MemberDiseases", () => ({ MemberDiseases: () => null }));
-vi.mock("./MemberTasks", () => ({ MemberTasks: () => null }));
+vi.mock("./MemberEvents", () => ({
+  MemberEvents: () => <div data-testid="records-events" />,
+}));
+vi.mock("./MemberStories", () => ({
+  MemberStories: () => <div data-testid="records-stories" />,
+}));
+vi.mock("./MemberDocuments", () => ({
+  MemberDocuments: () => <div data-testid="records-documents" />,
+}));
+vi.mock("./MemberDiseases", () => ({
+  MemberDiseases: () => <div data-testid="records-diseases" />,
+}));
+vi.mock("./MemberTasks", () => ({
+  MemberTasks: () => <div data-testid="records-tasks" />,
+}));
 vi.mock("./IdentityLinksPanel", () => ({ IdentityLinksPanel: () => null }));
 
 const TREE: Workspace = {
@@ -157,5 +167,72 @@ describe("EditMode profile picture avatar", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Portrait" }));
 
     expect(await screen.findByText("Crop image")).toBeInTheDocument();
+  });
+});
+
+describe("EditMode with view-only areas", () => {
+  const CHILDREN: Record<string, string> = {
+    gallery: "records-child",
+    events: "records-events",
+    stories: "records-stories",
+    sources: "records-documents",
+    diseases: "records-diseases",
+    tasks: "records-tasks",
+  };
+  const AREAS = Object.keys(CHILDREN);
+
+  const renderRecords = (tree: Partial<Workspace>) => {
+    useMemberStore.setState({ members: [MEMBER] });
+    useWorkspaceStore.setState({
+      selectedTree: { ...TREE, role: "editor", ...tree },
+    });
+    render(
+      <EditMode member={MEMBER} activeTab="records" onTabChange={() => {}} />,
+    );
+  };
+
+  it.each(AREAS)("leaves %s out of the Records tab", (area) => {
+    renderRecords({ read_only: [area] });
+    for (const [other, testId] of Object.entries(CHILDREN)) {
+      if (other === area)
+        expect(screen.queryByTestId(testId)).not.toBeInTheDocument();
+      else expect(screen.getByTestId(testId)).toBeInTheDocument();
+    }
+  });
+
+  it("has no Records tab when none of its areas can be edited", () => {
+    renderRecords({
+      read_only: AREAS.filter((area) => area !== "diseases"),
+      restrictions: ["diseases"],
+    });
+    expect(
+      screen.queryByRole("tab", { name: "Records" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Identity" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it.each([
+    [[], 1],
+    [["stories"], 0],
+  ])("shows the notes editor only with Stories edit (%j)", (read_only, n) => {
+    useWorkspaceStore.setState({
+      selectedTree: {
+        ...TREE,
+        role: "editor",
+        read_only: read_only as string[],
+      },
+    });
+    const { container } = render(
+      <EditMode
+        member={MEMBER}
+        formId="form"
+        activeTab="life"
+        onTabChange={() => {}}
+      />,
+    );
+    expect(container.querySelectorAll("#form-additionalData")).toHaveLength(n);
   });
 });

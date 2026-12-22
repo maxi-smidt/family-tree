@@ -143,6 +143,10 @@
       "diseases": "Genetic Conditions",
       "images": "Linked Images"
     },
+    "hidden-areas": {
+      "label": "Hidden areas",
+      "note": "Areas of “{{name}}” you can't see are left out: {{areas}}."
+    },
     "share-tree": {
       "title": "Share \"{{name}}\"",
       "description": "Give other users access to this workspace.",
@@ -1544,6 +1548,7 @@
     "undo-partial": "Restored, but {{count}} item(s) could not be — see the log for details.",
     "undo-conflict": "Couldn't undo — it looks like this was already restored, or something it depends on is gone.",
     "undo-invalid": "This entry can't be undone.",
+    "undo-forbidden": "You need edit access to everything this brings back.",
     "undo-error": "Undo failed.",
     "subtitle": "Changes by everyone with access",
     "filter-action-label": "Kind of change",
