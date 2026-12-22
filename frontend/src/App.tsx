@@ -13,7 +13,6 @@ import {
   resetTreeStoreForSession,
   useWorkspaceStore,
 } from "@/hooks/useWorkspaceStore";
-import { resetTutorialStoreForSession } from "@/hooks/useTutorialStore";
 import { resetNotificationStoreForSession } from "@/hooks/useNotificationStore";
 import { useAiSettingsStore } from "@/hooks/useAiSettingsStore";
 import { startRealtime, stopRealtime } from "@/services/realtime";
@@ -59,7 +58,6 @@ export const App = () => {
       setPublicTreeFallback(false);
       resetLegalStoreForSession();
       resetTreeStoreForSession();
-      resetTutorialStoreForSession();
       resetNotificationStoreForSession();
       useAiSettingsStore.getState().clear();
       stopRealtime();
@@ -71,7 +69,6 @@ export const App = () => {
     setPublicTreeFallback(false);
     resetLegalStoreForSession();
     resetTreeStoreForSession();
-    resetTutorialStoreForSession();
     resetNotificationStoreForSession();
     useAiSettingsStore.getState().clear();
     void (async () => {

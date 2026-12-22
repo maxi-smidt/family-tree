@@ -36,7 +36,7 @@ export function FamilyTreeSidebar() {
 
   return (
     <Sidebar>
-      <SidebarHeader className="p-3 pb-1" data-tutorial="sidebar">
+      <SidebarHeader className="p-3 pb-1">
         <DatabaseSelector />
       </SidebarHeader>
       <SidebarContent className="gap-0 px-1">

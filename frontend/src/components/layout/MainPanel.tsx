@@ -62,7 +62,6 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { useFriendStore } from "@/hooks/useFriendStore";
 import { useIdentityLinkStore } from "@/hooks/useIdentityLinkStore";
 import { useTabPreferences } from "@/hooks/useTabPreferences";
-import { useTutorialStore } from "@/hooks/useTutorialStore";
 import { useLegalStore } from "@/hooks/useLegalStore";
 import { LEGAL_DEFAULT_LOCALE } from "@/lib/legalLocale";
 import { TREE_VIEW, ViewId } from "@/lib/tabs";
@@ -122,13 +121,6 @@ export const MainPanel = () => {
 
   const user = useAuthStore((s) => s.user);
   const load = useTabPreferences((s) => s.load);
-  const loadTutorial = useTutorialStore((s) => s.load);
-  const tutorialLoaded = useTutorialStore((s) => s.loaded);
-  const tutorialCompleted = useTutorialStore((s) => s.completed);
-  const tutorialRunning = useTutorialStore((s) => s.isRunning);
-  const startTutorial = useTutorialStore((s) => s.start);
-  const legalGateOpen =
-    !!user?.legal_acceptance_required && !user?.legal_accepted;
   const loadLegalDocuments = useLegalStore((s) => s.load);
   const loadIncomingFriends = useFriendStore((s) => s.loadIncoming);
   const loadIdentityClaimInbox = useIdentityLinkStore((s) => s.loadClaimInbox);
@@ -137,38 +129,13 @@ export const MainPanel = () => {
     if (user) load();
   }, [user, load]);
 
-  useEffect(() => {
-    if (user) void loadTutorial();
-  }, [user, loadTutorial]);
-
-  // The legal gate takes priority over onboarding — it's a compliance
-  // requirement, not a UX nicety — so it loads as soon as a user is
-  // present, regardless of tutorial state.
+  // The legal gate is a compliance requirement, so its documents load as
+  // soon as a user is present.
   useEffect(() => {
     if (user && user.legal_acceptance_required && !user.legal_accepted) {
       void loadLegalDocuments(LEGAL_DEFAULT_LOCALE);
     }
   }, [user, loadLegalDocuments]);
-
-  // Hold the tutorial until the blocking legal gate is accepted; otherwise the
-  // tour highlights elements hidden behind the legal dialog (#615). Accepting
-  // terms flips user.legal_accepted (via refreshMe), which re-runs this effect.
-  useEffect(() => {
-    if (
-      tutorialLoaded &&
-      !tutorialCompleted &&
-      !tutorialRunning &&
-      !legalGateOpen
-    ) {
-      startTutorial();
-    }
-  }, [
-    tutorialLoaded,
-    tutorialCompleted,
-    tutorialRunning,
-    legalGateOpen,
-    startTutorial,
-  ]);
 
   // Keep the navigation badges (Friends, Identity links)
   // accurate without opening those views.

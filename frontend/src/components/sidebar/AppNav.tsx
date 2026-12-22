@@ -28,7 +28,7 @@ export const AppNav = () => {
   const [manageOpen, setManageOpen] = useState(false);
 
   return (
-    <nav aria-label={t("nav.aria-label")} data-tutorial="views-tabs">
+    <nav aria-label={t("nav.aria-label")}>
       {groups.map(({ id, entries }) => {
         return (
           <SidebarGroup key={id} className="py-1">

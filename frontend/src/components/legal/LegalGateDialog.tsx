@@ -23,8 +23,7 @@ import {
  * Blocking, non-dismissable gate shown after login until the user accepts
  * the current Terms of Service + Privacy Policy. There is no close button,
  * and ESC / overlay-click / programmatic close are all suppressed — the only
- * way out is clicking Accept once the checkbox is ticked. Takes priority over
- * the What's New/tutorial dialogs (mounted before them in `Layout`).
+ * way out is clicking Accept once the checkbox is ticked.
  */
 export function LegalGateDialog() {
   const { t } = useTranslation(undefined, { keyPrefix: "legal" });

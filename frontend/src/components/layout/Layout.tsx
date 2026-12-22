@@ -1,23 +1,14 @@
 import { SidebarProvider } from "@/components/ui/sidebar";
 import { FamilyTreeSidebar } from "@/components/sidebar/FamilyTreeSidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { lazy, ReactNode, Suspense } from "react";
+import { ReactNode } from "react";
 import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
-import { useTutorialStore } from "@/hooks/useTutorialStore";
 import { SessionExpiryBanner } from "@/components/layout/SessionExpiryBanner";
 import { LegalGateDialog } from "@/components/legal/LegalGateDialog";
 import {
   MobileTabBar,
   useHasMobileTabBar,
 } from "@/components/layout/MobileTabBar";
-
-// The tour library is only needed while the tour runs, so it stays out of the
-// initial load.
-const TutorialTour = lazy(() =>
-  import("@/components/tutorial/TutorialTour").then((m) => ({
-    default: m.TutorialTour,
-  })),
-);
 
 /** Inside the SidebarProvider so the tab bar can open the sidebar sheet. */
 const MainArea = ({ children }: { children: ReactNode }) => {
@@ -35,7 +26,6 @@ const MainArea = ({ children }: { children: ReactNode }) => {
 
 export const Layout = ({ children }: { children: ReactNode }) => {
   const { sidebarOpen, setSidebarOpen } = useFamilyTreeSettings();
-  const tutorialRunning = useTutorialStore((s) => s.isRunning);
 
   return (
     <TooltipProvider delayDuration={500}>
@@ -45,11 +35,6 @@ export const Layout = ({ children }: { children: ReactNode }) => {
       >
         <FamilyTreeSidebar />
         <MainArea>{children}</MainArea>
-        {tutorialRunning && (
-          <Suspense fallback={null}>
-            <TutorialTour />
-          </Suspense>
-        )}
         <LegalGateDialog />
       </SidebarProvider>
     </TooltipProvider>

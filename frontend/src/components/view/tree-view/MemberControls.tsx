@@ -194,7 +194,6 @@ export const MemberControls = ({
                   aria-label={t("add-person")}
                   shortcut="new-person"
                   className="text-primary hover:bg-primary-soft hover:text-primary dark:hover:bg-primary-soft"
-                  data-tutorial="add-member"
                 >
                   <UserPlus size={20} />
                 </ToolbarButton>
