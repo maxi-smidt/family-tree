@@ -47,14 +47,6 @@ export const test = base.extend<E2EFixtures>({
         /* ignore storage errors */
       }
     });
-    // Suppress the onboarding tour so its overlay does not block test interactions.
-    await page.route("**/api/users/me/preferences/tutorial", async (route) => {
-      if (route.request().method() === "GET") {
-        await route.fulfill({ json: { completed: true } });
-      } else {
-        await route.continue();
-      }
-    });
     // The realtime SSE stream (/api/sse/events) holds an HTTP connection open for
     // the life of the page, which prevents Playwright's `networkidle` from ever
     // settling and hangs every `waitUntil: "networkidle"` navigation. Abort it so

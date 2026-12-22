@@ -406,7 +406,7 @@ export const FriendsView = () => {
           </PageSection>
         </div>
         <div className="min-h-0 min-w-0 space-y-6 overflow-y-auto overscroll-y-contain">
-          <PageSection title={t("tab-add")} data-tutorial="add-friend">
+          <PageSection title={t("tab-add")}>
             <Card className="gap-4 p-4 shadow-none">
               <div className="flex items-center gap-3">
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary-soft text-primary">

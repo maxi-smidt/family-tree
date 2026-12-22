@@ -7,7 +7,6 @@ from app.models import User
 from app.schemas.user import (
     StoredUserPreferences,
     TabPreferences,
-    TutorialPreferences,
     UserPreferences,
 )
 from app.services.system.settings_service import get_media_limits
@@ -44,24 +43,6 @@ def reset_tab_preferences(
 
 def _stored_preferences(user: User) -> StoredUserPreferences:
     return StoredUserPreferences.model_validate(user.preferences or {})
-
-
-@router.get("/tutorial", response_model=TutorialPreferences)
-def get_tutorial_preferences(user: User = Depends(get_current_user)):
-    return TutorialPreferences(completed=_stored_preferences(user).tutorial_completed)
-
-
-@router.put("/tutorial", response_model=TutorialPreferences)
-def put_tutorial_preferences(
-    payload: TutorialPreferences,
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    prefs = _stored_preferences(user)
-    prefs.tutorial_completed = payload.completed
-    with UnitOfWork(db):
-        user.preferences = prefs.model_dump()
-    return TutorialPreferences(completed=payload.completed)
 
 
 @router.get("/settings", response_model=UserPreferences)

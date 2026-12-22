@@ -1,4 +1,5 @@
 import pytest
+from sqlalchemy.engine import make_url
 
 from app.core.config import settings, validate_production_credentials
 
@@ -58,3 +59,18 @@ def test_development_allows_local_placeholders():
         FIRST_ADMIN_PASSWORD="admin",
     )
     validate_production_credentials(config)
+
+
+def test_database_url_keeps_special_characters_in_credentials():
+    config = _production_settings(
+        DATABASE_URL=None,
+        POSTGRES_HOST="db.example.com",
+        POSTGRES_USER="family@tree",
+        POSTGRES_PASSWORD="p@ss:w/o#r%d?$ +ä%40",
+    )
+
+    url = make_url(config.sqlalchemy_database_uri)
+
+    assert url.host == "db.example.com"
+    assert url.username == "family@tree"
+    assert url.password == "p@ss:w/o#r%d?$ +ä%40"

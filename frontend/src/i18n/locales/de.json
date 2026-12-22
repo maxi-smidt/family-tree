@@ -2195,7 +2195,6 @@
       "admin": "Verwaltung",
       "logout": "Abmelden",
       "settings": "Einstellungen",
-      "show-tutorial": "Tutorial anzeigen",
       "role-admin": "Administrator",
       "role-member": "Mitglied"
     },
@@ -2708,55 +2707,6 @@
         "invalid_base_url": "Gib eine vollständige http://- oder https://-Endpunkt-URL ein.",
         "custom_endpoint_admin_only": "Nur Admins können einen eigenen Endpunkt verwenden."
       }
-    }
-  },
-  "tutorial": {
-    "welcome": {
-      "title": "Willkommen bei Family Tree",
-      "body": "Diese kurze Tour führt dich durch die wichtigsten Funktionen. Du kannst sie jederzeit über das Benutzermenü neu starten."
-    },
-    "create-tree": {
-      "title": "Ersten Arbeitsbereich erstellen",
-      "body": "Klicke auf Weiter, um den Dialog zu öffnen, in dem dein erster Arbeitsbereich erstellt wird."
-    },
-    "existing-tree": {
-      "title": "Mit diesem Arbeitsbereich fortfahren",
-      "body": "Du hast bereits einen Arbeitsbereich ausgewählt. Deshalb überspringen wir die Einrichtung und zeigen dir direkt die täglichen Werkzeuge."
-    },
-    "add-member": {
-      "title": "Erste Person hinzufügen",
-      "body": "Klicke hier, um eine Person zum Stammbaum hinzuzufügen. Anschließend kannst du Details bearbeiten und sie mit Elternteilen, Kindern und Partnern verknüpfen."
-    },
-    "sidebar-panel": {
-      "title": "Deine Seitenleiste",
-      "body": "Oben wechselst du zwischen deinen Arbeitsbereichen. Unten findest du dein Benutzermenü und die Anzeigeeinstellungen (Design, Sprache, Linienstil)."
-    },
-    "switch-views": {
-      "title": "Zwischen Ansichten wechseln",
-      "body": "Hier findest du alle Ansichten: Stammbaum, Personen, Zeitleiste, Karte, Fotos und Dokumente unter „Entdecken“, Statistiken und Datenqualität unter „Auswertungen“. Als Nächstes öffnen wir die Arbeitsbereiche."
-    },
-    "tree-management": {
-      "title": "Arbeitsbereiche",
-      "body": "Hier kannst du neue Arbeitsbereiche erstellen, einen bestehenden Arbeitsbereich mit Freunden als Betrachter oder Bearbeiter teilen sowie Daten importieren oder exportieren."
-    },
-    "friends": {
-      "title": "Freunde & Teilen",
-      "body": "Suche andere Benutzer anhand ihres Benutzernamens, sende eine Freundschaftsanfrage und lade sie nach der Annahme zu einem deiner Arbeitsbereiche ein."
-    },
-    "finish": {
-      "title": "Alles bereit!",
-      "body": "Das war die Tour. Du kannst sie jederzeit über das Benutzermenü in der Seitenleiste erneut starten. Viel Spaß beim Erstellen deines Stammbaums!"
-    },
-    "buttons": {
-      "next": "Weiter",
-      "prev": "Zurück",
-      "done": "Fertig",
-      "skip": "Überspringen"
-    },
-    "tree-name": {
-      "title": "Arbeitsbereich benennen",
-      "default": "Mein erster Arbeitsbereich",
-      "body": "Wir haben deinem Arbeitsbereich schon einen Namen gegeben — du kannst ihn jederzeit später ändern. Klicke auf Weiter, um ihn zu erstellen."
     }
   },
   "notifications": {

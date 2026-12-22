@@ -759,7 +759,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                   aria-label={t("tree-view.mobile.add-person")}
                   title={`${t("tree-view.mobile.add-person")} (${shortcutLabel("new-person")})`}
                   shortcut="new-person"
-                  data-tutorial="add-member"
                   onClick={addPersonFromHeader}
                 >
                   <UserPlus />
