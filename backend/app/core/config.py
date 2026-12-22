@@ -7,6 +7,7 @@ which makes the service straightforward to configure from ``compose.yml``.
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -181,7 +182,8 @@ class Settings(BaseSettings):
     AUTHENTIK_SCOPES: str = "openid email profile"
     # New users signing in through Authentik are auto-provisioned.
     AUTHENTIK_AUTO_CREATE_USERS: bool = True
-    # Username/group that should be granted admin when provisioned via Authentik.
+    # Members of this group are admins, synced on every Authentik login. Blank
+    # turns the sync off, so admins are only managed in the app.
     AUTHENTIK_ADMIN_GROUP: str = "family-tree-admins"
 
     @field_validator("CORS_ORIGINS", mode="before")
@@ -196,7 +198,8 @@ class Settings(BaseSettings):
         if self.DATABASE_URL:
             return self.DATABASE_URL
         return (
-            f"postgresql+psycopg2://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"postgresql+psycopg2://{quote(self.POSTGRES_USER, safe='')}"
+            f":{quote(self.POSTGRES_PASSWORD, safe='')}"
             f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
         )
 

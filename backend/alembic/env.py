@@ -18,8 +18,11 @@ if config.config_file_name is not None and not logging.getLogger().handlers:
     # under APP_DATA_PATH/logs) and fileConfig would replace them.
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# Source of truth for both the URL and the schema.
-config.set_main_option("sqlalchemy.url", settings.sqlalchemy_database_uri)
+# Source of truth for both the URL and the schema. Alembic's config treats "%"
+# as interpolation, so the percent-encoding in the URL has to be doubled.
+config.set_main_option(
+    "sqlalchemy.url", settings.sqlalchemy_database_uri.replace("%", "%%")
+)
 target_metadata = Base.metadata
 
 # Database-only search objects created by migrations (#1024, #1122): the ORM never

@@ -21,6 +21,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, text
 
+from app.core.config import settings
 from app.db import init_db
 from app.models import User, Workspace
 from tests.postgres import pg_session, requires_postgres
@@ -99,6 +100,29 @@ def test_fresh_database_upgrades_to_head_without_migration_state(pg_database):
     assert tables.isdisjoint(_DROPPED_TABLES)
     assert "workspaces" in tables
     assert "linked_member_id" not in member_columns
+
+
+def test_migrates_with_special_characters_in_the_password(pg_database, monkeypatch):
+    role, password = f"{pg_database}@role", "p@ss/w%rd$#"
+    with pg_session(pg_database) as db:
+        db.execute(text(f"CREATE ROLE \"{role}\" SUPERUSER LOGIN PASSWORD '{password}'"))
+        db.commit()
+    monkeypatch.setattr(settings, "DATABASE_URL", None)
+    monkeypatch.setattr(settings, "POSTGRES_USER", role)
+    monkeypatch.setattr(settings, "POSTGRES_PASSWORD", password)
+    monkeypatch.setattr(settings, "POSTGRES_DB", pg_database)
+
+    try:
+        init_db.run_migrations()
+
+        with pg_session(pg_database) as db:
+            assert "workspaces" in inspect(db.connection()).get_table_names()
+    finally:
+        with pg_session(pg_database) as db:
+            db.execute(text(f'REASSIGN OWNED BY "{role}" TO CURRENT_USER'))
+            db.execute(text(f'DROP OWNED BY "{role}"'))
+            db.execute(text(f'DROP ROLE "{role}"'))
+            db.commit()
 
 
 @pytest.mark.parametrize("status", ["complete", "finalized"])
