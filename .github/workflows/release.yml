@@ -213,6 +213,20 @@ jobs:
           gh pr merge "${{ needs.bump.outputs.pr_number }}" --squash
           echo "sha=$(gh api repos/${{ github.repository }}/git/ref/heads/main -q .object.sha)" >> "$GITHUB_OUTPUT"
 
+      # The repo's delete_branch_on_merge setting has not removed these
+      # branches after the GITHUB_TOKEN merge above, so delete explicitly; the
+      # git tag is the lasting record of a release. The PR is already merged
+      # here, so a failed delete only warns instead of aborting the release.
+      - name: "Delete release branch"
+        env:
+          BRANCH: "chore/release-v${{ needs.bump.outputs.version }}"
+        run: |
+          if ! git ls-remote --exit-code --heads "https://github.com/${GH_REPO}.git" "$BRANCH" >/dev/null; then
+            echo "$BRANCH is already gone."
+          elif ! gh api -X DELETE "repos/${GH_REPO}/git/refs/heads/${BRANCH}"; then
+            echo "::warning::Could not delete ${BRANCH}; delete it by hand."
+          fi
+
   publish-candidate:
     name: "Publish candidate images"
     needs: [bump, land]
