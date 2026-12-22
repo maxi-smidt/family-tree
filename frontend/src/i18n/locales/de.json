@@ -680,6 +680,7 @@
       "date-placeholder": "Datum auswählen",
       "notes-field": "Notizen / Biografie",
       "notes-placeholder": "Biographische Notizen, persönliche Geschichte oder andere Details hinzufügen…",
+      "notes-unavailable": "Die Notizen lassen sich bearbeiten, sobald die Details geladen sind.",
       "paternal-parent-field": "Väterlicherseits",
       "maternal-parent-field": "Mütterlicherseits",
       "parent-placeholder": "Personen suchen…",
@@ -775,6 +776,8 @@
     },
     "member-sheet": {
       "loading-detail": "Details werden geladen...",
+      "detail-error": "Einige Details, etwa die Notizen, konnten nicht geladen werden.",
+      "detail-retry": "Erneut versuchen",
       "edit-title": "Person bearbeiten",
       "detail-title": "Person",
       "edit-description": "Bearbeite die Informationen der Person.",

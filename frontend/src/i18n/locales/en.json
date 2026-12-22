@@ -680,6 +680,7 @@
       "date-placeholder": "Pick a date",
       "notes-field": "Notes / Biography",
       "notes-placeholder": "Add biographical notes, personal history, or other details…",
+      "notes-unavailable": "The notes can be edited once the details have loaded.",
       "paternal-parent-field": "Paternal Parent",
       "maternal-parent-field": "Maternal Parent",
       "parent-placeholder": "Search members…",
@@ -775,6 +776,8 @@
     },
     "member-sheet": {
       "loading-detail": "Loading details...",
+      "detail-error": "Some details, such as the notes, could not be loaded.",
+      "detail-retry": "Try again",
       "edit-title": "Edit Member",
       "detail-title": "Person",
       "edit-description": "Update the member's information.",
