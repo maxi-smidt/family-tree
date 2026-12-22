@@ -67,6 +67,63 @@ describe("ActivityView undo", () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    [{ targetType: "story" }, ["stories"], false],
+    [{ targetType: "story" }, ["events"], true],
+    [{ targetType: "relation" }, ["tree"], false],
+    [
+      { details: { snapshot: { version: 1, diseases: [{ id: "d" }] } } },
+      ["diseases"],
+      false,
+    ],
+    [
+      { details: { snapshot: { version: 1, diseases: [] } } },
+      ["diseases"],
+      true,
+    ],
+    [
+      {
+        details: {
+          snapshot: { version: 1, member: { additional_data: "Notes" } },
+        },
+      },
+      ["stories"],
+      false,
+    ],
+  ])(
+    "offers undo of %j to an editor viewing only %j: %s",
+    (entry, read_only, offered) => {
+      useWorkspaceStore.setState({
+        selectedTree: { id: "tree-1", name: "Tree", role: "editor", read_only },
+      });
+      setActivityState({
+        activities: [{ ...DELETE_ENTRY, ...(entry as Partial<Activity>) }],
+      });
+      renderWithProviders(<ActivityView />);
+      expect(screen.queryAllByRole("button", { name: "Undo" })).toHaveLength(
+        offered ? 1 : 0,
+      );
+    },
+  );
+
+  it("explains a refused undo", async () => {
+    setActivityState({
+      undo: vi.fn().mockRejectedValue(new ApiError(403, "forbidden")),
+    });
+    renderWithProviders(<ActivityView />);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Undo",
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "You need edit access to everything this brings back.",
+      ),
+    );
+  });
+
   it("hides the undo button for an entry without a restorable snapshot", () => {
     setActivityState({
       activities: [{ ...DELETE_ENTRY, details: null }],

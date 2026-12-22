@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ShareTreeDialog } from "@/components/view/database-management-view/dialog/ShareTreeDialog";
 import { PasswordDialog } from "@/components/shared/dialog/PasswordDialog";
+import { useHiddenAreasNote } from "@/hooks/useHiddenAreasNote";
+import { Workspace } from "@/types/workspace";
 import { toast } from "sonner";
 import {
   Share2,
@@ -55,6 +57,7 @@ export const MobileManagementSheet = ({
     exportGedcom,
     importGedcom,
   } = useWorkspaceManager();
+  const hiddenAreasNote = useHiddenAreasNote();
 
   const role = selectedTree?.role;
   const isOwner = role === "owner";
@@ -64,12 +67,13 @@ export const MobileManagementSheet = ({
   const [passwordDialogState, setPasswordDialogState] = useState<{
     isOpen: boolean;
     mode: "export" | "import";
+    tree?: Workspace;
     resolve: (password: string | null | undefined) => void;
   } | null>(null);
 
-  const askPassword = (mode: "export" | "import") => {
+  const askPassword = (mode: "export" | "import", tree?: Workspace) => {
     return new Promise<string | null | undefined>((resolve) => {
-      setPasswordDialogState({ isOpen: true, mode, resolve });
+      setPasswordDialogState({ isOpen: true, mode, tree, resolve });
     });
   };
 
@@ -98,7 +102,7 @@ export const MobileManagementSheet = ({
 
   const handleExportDatabase = async () => {
     if (!selectedTree) return;
-    const password = await askPassword("export");
+    const password = await askPassword("export", selectedTree);
     if (password === undefined) return;
     try {
       await exportDatabase(selectedTree, password || undefined);
@@ -124,6 +128,8 @@ export const MobileManagementSheet = ({
     if (!selectedTree) return;
     try {
       await exportGedcom(selectedTree);
+      const note = hiddenAreasNote(selectedTree);
+      if (note) toast.info(note);
     } catch (err) {
       console.error(err);
       toast.error(tDmv("toast-gedcom-export-error"));
@@ -270,6 +276,7 @@ export const MobileManagementSheet = ({
       <PasswordDialog
         isOpen={!!passwordDialogState?.isOpen}
         mode={passwordDialogState?.mode ?? "export"}
+        tree={passwordDialogState?.tree}
         onConfirm={(password) => {
           passwordDialogState?.resolve(password);
           setPasswordDialogState(null);

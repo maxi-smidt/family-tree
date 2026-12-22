@@ -58,6 +58,7 @@ def update_member(
     itself is committed.
     """
     member = get_member(db, tree, member_id)
+    context = resolve_access_context(db, tree, user)
     changes = payload.model_dump(exclude_unset=True)
     paternal_changed = "paternal_parent_id" in changes
     maternal_changed = "maternal_parent_id" in changes
@@ -67,7 +68,7 @@ def update_member(
     if "image_data" in changes:
         image_url = changes["image_data"]
         if image_url and image_url.startswith(f"{MEDIA_URL_PREFIX}/{tree.id}/"):
-            require_read_media(db, resolve_access_context(db, tree, user), image_url)
+            require_read_media(db, context, image_url)
         try:
             new_url = process_image_field(
                 tree.id,
@@ -104,6 +105,7 @@ def update_member(
             sync_parent_slots(
                 db,
                 tree,
+                context,
                 member,
                 paternal_changed,
                 paternal_parent_id,

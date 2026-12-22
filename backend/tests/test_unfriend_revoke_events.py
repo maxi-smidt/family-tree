@@ -10,9 +10,16 @@ notification.
 
 from unittest.mock import patch
 
+import pytest
 from sqlalchemy import select
 
-from app.models import ActivityLog, Notification, WorkspaceMembership
+from app.models import (
+    ActivityLog,
+    Notification,
+    Section,
+    WorkspaceMembership,
+    WorkspaceSectionGrant,
+)
 from tests.conftest import API, auth, befriend, make_tree, make_user, share
 
 
@@ -156,3 +163,59 @@ def test_block_emits_access_changed_and_notification(client, db):
     assert len(logged) == 1
     assert logged[0].actor_id == alice.id
     assert logged[0].target_id == bob.id
+
+
+def _grant_section(db, tree, user, name: str) -> None:
+    section = Section(
+        workspace_id=tree.id, name=name, name_normalized=name.lower(), position=0
+    )
+    db.add(section)
+    db.flush()
+    db.add(
+        WorkspaceSectionGrant(
+            workspace_id=tree.id, section_id=section.id, user_id=user.id, role="editor"
+        )
+    )
+    db.commit()
+
+
+@pytest.mark.parametrize("path", ["", "/block"])
+def test_unfriend_and_block_revoke_section_grants_in_both_directions(client, db, path):
+    alice = make_user(db, "alice")
+    bob = make_user(db, "bob")
+    carol = make_user(db, "carol")
+    befriend(db, alice, bob)
+    hers = make_tree(db, alice, "Hers")
+    his = make_tree(db, bob, "His")
+    # Several grants on one tree still mean one entry and one notice.
+    share(db, hers, bob)
+    _grant_section(db, hers, bob, "North")
+    _grant_section(db, hers, bob, "South")
+    _grant_section(db, his, alice, "East")
+    # Someone else's grant, and one on a tree neither of them owns, stay.
+    _grant_section(db, hers, carol, "West")
+    others = make_tree(db, carol, "Others")
+    _grant_section(db, others, bob, "Core")
+
+    method = client.post if path else client.delete
+    with patch("app.services.event_bus.event_bus.publish") as publish:
+        res = method(f"{API}/friends/{bob.id}{path}", headers=auth(alice))
+    assert res.status_code == 204, res.text
+
+    left = {
+        (grant.workspace_id, grant.user_id)
+        for grant in db.scalars(select(WorkspaceSectionGrant))
+    }
+    assert left == {(hers.id, carol.id), (others.id, bob.id)}
+    assert db.scalars(select(WorkspaceMembership)).all() == []
+    assert client.get(f"{API}/workspaces/{hers.id}", headers=auth(bob)).status_code == 403
+    for tree, user in ((hers, bob), (his, alice)):
+        entries = _share_deletions(db, tree.id)
+        assert [entry.target_id for entry in entries] == [user.id]
+        assert len(_unshared_notifications(db, user.id)) == 1
+        reached = [
+            audience
+            for audience, data in _access_changed_calls(publish)
+            if data == {"workspace_id": tree.id}
+        ]
+        assert len(reached) == 1 and user.id in reached[0]

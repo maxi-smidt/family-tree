@@ -7,7 +7,7 @@ from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.activity_query import activity_page, hidden_activity_domains
+from app.api.activity_query import activity_page, hidden_activity_areas
 from app.api.deps import (
     get_current_user,
     get_readable_workspace,
@@ -19,6 +19,12 @@ from app.db.session import get_db
 from app.models import ActivityLog, User, Workspace
 from app.schemas.activity import ActivityPageOut, ActivityUndoOut, UndoSkippedItem
 from app.services.activity.activity import SNAPSHOT_VERSION, record_activity
+from app.services.activity.activity_areas import (
+    redact_restored,
+    redact_skipped,
+    undo_areas,
+    visible_target_types,
+)
 from app.services.activity.activity_snapshots import UndoLogDetails
 from app.services.activity.activity_undo import CONTENT_DOMAIN, RESTORERS, UndoConflict
 from app.services.cache import invalidate_stats
@@ -60,7 +66,7 @@ def list_activity(
         actor=actor,
         action=action,
         target_type=target_type,
-        hidden_domains=hidden_activity_domains(db, user, [tree.id]),
+        hidden_areas={tree.id: hidden_activity_areas(context)},
     )
 
 
@@ -100,12 +106,19 @@ def undo_activity(
     today. Restores the main row plus every child reference that still
     validates against the tree's current state, skipping (and reporting) the
     rest rather than failing outright — see app.services.activity.activity_undo.
+    Needs edit access to every area the restore brings content back to, except
+    that people can always take back their own delete of a record they may edit.
     """
     # A restore can recreate multiple rows and references across sections.
     # Read access plus an editor grant in one section is not sufficient.
     context.require_write_scope(None)
+    hidden_areas = hidden_activity_areas(context)
     entry = db.get(ActivityLog, entry_id)
-    if entry is None or entry.workspace_id != tree.id:
+    if (
+        entry is None
+        or entry.workspace_id != tree.id
+        or (hidden_areas and entry.target_type not in visible_target_types(hidden_areas))
+    ):
         raise HTTPException(status_code=404, detail="Activity entry not found")
     if entry.action != "delete":
         raise HTTPException(status_code=422, detail="Only delete actions can be undone")
@@ -125,6 +138,15 @@ def undo_activity(
         raise HTTPException(
             status_code=422, detail=f"'{entry.target_type}' entries cannot be undone"
         )
+
+    # Putting a record back is an edit of every area it brings content to.
+    # Reverting one's own delete is the exception: whoever deletes a person
+    # also removes content they can't edit, and must be able to take it back.
+    areas = undo_areas(entry.target_type, snapshot)
+    if entry.actor_id == user.id:
+        areas = undo_areas(entry.target_type, {})
+    for area in sorted(areas):
+        context.require_write_scope(None, domain=area)
 
     try:
         with UnitOfWork(db) as uow:
@@ -193,6 +215,6 @@ def undo_activity(
     return ActivityUndoOut(
         undo_entry_id=undo_entry_id,
         target_type=entry.target_type,
-        restored=result.restored,
-        skipped=skipped,
+        restored=redact_restored(result.restored, hidden_areas),
+        skipped=redact_skipped(skipped, hidden_areas),
     )

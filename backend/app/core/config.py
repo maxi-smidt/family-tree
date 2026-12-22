@@ -151,6 +151,11 @@ class Settings(BaseSettings):
     MATRICULA_MAX_REQUESTS: int = Field(default=10, gt=0)
     MATRICULA_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, gt=0)
 
+    # Largest tree file (.treedb or GEDCOM) an import reads into memory. The
+    # default is what the bundled nginx lets through for these routes; raise
+    # both together.
+    MAX_IMPORT_UPLOAD_MB: int = Field(default=105, gt=0)
+
     # Identity-link proposals (#985): how long a proposed link waits for the
     # other workspace's owner before a background sweep marks it expired.
     IDENTITY_LINK_PROPOSAL_EXPIRY_DAYS: int = 30

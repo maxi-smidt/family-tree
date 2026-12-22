@@ -17,6 +17,7 @@ from app.models import (
     MemberTaskLink,
     Relation,
     StoryMemberLink,
+    User,
 )
 from app.models.activity import ActivityLog
 from app.models.content import (
@@ -30,11 +31,18 @@ from app.services.members.member_merge import (
     compute_member_merge_preview,
     merge_members_in_place,
 )
+from app.services.workspaces.visibility import resolve_access_context
 from tests.conftest import API, add_member, auth, make_tree, make_user
 
 # ---------------------------------------------------------------------------
 # Preview
 # ---------------------------------------------------------------------------
+
+
+def _preview(db, tree, keep, remove):
+    """The preview as the tree's owner sees it."""
+    context = resolve_access_context(db, tree, db.get(User, tree.owner_id))
+    return compute_member_merge_preview(db, tree, context, keep, remove)
 
 
 def test_preview_reports_camel_case_conflicts_and_transfer_counts(db):
@@ -73,7 +81,7 @@ def test_preview_reports_camel_case_conflicts_and_transfer_counts(db):
     add_member(db, tree, "child", first_name="Child", last_name="Miller")
     db.commit()
 
-    preview = compute_member_merge_preview(db, tree, keep, remove)
+    preview = _preview(db, tree, keep, remove)
 
     assert preview.pair.match == "exact"
     assert "additionalData" in preview.pair.conflicts
@@ -149,7 +157,7 @@ def test_preview_transfer_counts_match_what_actually_transfers(db):
     )
     db.commit()
 
-    preview = compute_member_merge_preview(db, tree, keep, remove)
+    preview = _preview(db, tree, keep, remove)
     assert preview.transfer.relations == 0
     assert preview.transfer.diseases == 1
 
@@ -192,7 +200,7 @@ def test_preview_excludes_redundant_vital_mirror_event_from_transfer_count(db):
     db.add(EventMemberLink(event_id="remove-birth", member_id="remove"))
     db.commit()
 
-    preview = compute_member_merge_preview(db, tree, keep, remove)
+    preview = _preview(db, tree, keep, remove)
     assert preview.transfer.events == 0
 
 
@@ -220,7 +228,7 @@ def test_preview_flags_would_create_cycle(db):
     )
     db.commit()
 
-    preview = compute_member_merge_preview(db, tree, keep, remove)
+    preview = _preview(db, tree, keep, remove)
     assert preview.would_create_cycle is True
 
 
@@ -249,7 +257,7 @@ def test_preview_does_not_flag_unrelated_cycle(db):
     remove = add_member(db, tree, "remove", first_name="Remove")
     db.commit()
 
-    preview = compute_member_merge_preview(db, tree, keep, remove)
+    preview = _preview(db, tree, keep, remove)
     assert preview.would_create_cycle is False
 
 

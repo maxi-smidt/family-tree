@@ -63,6 +63,7 @@ import { MemberPhotos } from "./MemberPhotos";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
 import { MemberSheetTab } from "@/utils/memberSheetState";
+import { ShareArea } from "@/types/workspace";
 import { FieldEvidence } from "@/components/shared/evidence/FieldEvidence";
 import { EvidenceChangeWarning } from "@/components/shared/evidence/EvidenceChangeWarning";
 import { useLoadCitations } from "@/hooks/useCitationStore";
@@ -95,6 +96,16 @@ function getDescendants(memberId: string, allMembers: Member[]): Set<string> {
   }
   return descendants;
 }
+
+/** The areas whose content the Records tab edits. */
+const RECORD_AREAS: ShareArea[] = [
+  "gallery",
+  "events",
+  "stories",
+  "sources",
+  "diseases",
+  "tasks",
+];
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -133,21 +144,22 @@ export const EditMode = ({
   const fieldId = (name: string) => `${formId}-${name}`;
   const { updateMemberPartial, members } = useMemberStore();
   const { galleryImages } = useGalleryStore();
-  const restrictions = useWorkspaceStore((s) => s.selectedTree?.restrictions);
+  const selectedTree = useWorkspaceStore((s) => s.selectedTree);
+  const restrictions = selectedTree?.restrictions;
   const currentTreeId = useWorkspaceStore((s) => s.selectedTree?.id);
   // Portraits belong to the Photos area (#1101).
   const canEditPhotos = useWorkspaceStore((s) =>
     canEditArea(s.selectedTree, "gallery"),
   );
   const eventsEnabled = !restrictions?.includes("events");
-  const storiesEnabled = !restrictions?.includes("stories");
   const documentsEnabled = !restrictions?.includes("sources");
   const galleryEnabled = !restrictions?.includes("gallery");
-  const tasksEnabled = !restrictions?.includes("tasks");
-  const diseasesEnabled = !restrictions?.includes("diseases");
   // The map follows events, and the notes follow stories (#1101).
   const mapEnabled = eventsEnabled;
-  const biographyEnabled = storiesEnabled;
+  // This is the editor: areas the user may only view stay in view mode.
+  const canEdit = (area: ShareArea) => canEditArea(selectedTree, area);
+  const biographyEnabled = canEdit("stories");
+  const recordsEnabled = !isNew && RECORD_AREAS.some(canEdit);
 
   // The ref is the source of truth: a save that settles between two renders,
   // or after unmount, must still see the latest text and baseline.
@@ -656,7 +668,8 @@ export const EditMode = ({
 
         <Tabs
           value={
-            isNew && (activeTab === "relations" || activeTab === "records")
+            (isNew && activeTab === "relations") ||
+            (!recordsEnabled && activeTab === "records")
               ? "identity"
               : activeTab
           }
@@ -668,7 +681,7 @@ export const EditMode = ({
             {!isNew && (
               <TabsTrigger value="relations">{t("tab-relations")}</TabsTrigger>
             )}
-            {!isNew && (
+            {recordsEnabled && (
               <TabsTrigger value="records">{t("tab-records")}</TabsTrigger>
             )}
           </TabsList>
@@ -1173,16 +1186,16 @@ export const EditMode = ({
           )}
 
           {/* Records tab — lazy-mounted on first activate */}
-          {!isNew && (
+          {recordsEnabled && (
             <TabsContent value="records">
               {recordsMounted && (
                 <div className="space-y-4">
-                  {galleryEnabled && <MemberPhotos member={member} />}
-                  {eventsEnabled && <MemberEvents member={member} />}
-                  {storiesEnabled && <MemberStories member={member} />}
-                  {documentsEnabled && <MemberDocuments member={member} />}
-                  {diseasesEnabled && <MemberDiseases member={member} />}
-                  {tasksEnabled && <MemberTasks member={member} />}
+                  {canEdit("gallery") && <MemberPhotos member={member} />}
+                  {canEdit("events") && <MemberEvents member={member} />}
+                  {canEdit("stories") && <MemberStories member={member} />}
+                  {canEdit("sources") && <MemberDocuments member={member} />}
+                  {canEdit("diseases") && <MemberDiseases member={member} />}
+                  {canEdit("tasks") && <MemberTasks member={member} />}
                 </div>
               )}
             </TabsContent>

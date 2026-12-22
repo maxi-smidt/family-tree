@@ -217,12 +217,20 @@ export const GalleryView = () => {
 
   const isEmpty = galleryImages.length === 0;
 
-  const uploadButton = (
+  const uploadButton = canWrite ? (
     <Button onClick={handleUploadImage}>
       <Upload />
       {t("upload-photos")}
     </Button>
-  );
+  ) : undefined;
+
+  const dropZone = canWrite
+    ? {
+        onDragOver: handleDragOver,
+        onDragLeave: handleDragLeave,
+        onDrop: handleDrop,
+      }
+    : undefined;
 
   if (!isReady) {
     return (
@@ -330,12 +338,7 @@ export const GalleryView = () => {
         className="hidden"
       />
       {isEmpty ? (
-        <div
-          className="relative flex min-h-0 flex-1"
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-        >
+        <div className="relative flex min-h-0 flex-1" {...dropZone}>
           {dropOverlay}
           <Empty className="flex-1 border">
             <EmptyHeader>
@@ -343,26 +346,25 @@ export const GalleryView = () => {
                 <ImagePlus />
               </EmptyMedia>
               <EmptyTitle>{t("empty-title")}</EmptyTitle>
-              <EmptyDescription>{t("empty-description")}</EmptyDescription>
+              {canWrite && (
+                <EmptyDescription>{t("empty-description")}</EmptyDescription>
+              )}
             </EmptyHeader>
-            <EmptyContent>
-              <Button onClick={handleUploadImage}>
-                <ImagePlus />
-                {t("empty-cta")}
-              </Button>
-            </EmptyContent>
+            {canWrite && (
+              <EmptyContent>
+                <Button onClick={handleUploadImage}>
+                  <ImagePlus />
+                  {t("empty-cta")}
+                </Button>
+              </EmptyContent>
+            )}
           </Empty>
         </div>
       ) : (
-        <div
-          className="relative flex min-h-0 flex-1"
-          onDragOver={handleDragOver}
-          onDragLeave={handleDragLeave}
-          onDrop={handleDrop}
-        >
+        <div className="relative flex min-h-0 flex-1" {...dropZone}>
           {dropOverlay}
           <div ref={parentRef} className="min-h-0 flex-1 overflow-y-auto pb-4">
-            {show === "all" && unlinkedCount > 0 && (
+            {canWrite && show === "all" && unlinkedCount > 0 && (
               <Alert variant="warning" className="mb-5">
                 <UserRoundPlus />
                 <AlertDescription>
@@ -388,14 +390,16 @@ export const GalleryView = () => {
                   onEdit={canWrite ? () => setSelectedImage(image) : undefined}
                 />
               ))}
-              <button
-                type="button"
-                onClick={handleUploadImage}
-                className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-sm font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <Upload className="size-5" />
-                {t("drop-photos")}
-              </button>
+              {canWrite && (
+                <button
+                  type="button"
+                  onClick={handleUploadImage}
+                  className="flex aspect-[4/3] flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed text-sm font-medium text-muted-foreground transition-colors hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                >
+                  <Upload className="size-5" />
+                  {t("drop-photos")}
+                </button>
+              )}
             </div>
             {filteredAndSortedImages.length > 0 && (
               <div

@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { HiddenAreasNote } from "@/components/shared/HiddenAreasNote";
 import { MergePreview } from "./MergePreview";
 import { MergeConflictResolver } from "./MergeConflictResolver";
 import {
@@ -83,7 +84,8 @@ export const MergeTreesDialog = ({ isOpen, onClose }: Props) => {
     onClose();
   };
 
-  const workspaceName = (id: string) => workspaces.find((d) => d.id === id)?.name ?? "";
+  const workspaceName = (id: string) =>
+    workspaces.find((d) => d.id === id)?.name ?? "";
 
   const handleDb1Change = (val: string) => {
     setDb1Id(val);
@@ -251,6 +253,12 @@ export const MergeTreesDialog = ({ isOpen, onClose }: Props) => {
                 />
               </div>
             )}
+
+            <HiddenAreasNote
+              trees={workspaces.filter(
+                ({ id }) => id === db1Id || id === db2Id,
+              )}
+            />
 
             {isLoadingPreview && (
               <p className="text-sm text-muted-foreground">

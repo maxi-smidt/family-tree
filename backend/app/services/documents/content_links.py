@@ -8,7 +8,9 @@ from sqlalchemy.orm.attributes import InstrumentedAttribute
 from app.db.base import Base
 from app.models.content import Document
 from app.models.family import Member
+from app.models.provenance import ContentType
 from app.models.workspace import Workspace
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 
 def replace_member_links(
@@ -80,17 +82,23 @@ def replace_document_links(
     parent_fk: InstrumentedAttribute,
     parent_id: str,
     tree: Workspace,
+    context: WorkspaceAccessContext,
     document_ids: list[str],
 ) -> None:
-    """Replace an event/story's document links, keeping only documents of `tree`."""
-    db.query(link_model).filter(parent_fk == parent_id).delete()
+    """Replace an event/story's document links, keeping only documents of `tree`.
+
+    Links to documents the caller can't see stay as they are: their client
+    doesn't know about them, so leaving them out of a save means nothing.
+    """
+    readable = select(Document.id).where(
+        Document.workspace_id == tree.id,
+        *context.readable_content(ContentType.DOCUMENT, Document.id),
+    )
+    db.query(link_model).filter(
+        parent_fk == parent_id, link_model.document_id.in_(readable)
+    ).delete(synchronize_session=False)
     if not document_ids:
         return
-    valid_ids = db.scalars(
-        select(Document.id).where(
-            Document.workspace_id == tree.id,
-            Document.id.in_(set(document_ids)),
-        )
-    ).all()
+    valid_ids = db.scalars(readable.where(Document.id.in_(set(document_ids)))).all()
     for did in valid_ids:
         db.add(link_model(**{parent_fk.key: parent_id, "document_id": did}))

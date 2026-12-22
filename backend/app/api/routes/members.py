@@ -75,6 +75,11 @@ from app.services.members.member_search import (
     member_name_search_clause,
 )
 from app.services.members.member_update import update_member as update_member_service
+from app.services.members.member_visibility import (
+    authorize_area_fields,
+    locked_area_fields,
+    member_field_mask,
+)
 from app.services.members.member_vitals import plan_merge_vitals, sync_merged_vitals
 from app.services.provenance import origin_section
 from app.services.saved_views.saved_views import degrade_saved_views_for_member
@@ -126,14 +131,18 @@ def list_members(
         stmt = select(*PUBLIC_MEMBER_COLUMNS).where(*filters).order_by(Member.id)
         rows = db.execute(apply_pagination(stmt, pagination)).all()
         return JSONResponse(content=public_member_payloads(rows))
+    mask = member_field_mask(db, context)
     if surface:
         stmt = select(*MEMBER_SURFACE_COLUMNS).where(*filters).order_by(Member.id)
-        return [
+        return mask.all(
             MemberSurfaceOut(**row._mapping)
             for row in db.execute(apply_pagination(stmt, pagination)).all()
-        ]
+        )
     statement = select(Member).where(*filters).order_by(Member.id)
-    return db.scalars(apply_pagination(statement, pagination)).all()
+    members = db.scalars(apply_pagination(statement, pagination)).all()
+    if not mask.visible_for:
+        return members
+    return mask.all(MemberOut.model_validate(member) for member in members)
 
 
 @router.post("/members", response_model=MemberOut, status_code=201)
@@ -150,6 +159,9 @@ def create_member(
     if image_url:
         # Portraits belong to the Photos area (#1101).
         context.require_write_scope(origin_section(db), domain="gallery")
+    if data.get("additional_data"):
+        # ... and a person's notes to Stories.
+        context.require_write_scope(origin_section(db), domain="stories")
     if image_url and image_url.startswith(f"{MEDIA_URL_PREFIX}/{tree.id}/"):
         require_read_media(db, context, image_url)
     new_image_url: str | None = None
@@ -318,7 +330,14 @@ def merge_members(
     # Which events are the pair's own is only knowable before the merge
     # re-points every event link onto ``keep``.
     vitals = plan_merge_vitals(db, tree, keep, remove)
-    merged, details = merge_members_in_place(db, tree, keep, remove, payload.fields)
+    merged, details = merge_members_in_place(
+        db,
+        tree,
+        keep,
+        remove,
+        payload.fields,
+        locked_fields=locked_area_fields(db, context, keep, remove),
+    )
     sync_merged_vitals(db, tree, merged, vitals, user=user)
 
     label = " ".join(filter(None, [merged.first_name, merged.last_name])) or None
@@ -353,7 +372,7 @@ def merge_members(
             )
         uow.after_commit(lambda: invalidate_stats(tree.id))
     db.refresh(merged)
-    return merged
+    return member_field_mask(db, context, merged.id).one(MemberOut.model_validate(merged))
 
 
 @router.get("/members/search", response_model=list[MemberSurfaceOut])
@@ -383,7 +402,9 @@ def search_members(
     rows = db.execute(stmt).all()
     if public:
         return JSONResponse(content=public_member_payloads(rows))
-    return [MemberSurfaceOut(**row._mapping) for row in rows]
+    return member_field_mask(db, context).all(
+        MemberSurfaceOut(**row._mapping) for row in rows
+    )
 
 
 @router.get("/search", response_model=WorkspaceSearchResultOut)
@@ -435,15 +456,16 @@ def search_workspace(
         hits = fetch_workspace_search_page(
             db, tree.id, context, q, offset=offset, limit=limit
         )
+        mask = member_field_mask(db, context)
 
-    items = [
+    items = mask.all(
         WorkspaceSearchHitOut(
             **hit.row._mapping,
             sections=[SearchSectionLabel(id=s.id, name=s.name) for s in hit.sections],
             unassigned=hit.unassigned,
         )
         for hit in hits
-    ]
+    )
     has_more = offset + len(items) < total
     next_cursor = (
         search_cursor.encode_cursor(
@@ -590,7 +612,9 @@ def get_neighborhood(
         members = (
             public_member_payloads(member_rows)
             if public
-            else [MemberSurfaceOut(**row._mapping) for row in member_rows]
+            else member_field_mask(db, context).all(
+                MemberSurfaceOut(**row._mapping) for row in member_rows
+            )
         )
         relations = relations_for_page(db, tree.id, page.member_ids, page.delivered_ids)
 
@@ -666,7 +690,8 @@ def get_member(
     if public_only(db, tree, user):
         raise HTTPException(status_code=404, detail="Member not found")
     context.require_read_member(db, member_id)
-    return get_member_row(db, tree, member_id)
+    member = MemberOut.model_validate(get_member_row(db, tree, member_id))
+    return member_field_mask(db, context, member_id).one(member)
 
 
 @router.get(
@@ -692,7 +717,7 @@ def get_member_merge_preview(
     remove = get_member_row(db, tree, other)
     if keep.id == remove.id:
         raise HTTPException(status_code=400, detail="Cannot merge a member with itself")
-    return compute_member_merge_preview(db, tree, keep, remove)
+    return compute_member_merge_preview(db, tree, context, keep, remove)
 
 
 @router.patch("/members/{member_id}", response_model=MemberOut)
@@ -705,18 +730,15 @@ def update_member(
     db: Session = Depends(get_db),
 ):
     context.require_write_member(db, member_id, mode="edit")
-    if "image_data" in payload.model_fields_set:
-        # Changing the portrait needs Photos edit access (#1101); the editor
-        # resends an unchanged portrait with every save, which is fine.
-        current = db.get(Member, member_id)
-        if current is None or payload.image_data != current.image_data:
-            context.require_write_member(
-                db, member_id, mode="edit", domain="gallery"
-            )
+    payload = authorize_area_fields(
+        db, context, get_member_row(db, tree, member_id), payload
+    )
     result = update_member_service(
         db, tree=tree, user=user, member_id=member_id, payload=payload
     )
-    return MemberOut.model_validate(result.member)
+    return member_field_mask(db, context, member_id).one(
+        MemberOut.model_validate(result.member)
+    )
 
 
 @router.delete("/members/{member_id}", status_code=204)

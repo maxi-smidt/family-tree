@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
+import { HiddenAreasNote } from "@/components/shared/HiddenAreasNote";
 import { Workspace } from "@/types/workspace";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -70,6 +71,7 @@ export const DuplicateTreeDialog = ({ tree, onClose }: Props) => {
             {t("description", { name: tree?.name ?? "" })}
           </DialogDescription>
         </DialogHeader>
+        <HiddenAreasNote trees={[tree]} />
         <div className="space-y-2 py-4 px-1">
           <FieldLabel htmlFor="duplicate-tree-name">{t("name")}</FieldLabel>
           <Input
