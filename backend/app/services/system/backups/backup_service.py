@@ -5,10 +5,12 @@ New backups are written as a bounded streaming archive (format version 3, see
 ``DATA_PATH/media`` is still covered, but rows are read from the database in
 batches and media is read/written in fixed-size chunks, so creating or
 restoring a backup never holds the whole database or media tree in memory at
-once. A deterministic manifest frame closes the archive with the source
-schema epoch, table row counts, and media counts/sizes; a backup is only
-reported as successful after its own installed bytes have been re-read and
-verified against that manifest.
+once. All rows come from one database snapshot, so edits made while a backup
+runs cannot leave it with a row whose parent is missing. A deterministic
+manifest frame closes the archive with the source schema epoch, table row
+counts, and media counts/sizes; a backup is only reported as successful after
+its own installed bytes have been re-read and verified against that manifest,
+including that every reference between its rows resolves.
 
 Older ``.ftbackup`` files (format version 2, a single encrypted JSON bundle)
 remain restorable — ``restore_backup_file`` detects the format from the
@@ -21,11 +23,13 @@ opt-in before removing existing data.
 
 import base64
 import hashlib
+import heapq
 import json
 import logging
 import os
 import shutil
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -37,6 +41,7 @@ from sqlalchemy import inspect as sa_inspect
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.db_timeout import disable_timeouts
 from app.db.base import new_uuid, utcnow_iso
 from app.models import (
     ActivityLog,
@@ -96,6 +101,7 @@ from app.models import (
 from app.models.backup import BackupRecord
 from app.schemas.backup import BackupBundle, MediaItem
 from app.services.crypto_export import decrypt_bundle
+from app.services.media.storage import MEDIA_URL_PREFIX
 from app.services.members.member_search import normalize_member_name
 from app.services.system.admin_audit import record_admin_audit
 from app.services.system.backups.streaming_archive import (
@@ -444,8 +450,74 @@ def _drop_legacy_feature_metadata(bundle_dict: dict[str, Any]) -> dict[str, Any]
     return bundle_dict
 
 
+class _ReferenceChecker:
+    """Checks that foreign keys between backed-up tables resolve in a backup.
+
+    Rows must be fed in archive order. That order is parent tables first (see
+    BACKUP_MODELS) and is also the order a restore inserts them in, so a
+    parent that has not been seen yet is one the restore would fail on.
+
+    Only the key values of referenced tables are kept, never whole rows.
+    References with a NULL column and references to tables that are not part
+    of a backup are ignored, like the database itself would.
+    """
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[str, tuple[str, ...]], set[tuple[Any, ...]]] = {}
+        # table -> [(own columns, parent table, parent columns)]
+        self._references: dict[
+            str, list[tuple[tuple[str, ...], str, tuple[str, ...]]]
+        ] = {name: [] for name in _MODEL_BY_TABLE}
+        for name, model in _MODEL_BY_TABLE.items():
+            for constraint in model.__table__.foreign_key_constraints:
+                parent = constraint.referred_table.name
+                if parent not in _MODEL_BY_TABLE:
+                    continue
+                parent_columns = tuple(fk.column.name for fk in constraint.elements)
+                self._references[name].append(
+                    (tuple(constraint.column_keys), parent, parent_columns)
+                )
+                self._seen[(parent, parent_columns)] = set()
+
+    @staticmethod
+    def _key(
+        table: str, row: dict[str, Any], columns: tuple[str, ...]
+    ) -> tuple[Any, ...] | None:
+        values = tuple(row.get(column) for column in columns)
+        if any(value is None for value in values):
+            return None
+        if not all(isinstance(value, (str, int)) for value in values):
+            raise BackupValidationError(f"Backup contains a malformed row for {table}")
+        return values
+
+    def add_rows(self, table: str, rows: list[Any]) -> None:
+        if not all(isinstance(row, dict) for row in rows):
+            raise BackupValidationError(f"Backup contains a malformed row for {table}")
+        for (parent, columns), seen in self._seen.items():
+            if parent == table:
+                seen.update(
+                    key
+                    for row in rows
+                    if (key := self._key(table, row, columns)) is not None
+                )
+        for columns, parent, parent_columns in self._references[table]:
+            seen = self._seen[(parent, parent_columns)]
+            for row in rows:
+                key = self._key(table, row, columns)
+                if key is not None and key not in seen:
+                    reference = ", ".join(
+                        f"{column}={value}"
+                        for column, value in zip(columns, key, strict=True)
+                    )
+                    raise BackupValidationError(
+                        f"Backup is inconsistent and cannot be restored: a row in "
+                        f"{table} refers to a row in {parent} that is missing from "
+                        f"the backup ({reference})"
+                    )
+
+
 def validate_bundle(bundle: BackupBundle | dict[str, Any]) -> BackupBundle:
-    """Validate format, all table counts, and every embedded media hash.
+    """Validate format, table counts, media hashes, and references between rows.
 
     Accepts either a ``BackupBundle`` model or a raw dict (e.g. decrypted from
     an existing file). Returns the validated model.
@@ -469,6 +541,10 @@ def validate_bundle(bundle: BackupBundle | dict[str, Any]) -> BackupBundle:
         if bundle.manifest.table_row_counts.get(name) != len(rows):
             raise BackupValidationError(f"Backup row count does not match for {name}")
 
+    references = _ReferenceChecker()
+    for model in BACKUP_MODELS:
+        references.add_rows(model.__tablename__, bundle.tables[model.__tablename__])
+
     return bundle
 
 
@@ -479,7 +555,8 @@ def _verify_database_counts(db: Session, expected_counts: dict[str, int]) -> Non
     # archive's pre-cleanup expectation; nothing else to verify for it.
     for model in BACKUP_MODELS:
         actual = db.scalar(select(func.count()).select_from(model))
-        if actual != expected_counts[model.__tablename__]:
+        # Older streaming archives have no count for tables added since.
+        if actual != expected_counts.get(model.__tablename__, 0):
             raise BackupValidationError(
                 f"Restored row count does not match for {model.__tablename__}"
             )
@@ -512,17 +589,23 @@ def _iter_media_files(root: Path) -> Iterator[Path]:
                 yield path
 
 
-def _write_media_frames(writer: ArchiveWriter, path: Path, relative: str) -> int:
+def _write_media_frames(writer: ArchiveWriter, path: Path, relative: str) -> int | None:
     """Stream one media file out as chunk frames, hashing it as it goes.
 
     Reads one chunk ahead so the final frame — the one carrying the size and
     hash the reader verifies against — can be flagged without needing the
-    file size up front. Returns the file's total byte count.
+    file size up front. Returns the file's total byte count, or ``None``
+    without writing anything if the file was deleted since it was listed.
+    Once it is open, a concurrent delete can no longer affect the read.
     """
     hasher = hashlib.sha256()
     written = 0
     chunk_index = 0
-    with path.open("rb") as fh:
+    try:
+        fh = path.open("rb")
+    except FileNotFoundError:
+        return None
+    with fh:
         current = fh.read(MEDIA_CHUNK_BYTES)
         while True:
             following = fh.read(MEDIA_CHUNK_BYTES)
@@ -546,49 +629,97 @@ def _write_media_frames(writer: ArchiveWriter, path: Path, relative: str) -> int
             chunk_index += 1
 
 
+@contextmanager
+def _snapshot_session(db: Session) -> Iterator[Session]:
+    """Yield a session whose every read sees the same state of the database.
+
+    On Postgres this is a REPEATABLE READ, READ ONLY transaction on its own
+    connection, so *db* and its transactions are left alone. The connection
+    goes back to the pool, with its settings reset, on every exit path.
+
+    SQLite (used in tests) shares one in-memory connection, where a second
+    session would end the caller's transaction, so *db* itself is used.
+    """
+    bind = db.get_bind()
+    if bind.dialect.name != "postgresql":
+        yield db
+        return
+    engine = bind.engine.execution_options(
+        isolation_level="REPEATABLE READ", postgresql_readonly=True
+    )
+    with Session(engine, autoflush=False) as snapshot:
+        # The transaction stays open, partly idle, while frames are encrypted
+        # and written, which can take far longer than a normal request.
+        disable_timeouts(snapshot)
+        yield snapshot
+
+
+def _referenced_media(row: dict[str, Any]) -> Iterator[str]:
+    """Yield the media-root-relative path of each media URL stored in *row*."""
+    prefix = f"{MEDIA_URL_PREFIX}/"
+    for value in row.values():
+        if isinstance(value, str) and value.startswith(prefix):
+            yield value[len(prefix) :]
+
+
+def _write_table_frames(
+    writer: ArchiveWriter, db: Session, model: type, referenced_media: set[str]
+) -> int:
+    """Stream all rows of *model* out in batches and return the row count.
+
+    Media paths the rows refer to are added to *referenced_media*.
+    """
+    table = model.__tablename__
+    count = 0
+    columns = [column.key for column in sa_inspect(model).mapper.column_attrs]
+    batch: list[dict[str, Any]] = []
+    batch_bytes = 0
+    query = select(model).execution_options(
+        yield_per=ROW_BATCH_TARGET_ROWS, stream_results=True
+    )
+    for item in db.scalars(query):
+        row = {column: getattr(item, column) for column in columns}
+        db.expunge(item)
+        referenced_media.update(_referenced_media(row))
+        batch.append(row)
+        batch_bytes += len(json.dumps(row, default=str))
+        count += 1
+        if len(batch) >= ROW_BATCH_TARGET_ROWS or batch_bytes >= ROW_BATCH_TARGET_BYTES:
+            writer.write_frame({"t": "row", "table": table, "rows": batch})
+            batch = []
+            batch_bytes = 0
+    if batch:
+        writer.write_frame({"t": "row", "table": table, "rows": batch})
+    return count
+
+
 def _write_streaming_archive(db: Session, filepath: Path) -> None:
     """Write a bounded streaming backup archive to *filepath*.
 
     Rows are read from the database in bounded batches — never a whole table
     at once — and media files are read and hashed in fixed-size chunks, so
     peak memory stays proportional to one batch/chunk rather than to instance
-    size.
+    size (plus the short paths of the media files that rows refer to).
+
+    All rows come from one snapshot. Media files cannot be part of it: they
+    are walked afterwards, so a file added meanwhile is included without its
+    row, and a file deleted meanwhile is missing. Neither prevents a restore;
+    missing files are logged.
     """
     with ArchiveWriter(filepath) as writer:
         writer.write_frame(
             {"t": "meta", "format": STREAM_FORMAT, "version": STREAM_FORMAT_VERSION}
         )
 
-        table_row_counts: dict[str, int] = {}
-        row_count_total = 0
-        for model in BACKUP_MODELS:
-            table = model.__tablename__
-            count = 0
-            columns = [
-                column.key for column in sa_inspect(model).mapper.column_attrs
-            ]
-            batch: list[dict[str, Any]] = []
-            batch_bytes = 0
-            query = select(model).execution_options(
-                yield_per=ROW_BATCH_TARGET_ROWS, stream_results=True
-            )
-            for item in db.scalars(query):
-                row = {column: getattr(item, column) for column in columns}
-                db.expunge(item)
-                batch.append(row)
-                batch_bytes += len(json.dumps(row, default=str))
-                count += 1
-                if (
-                    len(batch) >= ROW_BATCH_TARGET_ROWS
-                    or batch_bytes >= ROW_BATCH_TARGET_BYTES
-                ):
-                    writer.write_frame({"t": "row", "table": table, "rows": batch})
-                    batch = []
-                    batch_bytes = 0
-            if batch:
-                writer.write_frame({"t": "row", "table": table, "rows": batch})
-            table_row_counts[table] = count
-            row_count_total += count
+        missing_media: set[str] = set()
+        with _snapshot_session(db) as snapshot:
+            schema_epoch = _current_schema_epoch(snapshot)
+            table_row_counts = {
+                model.__tablename__: _write_table_frames(
+                    writer, snapshot, model, missing_media
+                )
+                for model in BACKUP_MODELS
+            }
 
         media_count = 0
         media_bytes_total = 0
@@ -598,18 +729,30 @@ def _write_streaming_archive(db: Session, filepath: Path) -> None:
                 relative = safe_relative_media_path(
                     path.relative_to(root).as_posix()
                 ).as_posix()
-                media_bytes_total += _write_media_frames(writer, path, relative)
+                size = _write_media_frames(writer, path, relative)
+                if size is None:
+                    logger.info("Media file was deleted during the backup: %s", relative)
+                    continue
+                missing_media.discard(relative)
+                media_bytes_total += size
                 media_count += 1
+
+        if missing_media:
+            logger.warning(
+                "Backup has %d media reference(s) without a file, e.g. %s",
+                len(missing_media),
+                ", ".join(heapq.nsmallest(5, missing_media)),
+            )
 
         writer.write_frame(
             {
                 "t": "manifest",
                 "format": STREAM_FORMAT,
                 "version": STREAM_FORMAT_VERSION,
-                "schema_epoch": _current_schema_epoch(db),
+                "schema_epoch": schema_epoch,
                 "created_at": utcnow_iso(),
                 "table_row_counts": table_row_counts,
-                "row_count_total": row_count_total,
+                "row_count_total": sum(table_row_counts.values()),
                 "media_count": media_count,
                 "media_bytes_total": media_bytes_total,
             }
@@ -797,6 +940,9 @@ def _validate_manifest_totals(
             for name, count in manifest_counts.items()
             if name not in DROPPED_TABLES
         }
+        # An archive from before one of these tables existed has no count.
+        for name in LEGACY_OPTIONAL_TABLES:
+            manifest_counts.setdefault(name, 0)
     if manifest_counts != table_counts:
         raise BackupValidationError(
             "Backup archive manifest row counts do not match its contents"
@@ -823,13 +969,15 @@ def _consume_streaming_archive(
     With both ``None`` this is a pure self-verify pass: it never writes to
     disk or touches the database, only recomputing counts and media hashes
     from the decrypted frames and checking them against the archive's own
-    manifest. Bounded to O(one frame) of memory, regardless of the archive's
-    total size. Returns the manifest record on success.
+    manifest, and checking that references between rows resolve. Bounded to
+    one frame of memory plus the ids that other rows can refer to. Returns
+    the manifest record on success.
     """
     seen_meta = False
     manifest_record: dict[str, Any] | None = None
     table_counts: dict[str, int] = dict.fromkeys(_expected_table_names(), 0)
     row_count_total = 0
+    references = _ReferenceChecker()
     media = _MediaStager(staging_root)
 
     try:
@@ -867,6 +1015,7 @@ def _consume_streaming_archive(
                 if table in DROPPED_TABLES:
                     continue
                 table_counts[table] += len(rows)
+                references.add_rows(table, rows)
                 if db is not None:
                     _insert_row_batch(db, table, rows)
             elif kind == "media":
@@ -896,7 +1045,8 @@ def _consume_streaming_archive(
 def verify_archive(filepath: Path) -> dict[str, Any]:
     """Stream-validate a completed archive without touching the database or media.
 
-    Used to self-verify a freshly written backup.
+    Used to self-verify a freshly written backup, and to check an archive
+    before a restore changes anything.
     """
     return _consume_streaming_archive(filepath, db=None, staging_root=None)
 
@@ -1163,6 +1313,9 @@ def restore_streaming_backup(
         raise RestoreTargetNotEmptyError(
             "Restore target is not empty; use replace=True only for deliberate recovery"
         )
+    # Read the archive once in full first, so a damaged or inconsistent one is
+    # refused before any existing data is touched.
+    verify_archive(filepath)
 
     restore_id = new_uuid()
     staging = target_media.with_name(f"{target_media.name}.restore-stage-{restore_id}")
@@ -1302,11 +1455,14 @@ def create_backup(
         id=new_uuid(), created_at=utcnow_iso(), status="running", trigger=trigger
     )
     db.add(record)
+    db.flush()
+    db.refresh(record)
     # allowlisted-commit: deliberately its own transaction, independent of the
     # success/failure commit below — the "running" row must be visible to
     # pollers for the whole (possibly slow) backup, not just after it finishes.
+    # Nothing may start a new transaction on this session until then: it would
+    # sit idle for the whole backup.
     db.commit()
-    db.refresh(record)
 
     timestamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     filename = f"backup_{timestamp}_{record.id[:8]}.ftbackup"

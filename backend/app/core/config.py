@@ -7,6 +7,7 @@ which makes the service straightforward to configure from ``compose.yml``.
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -151,6 +152,11 @@ class Settings(BaseSettings):
     MATRICULA_MAX_REQUESTS: int = Field(default=10, gt=0)
     MATRICULA_RATE_LIMIT_WINDOW_SECONDS: int = Field(default=60, gt=0)
 
+    # Largest tree file (.treedb or GEDCOM) an import reads into memory. The
+    # default is what the bundled nginx lets through for these routes; raise
+    # both together.
+    MAX_IMPORT_UPLOAD_MB: int = Field(default=105, gt=0)
+
     # Identity-link proposals (#985): how long a proposed link waits for the
     # other workspace's owner before a background sweep marks it expired.
     IDENTITY_LINK_PROPOSAL_EXPIRY_DAYS: int = 30
@@ -176,7 +182,8 @@ class Settings(BaseSettings):
     AUTHENTIK_SCOPES: str = "openid email profile"
     # New users signing in through Authentik are auto-provisioned.
     AUTHENTIK_AUTO_CREATE_USERS: bool = True
-    # Username/group that should be granted admin when provisioned via Authentik.
+    # Members of this group are admins, synced on every Authentik login. Blank
+    # turns the sync off, so admins are only managed in the app.
     AUTHENTIK_ADMIN_GROUP: str = "family-tree-admins"
 
     @field_validator("CORS_ORIGINS", mode="before")
@@ -191,7 +198,8 @@ class Settings(BaseSettings):
         if self.DATABASE_URL:
             return self.DATABASE_URL
         return (
-            f"postgresql+psycopg2://{self.POSTGRES_USER}:{self.POSTGRES_PASSWORD}"
+            f"postgresql+psycopg2://{quote(self.POSTGRES_USER, safe='')}"
+            f":{quote(self.POSTGRES_PASSWORD, safe='')}"
             f"@{self.POSTGRES_HOST}:{self.POSTGRES_PORT}/{self.POSTGRES_DB}"
         )
 

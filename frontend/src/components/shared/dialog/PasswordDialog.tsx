@@ -13,10 +13,14 @@ import { Label } from "@/components/ui/label";
 import { useTranslation } from "react-i18next";
 import { useState, useEffect } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { HiddenAreasNote } from "@/components/shared/HiddenAreasNote";
+import { Workspace } from "@/types/workspace";
 
 type Props = {
   isOpen: boolean;
   mode: "export" | "import";
+  /** The tree being exported, to say which hidden areas the file lacks. */
+  tree?: Workspace | null;
   onConfirm: (password: string | null) => void;
   onCancel: () => void;
 };
@@ -24,6 +28,7 @@ type Props = {
 export const PasswordDialog = ({
   isOpen,
   mode,
+  tree,
   onConfirm,
   onCancel,
 }: Props) => {
@@ -89,6 +94,8 @@ export const PasswordDialog = ({
               : t("description.import")}
           </DialogDescription>
         </DialogHeader>
+
+        {mode === "export" && <HiddenAreasNote trees={[tree]} />}
 
         <div className="space-y-4 py-4 px-1">
           <div className="space-y-2">

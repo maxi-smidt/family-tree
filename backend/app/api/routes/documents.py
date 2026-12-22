@@ -19,7 +19,7 @@ from fastapi import (
     Response,
     UploadFile,
 )
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.api.deps import (
@@ -46,7 +46,6 @@ from app.models import (
     DocumentMemberLink,
     DocumentUpload,
     EventDocumentLink,
-    MemberFieldCitation,
     StoryDocumentLink,
     Workspace,
 )
@@ -69,7 +68,6 @@ from app.schemas.content import (
 )
 from app.services.activity.activity import (
     document_delete_snapshot,
-    document_file_delete_snapshot,
     record_activity,
 )
 from app.services.ai.transcription import (
@@ -81,6 +79,7 @@ from app.services.ai.transcription import (
 from app.services.documents.content_links import replace_member_links
 from app.services.documents.document_service import (
     DOMAIN,
+    delete_document_file,
     external_link_url,
     prune_stale_uploads,
     save_document,
@@ -151,9 +150,13 @@ def _get_file(db: Session, document: Document, file_id: str) -> DocumentFile:
     return file
 
 
-def _linked_ids(db: Session, link_model, id_column, document_id: str) -> list[str]:
+def _linked_ids(
+    db: Session, link_model, id_column, document_id: str, *readable: ColumnElement
+) -> list[str]:
     return list(
-        db.scalars(select(id_column).where(link_model.document_id == document_id)).all()
+        db.scalars(
+            select(id_column).where(link_model.document_id == document_id, *readable)
+        ).all()
     )
 
 
@@ -175,7 +178,9 @@ def _file_out(file: DocumentFile, states: _FileStates) -> DocumentFileOut:
     return DocumentFileOut.model_validate(file).model_copy(update=update)
 
 
-def _document_out(db: Session, document: Document) -> DocumentOut:
+def _document_out(
+    db: Session, context: WorkspaceAccessContext, document: Document
+) -> DocumentOut:
     states = _file_states(db, (f.id for f in document.files))
     return DocumentOut.model_validate(document).model_copy(
         update={
@@ -184,16 +189,30 @@ def _document_out(db: Session, document: Document) -> DocumentOut:
                 db, DocumentMemberLink, DocumentMemberLink.member_id, document.id
             ),
             "event_ids": _linked_ids(
-                db, EventDocumentLink, EventDocumentLink.event_id, document.id
+                db,
+                EventDocumentLink,
+                EventDocumentLink.event_id,
+                document.id,
+                *context.readable_content(
+                    ContentType.EVENT, EventDocumentLink.event_id
+                ),
             ),
             "story_ids": _linked_ids(
-                db, StoryDocumentLink, StoryDocumentLink.story_id, document.id
+                db,
+                StoryDocumentLink,
+                StoryDocumentLink.story_id,
+                document.id,
+                *context.readable_content(
+                    ContentType.STORY, StoryDocumentLink.story_id
+                ),
             ),
         }
     )
 
 
-def _documents_out(db: Session, documents: list[Document]) -> list[DocumentOut]:
+def _documents_out(
+    db: Session, context: WorkspaceAccessContext, documents: list[Document]
+) -> list[DocumentOut]:
     if not documents:
         return []
     doc_ids = [d.id for d in documents]
@@ -204,12 +223,14 @@ def _documents_out(db: Session, documents: list[Document]) -> list[DocumentOut]:
     ).all()
     event_rows = db.execute(
         select(EventDocumentLink.document_id, EventDocumentLink.event_id).where(
-            EventDocumentLink.document_id.in_(doc_ids)
+            EventDocumentLink.document_id.in_(doc_ids),
+            *context.readable_content(ContentType.EVENT, EventDocumentLink.event_id),
         )
     ).all()
     story_rows = db.execute(
         select(StoryDocumentLink.document_id, StoryDocumentLink.story_id).where(
-            StoryDocumentLink.document_id.in_(doc_ids)
+            StoryDocumentLink.document_id.in_(doc_ids),
+            *context.readable_content(ContentType.STORY, StoryDocumentLink.story_id),
         )
     ).all()
 
@@ -257,7 +278,7 @@ def list_documents(
         .options(selectinload(Document.files))
     )
     documents = db.scalars(apply_pagination(statement, pagination)).all()
-    return _documents_out(db, list(documents))
+    return _documents_out(db, context, list(documents))
 
 
 @router.get("/search", response_model=DocumentSearchResultOut)
@@ -399,7 +420,7 @@ def create_document(
             )
         )
     db.refresh(document)
-    return _document_out(db, document)
+    return _document_out(db, context, document)
 
 
 @router.patch("/{document_id}", response_model=DocumentOut)
@@ -439,7 +460,7 @@ def update_document(
             )
         )
     db.refresh(document)
-    return _document_out(db, document)
+    return _document_out(db, context, document)
 
 
 @router.put("/{document_id}", response_model=DocumentOut)
@@ -467,7 +488,7 @@ def save_document_route(
         document_id=document_id,
         payload=payload,
     )
-    return _document_out(db, document)
+    return _document_out(db, context, document)
 
 
 @router.delete("/{document_id}", status_code=204)
@@ -572,6 +593,7 @@ async def stage_upload(
     filename: str = Form(...),
     checksum: str | None = Form(default=None),
     tree: Workspace = Depends(get_writable_workspace),
+    context: WorkspaceAccessContext = Depends(get_workspace_access_write),
     db: Session = Depends(get_db),
 ):
     """Stream a file into the staging area, to be attached by a document save.
@@ -580,6 +602,7 @@ async def stage_upload(
     staged upload; a later ``PUT /documents/{id}`` attaches it transactionally.
     Uploads that are never attached are reaped after a TTL.
     """
+    context.require_write_area(DOMAIN)
     # Reclaim this tree's abandoned uploads opportunistically before adding one.
     prune_stale_uploads(db, tree)
 
@@ -774,35 +797,8 @@ def delete_file(
 ):
     document = _get_document(db, tree, document_id, context)
     file = _get_file(db, document, file_id)
-    # Move the bytes to trash only after the row is durably gone: deleting
-    # first would leave a live row pointing at a missing file if the commit
-    # then failed.
-    url = file.url if file.kind == "file" else None
     with UnitOfWork(db) as uow:
-        record_activity(
-            db,
-            workspace_id=tree.id,
-            actor=user,
-            action="delete",
-            target_type="document_file",
-            target_id=file.id,
-            target_label=file.filename,
-            details=document_file_delete_snapshot(
-                file,
-                url,
-                db.get(DocumentFileText, file.id),
-                list(
-                    db.scalars(
-                        select(MemberFieldCitation.id).where(
-                            MemberFieldCitation.document_file_id == file.id
-                        )
-                    )
-                ),
-            ),
-        )
-        db.delete(file)
-        if url is not None:
-            uow.after_commit(lambda: trash_media(url))
+        delete_document_file(db, uow, tree=tree, user=user, file=file)
         uow.after_commit(
             lambda: publish_workspace_event(
                 db, tree, "activity.entry_added", {"workspace_id": tree.id}

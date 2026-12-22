@@ -68,7 +68,16 @@ vi.mock("./DocumentFilePreview", () => ({
     onPageCount: (count: number) => void;
     navigation?: ReactNode;
   }) => {
-    useEffect(() => onPageCount(3), [onPageCount]);
+    // Like the real preview, report the count only once the PDF has loaded.
+    useEffect(() => {
+      let cancelled = false;
+      void Promise.resolve().then(() => {
+        if (!cancelled) onPageCount(3);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [onPageCount]);
     return (
       <>
         <div role="img" aria-label={`Original page ${page}`} />

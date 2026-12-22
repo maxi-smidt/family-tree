@@ -60,6 +60,19 @@ export function presetOf(value: AccessLevels): AccessPreset | null {
   );
 }
 
+/** The areas the current user can't see in this workspace, in display
+ *  order. Exports and copies they make leave these out. */
+export function hiddenAreas(tree: Workspace | null | undefined): ShareArea[] {
+  return SHARE_AREAS.filter((area) => tree?.restrictions?.includes(area));
+}
+
+/** Whether the current user may rename the workspace: Edit on the tree as a
+ *  whole, which is also what creating sections takes. A share of single
+ *  sections is not enough. */
+export function canRenameTree(tree: Workspace): boolean {
+  return tree.can_create_sections ?? tree.role === "owner";
+}
+
 /** Whether the current user may change content in ``area`` of this
  *  workspace. Owners (and admins, who are reported as owners) always may;
  *  with no workspace or role loaded yet this stays permissive, as the old

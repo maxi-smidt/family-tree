@@ -24,8 +24,9 @@ runs as a self-hosted web application.
 
 Download `compose.yml` and `.env.example` from the
 [latest release](https://github.com/maxi-smidt/family-tree/releases/latest),
-save the latter as `.env` and set a strong `SECRET_KEY`, a
-`FIRST_ADMIN_PASSWORD` and the `POSTGRES_*` values of your database. Then:
+save the latter as `.env` and fill in the four required values at the top. They
+cover the signing key, your own PostgreSQL server and the first admin account.
+Everything else in the file is optional. Then:
 
 ```bash
 docker compose up -d

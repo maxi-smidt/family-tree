@@ -28,7 +28,7 @@ from app.core.exceptions import QuotaExceeded
 from app.core.rate_limit import neighborhood_rate_limiter, search_rate_limiter
 from app.core.request_ip import client_ip
 from app.db.session import get_db
-from app.models import Event, EventMemberLink, Member, SectionMember, Workspace
+from app.models import Member, SectionMember, Workspace
 from app.models.user import User
 from app.schemas.family import (
     MemberCollapsedUpdate,
@@ -53,6 +53,7 @@ from app.services.media.storage import (
     ImageTooLarge,
     UnsupportedImageType,
     delete_media,
+    is_data_url,
     process_image_field,
 )
 from app.services.media.storage_usage import check_media_quota, check_workspace_quota
@@ -74,7 +75,12 @@ from app.services.members.member_search import (
     member_name_search_clause,
 )
 from app.services.members.member_update import update_member as update_member_service
-from app.services.members.member_vitals import event_updates_allowed, sync_vital_event
+from app.services.members.member_visibility import (
+    authorize_area_fields,
+    locked_area_fields,
+    member_field_mask,
+)
+from app.services.members.member_vitals import plan_merge_vitals, sync_merged_vitals
 from app.services.provenance import origin_section
 from app.services.saved_views.saved_views import degrade_saved_views_for_member
 from app.services.system.settings_service import get_media_limits
@@ -125,14 +131,18 @@ def list_members(
         stmt = select(*PUBLIC_MEMBER_COLUMNS).where(*filters).order_by(Member.id)
         rows = db.execute(apply_pagination(stmt, pagination)).all()
         return JSONResponse(content=public_member_payloads(rows))
+    mask = member_field_mask(db, context)
     if surface:
         stmt = select(*MEMBER_SURFACE_COLUMNS).where(*filters).order_by(Member.id)
-        return [
+        return mask.all(
             MemberSurfaceOut(**row._mapping)
             for row in db.execute(apply_pagination(stmt, pagination)).all()
-        ]
+        )
     statement = select(Member).where(*filters).order_by(Member.id)
-    return db.scalars(apply_pagination(statement, pagination)).all()
+    members = db.scalars(apply_pagination(statement, pagination)).all()
+    if not mask.visible_for:
+        return members
+    return mask.all(MemberOut.model_validate(member) for member in members)
 
 
 @router.post("/members", response_model=MemberOut, status_code=201)
@@ -149,19 +159,22 @@ def create_member(
     if image_url:
         # Portraits belong to the Photos area (#1101).
         context.require_write_scope(origin_section(db), domain="gallery")
+    if data.get("additional_data"):
+        # ... and a person's notes to Stories.
+        context.require_write_scope(origin_section(db), domain="stories")
     if image_url and image_url.startswith(f"{MEDIA_URL_PREFIX}/{tree.id}/"):
         require_read_media(db, context, image_url)
     new_image_url: str | None = None
     try:
-        new_image_url_candidate = process_image_field(
+        data["image_data"] = process_image_field(
             tree.id,
-            data.get("image_data"),
+            image_url,
             get_media_limits(db),
         )
-        data["image_data"] = new_image_url_candidate
-        prefix = MEDIA_URL_PREFIX
-        if new_image_url_candidate and new_image_url_candidate.startswith(prefix):
-            new_image_url = new_image_url_candidate
+        # Only a data URL is written to disk here; a reused media URL points at
+        # a file that already exists and must survive a quota rejection.
+        if is_data_url(image_url):
+            new_image_url = data["image_data"]
     except ImageTooLarge as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from exc
     except (UnsupportedImageType, ValueError) as exc:
@@ -291,33 +304,6 @@ def update_member_collapsed(
                 member.is_collapsed = p.is_collapsed
 
 
-def _sync_merged_vital_events(db: Session, tree: Workspace, member: Member) -> None:
-    """After a merge re-points event links onto ``member``, drop duplicate
-    birth/death mirror events.
-
-    ``merge_members_in_place`` unions every event link from ``remove`` onto
-    ``keep`` without knowing which are derived vital-event mirrors, so a
-    duplicate birth/death event survives whenever both members had one —
-    ``sync_vital_event`` assumes exactly one per type (#812).
-    """
-    for event_type in ("birth", "death"):
-        mirrors = list(
-            db.scalars(
-                select(Event)
-                .join(EventMemberLink, EventMemberLink.event_id == Event.id)
-                .where(
-                    Event.workspace_id == tree.id,
-                    Event.event_type == event_type,
-                    EventMemberLink.member_id == member.id,
-                )
-                .order_by(Event.id)
-            )
-        )
-        for duplicate in mirrors[1:]:
-            db.delete(duplicate)
-    db.flush()
-
-
 @router.post("/members/merge", response_model=MemberOut)
 def merge_members(
     payload: MemberMergeRequest,
@@ -341,17 +327,18 @@ def merge_members(
     context.require_write_member(db, payload.remove_id, mode="delete")
     keep = get_member_row(db, tree, payload.keep_id)
     remove = get_member_row(db, tree, payload.remove_id)
-    merged, details = merge_members_in_place(db, tree, keep, remove, payload.fields)
-
-    # Vital-event mirror consistency: dedup always runs (integrity cleanup);
-    # the date/location resync is skipped when the actor can't touch Events,
-    # mirroring update_member's own gating.
-    _sync_merged_vital_events(db, tree, merged)
-    if event_updates_allowed(db, tree, user):
-        sync_vital_event(
-            db, tree, merged, "birth", merged.date_of_birth, merged.birthplace
-        )
-        sync_vital_event(db, tree, merged, "death", merged.date_of_death, merged.cemetery)
+    # Which events are the pair's own is only knowable before the merge
+    # re-points every event link onto ``keep``.
+    vitals = plan_merge_vitals(db, tree, keep, remove)
+    merged, details = merge_members_in_place(
+        db,
+        tree,
+        keep,
+        remove,
+        payload.fields,
+        locked_fields=locked_area_fields(db, context, keep, remove),
+    )
+    sync_merged_vitals(db, tree, merged, vitals, user=user)
 
     label = " ".join(filter(None, [merged.first_name, merged.last_name])) or None
     record_activity(
@@ -385,7 +372,7 @@ def merge_members(
             )
         uow.after_commit(lambda: invalidate_stats(tree.id))
     db.refresh(merged)
-    return merged
+    return member_field_mask(db, context, merged.id).one(MemberOut.model_validate(merged))
 
 
 @router.get("/members/search", response_model=list[MemberSurfaceOut])
@@ -415,7 +402,9 @@ def search_members(
     rows = db.execute(stmt).all()
     if public:
         return JSONResponse(content=public_member_payloads(rows))
-    return [MemberSurfaceOut(**row._mapping) for row in rows]
+    return member_field_mask(db, context).all(
+        MemberSurfaceOut(**row._mapping) for row in rows
+    )
 
 
 @router.get("/search", response_model=WorkspaceSearchResultOut)
@@ -467,15 +456,16 @@ def search_workspace(
         hits = fetch_workspace_search_page(
             db, tree.id, context, q, offset=offset, limit=limit
         )
+        mask = member_field_mask(db, context)
 
-    items = [
+    items = mask.all(
         WorkspaceSearchHitOut(
             **hit.row._mapping,
             sections=[SearchSectionLabel(id=s.id, name=s.name) for s in hit.sections],
             unassigned=hit.unassigned,
         )
         for hit in hits
-    ]
+    )
     has_more = offset + len(items) < total
     next_cursor = (
         search_cursor.encode_cursor(
@@ -622,7 +612,9 @@ def get_neighborhood(
         members = (
             public_member_payloads(member_rows)
             if public
-            else [MemberSurfaceOut(**row._mapping) for row in member_rows]
+            else member_field_mask(db, context).all(
+                MemberSurfaceOut(**row._mapping) for row in member_rows
+            )
         )
         relations = relations_for_page(db, tree.id, page.member_ids, page.delivered_ids)
 
@@ -698,7 +690,8 @@ def get_member(
     if public_only(db, tree, user):
         raise HTTPException(status_code=404, detail="Member not found")
     context.require_read_member(db, member_id)
-    return get_member_row(db, tree, member_id)
+    member = MemberOut.model_validate(get_member_row(db, tree, member_id))
+    return member_field_mask(db, context, member_id).one(member)
 
 
 @router.get(
@@ -724,7 +717,7 @@ def get_member_merge_preview(
     remove = get_member_row(db, tree, other)
     if keep.id == remove.id:
         raise HTTPException(status_code=400, detail="Cannot merge a member with itself")
-    return compute_member_merge_preview(db, tree, keep, remove)
+    return compute_member_merge_preview(db, tree, context, keep, remove)
 
 
 @router.patch("/members/{member_id}", response_model=MemberOut)
@@ -737,18 +730,15 @@ def update_member(
     db: Session = Depends(get_db),
 ):
     context.require_write_member(db, member_id, mode="edit")
-    if "image_data" in payload.model_fields_set:
-        # Changing the portrait needs Photos edit access (#1101); the editor
-        # resends an unchanged portrait with every save, which is fine.
-        current = db.get(Member, member_id)
-        if current is None or payload.image_data != current.image_data:
-            context.require_write_member(
-                db, member_id, mode="edit", domain="gallery"
-            )
+    payload = authorize_area_fields(
+        db, context, get_member_row(db, tree, member_id), payload
+    )
     result = update_member_service(
         db, tree=tree, user=user, member_id=member_id, payload=payload
     )
-    return MemberOut.model_validate(result.member)
+    return member_field_mask(db, context, member_id).one(
+        MemberOut.model_validate(result.member)
+    )
 
 
 @router.delete("/members/{member_id}", status_code=204)

@@ -16,6 +16,7 @@ import { useIsMobile } from "@/hooks/useMobile";
 import { useTranslation } from "react-i18next";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useMemberDetail } from "@/hooks/useMemberDetail";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
 import { useTaskStore } from "@/hooks/useTaskStore";
@@ -60,7 +61,7 @@ export const MemberSheet = ({
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet",
   });
-  const { removeMember, fetchMemberDetail, detailLoadedIds } = useMemberStore();
+  const { removeMember } = useMemberStore();
   const { refreshEvents, initialized: eventsInitialized } = useEventStore();
   const { refreshStories, initialized: storiesInitialized } = useStoryStore();
   const { refreshTasks, initialized: tasksInitialized } = useTaskStore();
@@ -84,7 +85,6 @@ export const MemberSheet = ({
   const [isUnsavedDialogOpen, setIsUnsavedDialogOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  const [isLoadingDetail, setIsLoadingDetail] = useState(false);
   // New members have no persisted, member-id-keyed sheet state yet (their temp
   // id is client-only), so their active tab lives in local component state.
   const [newMemberTab, setNewMemberTab] = useState<MemberSheetTab>("identity");
@@ -139,19 +139,12 @@ export const MemberSheet = ({
     workspaceId,
   ]);
 
-  // Fetch full member detail when the sheet opens for an existing member.
-  // Skip the spinner entirely when detail is already cached for this member.
-  useEffect(() => {
-    if (isOpen && member && !isNewMember) {
-      const alreadyLoaded = detailLoadedIds.has(member.id);
-      if (!alreadyLoaded) {
-        setIsLoadingDetail(true);
-      }
-      void fetchMemberDetail(member.id).finally(() =>
-        setIsLoadingDetail(false),
-      );
-    }
-  }, [isOpen, member?.id, isNewMember]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Fetch full member detail when the sheet opens for an existing member. The
+  // spinner is skipped when it is already up to date.
+  const detail = useMemberDetail(
+    member?.id,
+    isOpen && !!member && !isNewMember,
+  );
 
   // Defer secondary-domain stores until the sheet opens for an existing member.
   // Passing `|| !isOpen || isNewMember` makes the shared hook a no-op while the
@@ -371,7 +364,25 @@ export const MemberSheet = ({
 
         <div className="relative flex-1 overflow-hidden flex flex-col">
           <div className="px-4 pb-4 overflow-y-auto flex-1">
-            {isLoadingDetail && !isNewMember ? (
+            {detail.status === "failed" && (
+              <div
+                role="alert"
+                className="mb-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+              >
+                <CircleAlert className="size-4 shrink-0 text-destructive" />
+                <span className="min-w-0 flex-1">{t("detail-error")}</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={detail.retrying}
+                  onClick={() => void detail.retry()}
+                >
+                  {t("detail-retry")}
+                </Button>
+              </div>
+            )}
+            {detail.status === "loading" ? (
               <div className="flex items-center justify-center py-8 text-muted-foreground gap-2">
                 <Spinner className="size-5" />
                 <span className="text-sm">{t("loading-detail")}</span>
@@ -395,6 +406,7 @@ export const MemberSheet = ({
                 }}
                 activeTab={activeTab}
                 onTabChange={handleTabChange}
+                detailReady={detail.status === "ready"}
               />
             ) : (
               <ViewMode

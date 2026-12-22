@@ -71,7 +71,8 @@ def _provision_user(db: Session, userinfo: dict) -> User | None:
         userinfo.get("preferred_username") or email or userinfo.get("nickname") or subject
     )
     groups = userinfo.get("groups") or []
-    is_admin = settings.AUTHENTIK_ADMIN_GROUP in groups
+    admin_group = settings.AUTHENTIK_ADMIN_GROUP
+    is_admin = bool(admin_group) and admin_group in groups
 
     user = db.scalar(select(User).where(User.oauth_subject == subject))
     if user is None and email:
@@ -106,7 +107,7 @@ def _provision_user(db: Session, userinfo: dict) -> User | None:
             # removing a user from the group revokes admin on the very next login.
             # Local accounts matched by email are intentionally left untouched so
             # that local admin rights remain under local control.
-            if settings.AUTHENTIK_ADMIN_GROUP and user.auth_provider == "authentik":
+            if admin_group and user.auth_provider == "authentik":
                 user.is_admin = is_admin  # unconditional sync: grants AND revokes
     db.refresh(user)
     return user

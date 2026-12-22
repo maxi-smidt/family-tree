@@ -28,6 +28,7 @@ from app.schemas.section import (
 )
 from app.services.activity.activity import record_activity
 from app.services.event_bus import publish_workspace_event
+from app.services.members.member_visibility import member_field_mask
 from app.services.sections import (
     compute_section_preview,
     create_section,
@@ -232,10 +233,10 @@ def get_section_members(
     editing (#990); ``PUT .../members`` is a full replace, so the editor UI
     needs this to know what it's replacing."""
     section = _get_readable_section(db, tree, section_id, context)
-    return [
+    return member_field_mask(db, context).all(
         MemberSurfaceOut(**row._mapping)
         for row in section_member_rows(db, tree, section)
-    ]
+    )
 
 
 @router.get("/{section_id}/dependents", response_model=SectionDependents)

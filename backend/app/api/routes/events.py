@@ -24,12 +24,13 @@ from app.schemas.content import (
     EventUpdate,
     LinksSet,
 )
-from app.services.activity.activity import event_delete_snapshot, record_activity
+from app.services.activity.activity import record_activity
 from app.services.documents.content_links import (
     replace_document_links,
     replace_member_links,
 )
 from app.services.event_bus import publish_workspace_event
+from app.services.events import delete_event_with_undo
 from app.services.media.storage_usage import check_workspace_quota
 from app.services.provenance import origin_section
 from app.services.unit_of_work import UnitOfWork
@@ -56,29 +57,41 @@ def _get_event(
     return event
 
 
-def _document_ids(db: Session, event_id: str) -> list[str]:
+def _document_ids(
+    db: Session, context: WorkspaceAccessContext, event_id: str
+) -> list[str]:
     return list(
         db.scalars(
             select(EventDocumentLink.document_id).where(
-                EventDocumentLink.event_id == event_id
+                EventDocumentLink.event_id == event_id,
+                *context.readable_content(
+                    ContentType.DOCUMENT, EventDocumentLink.document_id
+                ),
             )
         ).all()
     )
 
 
-def _event_out(db: Session, event: Event) -> EventOut:
+def _event_out(
+    db: Session, context: WorkspaceAccessContext, event: Event
+) -> EventOut:
     return EventOut.model_validate(event).model_copy(
-        update={"document_ids": _document_ids(db, event.id)}
+        update={"document_ids": _document_ids(db, context, event.id)}
     )
 
 
-def _events_out(db: Session, events: list[Event]) -> list[EventOut]:
+def _events_out(
+    db: Session, context: WorkspaceAccessContext, events: list[Event]
+) -> list[EventOut]:
     if not events:
         return []
     event_ids = [e.id for e in events]
     rows = db.execute(
         select(EventDocumentLink.event_id, EventDocumentLink.document_id).where(
-            EventDocumentLink.event_id.in_(event_ids)
+            EventDocumentLink.event_id.in_(event_ids),
+            *context.readable_content(
+                ContentType.DOCUMENT, EventDocumentLink.document_id
+            ),
         )
     ).all()
     doc_map: dict[str, list[str]] = {}
@@ -105,7 +118,7 @@ def list_events(
         filters.append(content_filter)
     statement = select(Event).where(*filters).order_by(Event.created_at, Event.id)
     events = db.scalars(apply_pagination(statement, pagination)).all()
-    return _events_out(db, list(events))
+    return _events_out(db, context, list(events))
 
 
 @router.get("/links", response_model=list[EventLinkOut])
@@ -175,7 +188,7 @@ def create_event(
             )
         )
     db.refresh(event)
-    return _event_out(db, event)
+    return _event_out(db, context, event)
 
 
 @router.patch("/{event_id}", response_model=EventOut)
@@ -214,7 +227,7 @@ def update_event(
             )
         )
     db.refresh(event)
-    return _event_out(db, event)
+    return _event_out(db, context, event)
 
 
 @router.delete("/{event_id}", status_code=204)
@@ -227,17 +240,7 @@ def delete_event(
 ):
     event = _get_event(db, tree, event_id, context)
     with UnitOfWork(db) as uow:
-        record_activity(
-            db,
-            workspace_id=tree.id,
-            actor=user,
-            action="delete",
-            target_type="event",
-            target_id=event.id,
-            target_label=event.event_type,
-            details=event_delete_snapshot(db, event),
-        )
-        db.delete(event)
+        delete_event_with_undo(db, tree=tree, user=user, event=event)
         uow.after_commit(
             lambda: publish_workspace_event(
                 db, tree, "activity.entry_added", {"workspace_id": tree.id}
@@ -315,6 +318,7 @@ def set_documents(
             parent_fk=EventDocumentLink.event_id,
             parent_id=event_id,
             tree=tree,
+            context=context,
             document_ids=payload.document_ids,
         )
         record_activity(

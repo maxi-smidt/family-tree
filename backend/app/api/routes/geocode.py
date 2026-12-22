@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import (
     get_readable_workspace,
+    get_workspace_access_write,
     get_writable_workspace,
     require_domain,
 )
@@ -22,6 +23,7 @@ from app.services.media.geocoding import (
     search_candidates,
     set_override,
 )
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 router = APIRouter(
     prefix="/workspaces/{workspace_id}/geocode",
@@ -54,13 +56,15 @@ def geocode_preview(
 def geocode_override(
     payload: GeocodeOverrideRequest,
     _tree: Workspace = Depends(get_writable_workspace),
+    context: WorkspaceAccessContext = Depends(get_workspace_access_write),
     db: Session = Depends(get_db),
 ):
     """Store a manual correction for an unresolved (or misresolved) location.
 
-    Mutates the global geocode cache, so this requires write access to the
-    tree the request came from — not just read access.
+    Mutates the global geocode cache, so this requires Edit on Events (and
+    the map) in the tree the request came from — not just read access.
     """
+    context.require_write_area("events")
     return set_override(db, payload.query, payload.lat, payload.lon, payload.display_name)
 
 

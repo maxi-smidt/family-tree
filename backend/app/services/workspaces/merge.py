@@ -22,13 +22,17 @@ organization and the requester's personal configuration. Scoped grants and
 other collaborators' saved views are deliberately *not* copied — like
 workspace membership, they grant other people access, and a merge/duplicate
 result is owned solely by the requesting user until they choose to share it.
+
+Areas hidden from the requester in a source tree are left out of the copy:
+their records, whatever refers to them, and people's notes and portraits
+when Stories or Photos are hidden.
 """
 
 from __future__ import annotations
 
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import inspect, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import role_for
@@ -46,6 +50,7 @@ from app.services.members.member_clone import (
     member_key,
     member_name_key,
 )
+from app.services.members.member_visibility import member_field_mask
 from app.services.system.job_service import ProgressCallback
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.merge_copy import (
@@ -60,18 +65,43 @@ from app.services.workspaces.merge_copy import (
     copy_stories,
     copy_tasks,
 )
-from app.services.workspaces.visibility import resolve_access_context
+from app.services.workspaces.visibility import (
+    WorkspaceAccessContext,
+    resolve_access_context,
+)
 from app.services.workspaces.workspace_state import mark_workspace_opened
 
 MemberIdMap = dict[str, str]
 
 
-def _require_readable(db: Session, user: User, workspace_id: str) -> Workspace:
+def _require_readable(
+    db: Session, user: User, workspace_id: str
+) -> tuple[Workspace, WorkspaceAccessContext]:
     tree = db.get(Workspace, workspace_id)
     if tree is None or role_for(db, tree, user) is None:
         raise NotFoundError("Source tree not found")
-    resolve_access_context(db, tree, user).require_full_workspace_read()
-    return tree
+    access = resolve_access_context(db, tree, user)
+    access.require_full_workspace_read()
+    return tree, access
+
+
+def _readable_members(
+    db: Session, tree: Workspace, access: WorkspaceAccessContext
+) -> list[Member]:
+    """A source tree's people as the requester sees them.
+
+    Notes and portraits hidden from the requester are blanked on detached
+    copies, so matching, conflicts and cloning never meet the real values.
+    """
+    mask = member_field_mask(db, access)
+    columns = [c.key for c in inspect(Member).mapper.column_attrs]
+    members: list[Member] = []
+    for member in db.scalars(select(Member).where(Member.workspace_id == tree.id)):
+        if blanks := mask.blanks(member.id):
+            values = {column: getattr(member, column) for column in columns}
+            member = Member(**{**values, **blanks})
+        members.append(member)
+    return members
 
 
 def require_merge_sources(
@@ -98,17 +128,11 @@ def compute_merge_preview(
     source_b_id: str | None,
 ) -> WorkspaceMergePreview:
     """Compute a merge preview without touching the database."""
-    tree_a = _require_readable(db, user, source_a_id)
-    tree_b = _require_readable(db, user, source_b_id) if source_b_id else None
+    source_a = _require_readable(db, user, source_a_id)
+    source_b = _require_readable(db, user, source_b_id) if source_b_id else None
 
-    members_a: list[Member] = list(
-        db.scalars(select(Member).where(Member.workspace_id == tree_a.id))
-    )
-    members_b: list[Member] = (
-        list(db.scalars(select(Member).where(Member.workspace_id == tree_b.id)))
-        if tree_b
-        else []
-    )
+    members_a = _readable_members(db, *source_a)
+    members_b = _readable_members(db, *source_b) if source_b else []
 
     total_members = len(members_a) + len(members_b)
 
@@ -318,9 +342,9 @@ def merge_trees(
         if progress_cb is not None:
             progress_cb(pct)
 
-    tree_a = _require_readable(db, user, source_a_id)
-    tree_b = _require_readable(db, user, source_b_id) if source_b_id else None
-    sources = [t for t in (tree_a, tree_b) if t is not None]
+    source_a = _require_readable(db, user, source_a_id)
+    source_b = _require_readable(db, user, source_b_id) if source_b_id else None
+    sources = [s for s in (source_a, source_b) if s is not None]
 
     res_index = _build_resolution_index(resolutions)
 
@@ -335,19 +359,20 @@ def merge_trees(
     mark_workspace_opened(db, new_tree.id, user.id)
     _progress(10)
 
-    members_a = list(db.scalars(select(Member).where(Member.workspace_id == tree_a.id)))
-    members_b = (
-        list(db.scalars(select(Member).where(Member.workspace_id == tree_b.id)))
-        if tree_b
-        else []
-    )
+    members_a = _readable_members(db, *source_a)
+    members_b = _readable_members(db, *source_b) if source_b else []
     member_map = _merge_members(db, new_tree.id, members_a, members_b, res_index)
 
     # Members must exist before relations/diseases/links reference them.
     db.flush()
     _progress(50)
 
-    ctx = MergeContext(new_tree_id=new_tree.id, sources=sources, member_map=member_map)
+    ctx = MergeContext(
+        new_tree_id=new_tree.id,
+        sources=[tree for tree, _ in sources],
+        member_map=member_map,
+        access={tree.id: access for tree, access in sources},
+    )
 
     copy_sections(db, ctx)
     copy_saved_views(db, ctx, user.id)

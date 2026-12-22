@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { Story, StoryInput } from "@/types/story";
 import { MultiSelect } from "@/components/ui/multi-select";
 import { useTranslation } from "react-i18next";
-import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
+import { useGuardedClose } from "@/hooks/useGuardedClose";
 import { birthNameContext, getMemberOptions } from "@/utils/memberUtils";
 import { DocumentLinkField } from "./DocumentLinkField";
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
@@ -89,12 +89,19 @@ export const StoryDialog = ({
     initialSnapshot !== null &&
     (formData.title !== initialSnapshot.formData.title ||
       formData.content !== initialSnapshot.formData.content ||
+      (formData.date ?? null) !== (initialSnapshot.formData.date ?? null) ||
       JSON.stringify(selectedMemberIds) !==
         JSON.stringify(initialSnapshot.selectedMemberIds) ||
       JSON.stringify(selectedDocumentIds) !==
         JSON.stringify(initialSnapshot.selectedDocumentIds));
 
-  const save = useCallback(async (): Promise<boolean> => {
+  const isComplete = !!formData.title && selectedMemberIds.length > 0;
+
+  const persist = useCallback(async (): Promise<boolean> => {
+    if (!isComplete) {
+      toast.error(i18n.t("unsaved-changes.incomplete"));
+      return false;
+    }
     setSubmitting(true);
     try {
       if (story) {
@@ -118,6 +125,7 @@ export const StoryDialog = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     story,
+    isComplete,
     formData,
     selectedMemberIds,
     selectedDocumentIds,
@@ -125,6 +133,10 @@ export const StoryDialog = ({
     updateStory,
     onOpenChange,
   ]);
+
+  const { save, guardClose } = useGuardedClose({ isDirty, save: persist });
+  const handleOpenChange = (next: boolean) =>
+    next ? onOpenChange(true) : guardClose(() => onOpenChange(false));
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -134,14 +146,12 @@ export const StoryDialog = ({
     void save();
   };
 
-  useUnsavedGuard("story", isDirty, save);
-
   const memberOptions = getMemberOptions(members, (name, gender) =>
     i18n.t("common.nee", { name, context: birthNameContext(gender) }),
   );
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-150 max-h-[80vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>{story ? t("title-edit") : t("title-add")}</DialogTitle>
@@ -218,7 +228,7 @@ export const StoryDialog = ({
               type="button"
               variant="outline"
               size="sm"
-              onClick={() => onOpenChange(false)}
+              onClick={() => handleOpenChange(false)}
             >
               {t("cancel")}
             </Button>
@@ -226,9 +236,7 @@ export const StoryDialog = ({
               type="submit"
               shortcut="save"
               size="sm"
-              disabled={
-                submitting || !formData.title || selectedMemberIds.length === 0
-              }
+              disabled={submitting || !isComplete}
             >
               {story ? t("update") : t("add")}
             </Button>

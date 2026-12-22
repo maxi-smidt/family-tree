@@ -28,16 +28,13 @@ from app.services.media.storage import (
     ImageTooLarge,
     UnsupportedImageType,
     delete_media,
+    is_data_url,
     process_image_field,
 )
 from app.services.media.storage_usage import check_media_quota
 from app.services.media.visibility import require_read_media
 from app.services.members.member_access import get_member
-from app.services.members.member_vitals import (
-    event_updates_allowed,
-    sync_parent_slots,
-    sync_vital_event,
-)
+from app.services.members.member_vitals import sync_parent_slots, sync_vital_event
 from app.services.system.settings_service import get_media_limits
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.visibility import resolve_access_context
@@ -61,6 +58,7 @@ def update_member(
     itself is committed.
     """
     member = get_member(db, tree, member_id)
+    context = resolve_access_context(db, tree, user)
     changes = payload.model_dump(exclude_unset=True)
     paternal_changed = "paternal_parent_id" in changes
     maternal_changed = "maternal_parent_id" in changes
@@ -70,7 +68,7 @@ def update_member(
     if "image_data" in changes:
         image_url = changes["image_data"]
         if image_url and image_url.startswith(f"{MEDIA_URL_PREFIX}/{tree.id}/"):
-            require_read_media(db, resolve_access_context(db, tree, user), image_url)
+            require_read_media(db, context, image_url)
         try:
             new_url = process_image_field(
                 tree.id,
@@ -82,7 +80,10 @@ def update_member(
         except (UnsupportedImageType, ValueError) as exc:
             raise InvalidInputError(str(exc)) from exc
         changes["image_data"] = new_url
-        if new_url and new_url.startswith(MEDIA_URL_PREFIX):
+        # Only a data URL is written to disk here. A media URL points at a file
+        # that already exists (the current portrait, a gallery image) and must
+        # neither count against the quota nor be cleaned up below.
+        if is_data_url(image_url):
             new_image_url = new_url
 
     # Check media quota for the new image (write-then-verify: file already on
@@ -96,36 +97,46 @@ def update_member(
     with UnitOfWork(db) as uow:
         # Capture before-state for diff details (skip noisy positional/internal fields).
         before = {k: getattr(member, k) for k in changes if k not in _DIFF_SKIP_FIELDS}
+        previous_birth = (member.date_of_birth, member.birthplace)
+        previous_death = (member.date_of_death, member.cemetery)
         for key, value in changes.items():
             setattr(member, key, value)
         if paternal_changed or maternal_changed:
             sync_parent_slots(
                 db,
                 tree,
+                context,
                 member,
                 paternal_changed,
                 paternal_parent_id,
                 maternal_changed,
                 maternal_parent_id,
             )
-        vital_events_changed = event_updates_allowed(db, tree, user) and (
-            "date_of_birth" in changes
-            or "date_of_death" in changes
-            or "birthplace" in changes
-            or "cemetery" in changes
+        # The member fields above are already mutated by the setattr loop, so the
+        # current date/place reflect this save even when only one of the pair
+        # (e.g. birthplace without a date change) was actually sent.
+        birth_event_changed = sync_vital_event(
+            db,
+            tree,
+            member,
+            "birth",
+            member.date_of_birth,
+            member.birthplace,
+            user=user,
+            previous_date=previous_birth[0],
+            previous_location=previous_birth[1],
         )
-        if vital_events_changed:
-            # member fields above are already mutated by the setattr loop, so the
-            # current date/place reflect this save even when only one of the pair
-            # (e.g. birthplace without a date change) was actually sent.
-            if "date_of_birth" in changes or "birthplace" in changes:
-                sync_vital_event(
-                    db, tree, member, "birth", member.date_of_birth, member.birthplace
-                )
-            if "date_of_death" in changes or "cemetery" in changes:
-                sync_vital_event(
-                    db, tree, member, "death", member.date_of_death, member.cemetery
-                )
+        death_event_changed = sync_vital_event(
+            db,
+            tree,
+            member,
+            "death",
+            member.date_of_death,
+            member.cemetery,
+            user=user,
+            previous_date=previous_death[0],
+            previous_location=previous_death[1],
+        )
         after = {k: getattr(member, k) for k in before}
         diff_details: dict | None = None
         changed = {
@@ -162,7 +173,7 @@ def update_member(
                 {"workspace_id": tree.id, "domain": "member"},
             )
         )
-        if vital_events_changed:
+        if birth_event_changed or death_event_changed:
             uow.after_commit(
                 lambda: publish_workspace_event(
                     db,

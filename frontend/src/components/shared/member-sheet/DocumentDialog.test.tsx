@@ -616,12 +616,16 @@ describe("DocumentDialog", () => {
     expect(
       screen.queryByRole("link", { name: matriculaUrl }),
     ).not.toBeInTheDocument();
+    // Saving takes along the link that is still in its fields, once.
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(addDocument).toHaveBeenCalledWith(
         expect.anything(),
         [],
-        expect.objectContaining({ addedFiles: [], addedLinks: [] }),
+        expect.objectContaining({
+          addedFiles: [],
+          addedLinks: [expect.objectContaining({ url: matriculaUrl })],
+        }),
         expect.any(Function),
       ),
     );

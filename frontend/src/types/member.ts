@@ -72,6 +72,12 @@ export interface Member {
   };
   relations?: Relation[];
   diseases?: Disease[];
+  /**
+   * Whether the fields only `GET /members/{id}` returns (`additionalData`,
+   * `adopted`, `diseases`) were loaded. Without it they are placeholders, not
+   * values.
+   */
+  hasDetail?: boolean;
   // Only set for members loaded from a virtual view.
   sourceWorkspaceId?: string;
   sourceWorkspaceName?: string;
@@ -189,8 +195,8 @@ export interface MemberUpdate {
   baptismalName?: string | null;
   lastName?: string;
   maidenName?: string | null;
-  imageData?: string;
-  dateOfBirth?: string;
+  imageData?: string | null;
+  dateOfBirth?: string | null;
   dateOfDeath?: string | null;
   deceased?: boolean;
   adopted?: boolean;

@@ -39,6 +39,16 @@ from app.services.workspaces.public_links import resolve_public_grant_for_read
 
 PUBLIC_PRINCIPAL = "public"
 
+# The share area each kind of content belongs to (#1101).
+CONTENT_AREAS: dict[ContentType, str] = {
+    ContentType.EVENT: "events",
+    ContentType.STORY: "stories",
+    ContentType.DOCUMENT: "sources",
+    ContentType.GALLERY_IMAGE: "gallery",
+    ContentType.TASK: "tasks",
+    ContentType.DISEASE: "diseases",
+}
+
 
 @dataclass(frozen=True)
 class WorkspaceAccessContext:
@@ -48,6 +58,9 @@ class WorkspaceAccessContext:
     principal: str  # a user id, or PUBLIC_PRINCIPAL
     is_owner_or_admin: bool
     grants: tuple[Grant, ...] = field(default_factory=tuple)
+    # Reached through the tree's public link only: reading is not narrowed to
+    # sections, but the caller is no member of the tree.
+    via_public: bool = False
 
     @property
     def unrestricted(self) -> bool:
@@ -70,8 +83,12 @@ class WorkspaceAccessContext:
         return self.scoped_section_ids
 
     def require_full_workspace_read(self) -> None:
-        """Authorize an operation that cannot return a section-filtered result."""
-        if not self.unrestricted:
+        """Authorize an operation that cannot return a section-filtered result.
+
+        A public link shows a reduced version of the tree, so it never
+        authorizes the whole of it.
+        """
+        if self.via_public or not self.unrestricted:
             raise AccessDeniedError("Workspace-wide access is required")
 
     # -- read: sections/content -------------------------------------------
@@ -147,6 +164,31 @@ class WorkspaceAccessContext:
                 or_(*conditions),
             )
         )
+
+    def hides_area(self, area: str) -> bool:
+        """Whether every grant this principal holds hides ``area``."""
+        return (
+            not self.is_owner_or_admin
+            and bool(self.grants)
+            and all(area in g.restrictions for g in self.grants)
+        )
+
+    def readable_content(
+        self, content_type: ContentType, id_column: ColumnElement
+    ) -> list[ColumnElement]:
+        """WHERE clauses keeping only readable content of ``content_type``.
+
+        Unlike ``content_filter`` this also covers the coarse "every grant
+        hides the area" case that ``require_domain`` handles for a route of
+        its own, so it is safe wherever one area's rows are read as part of
+        something else (an export, a copy, another record's links).
+        ``id_column`` may be a foreign key onto the content.
+        """
+        area = CONTENT_AREAS[content_type]
+        if self.hides_area(area):
+            return [id_column.in_(())]
+        condition = self.content_filter(content_type, id_column, domain=area)
+        return [] if condition is None else [condition]
 
     def can_read_content_record(
         self, db: Session, content_type: ContentType, content_id: str
@@ -224,6 +266,15 @@ class WorkspaceAccessContext:
     ) -> None:
         if not self.can_write_scope(section_id, domain=domain):
             raise AccessDeniedError("Read-only access to this section")
+
+    def require_write_area(self, area: str) -> None:
+        """Authorize work in ``area`` before it belongs to any one section:
+        Edit in the whole tree or in at least one section is enough."""
+        if self.is_owner_or_admin or any(
+            self.can_write_scope(g.section_id, domain=area) for g in self.grants
+        ):
+            return
+        raise AccessDeniedError("Read-only access to this area")
 
     def require_write_content(
         self,
@@ -334,7 +385,7 @@ def resolve_access_context(
         # to no access rather than raising from inside a read-side helper.
         return WorkspaceAccessContext(tree.id, principal, False)
     if grant.section_id is None:
-        return WorkspaceAccessContext(tree.id, principal, True)
+        return WorkspaceAccessContext(tree.id, principal, True, via_public=True)
     public_grant = Grant(
         id=f"public:{grant.id}", section_id=grant.section_id, role="viewer"
     )

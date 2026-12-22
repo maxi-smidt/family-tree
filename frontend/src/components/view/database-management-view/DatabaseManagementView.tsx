@@ -42,6 +42,8 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { shortcutLabel } from "@/lib/keyboardShortcuts";
 import { Workspace } from "@/types/workspace";
+import { canRenameTree } from "@/utils/accessLevels";
+import { useHiddenAreasNote } from "@/hooks/useHiddenAreasNote";
 import { ViewLayout } from "@/components/layout/ViewLayout";
 
 export const DatabaseManagementView = () => {
@@ -60,6 +62,7 @@ export const DatabaseManagementView = () => {
     exportGedcom,
     importGedcom,
   } = useWorkspaceManager();
+  const hiddenAreasNote = useHiddenAreasNote();
   const [isImporting, setIsImporting] = useState(false);
   const importPct = useJobStore((s) => s.activeJobPct);
 
@@ -73,6 +76,7 @@ export const DatabaseManagementView = () => {
   const [passwordDialogState, setPasswordDialogState] = useState<{
     isOpen: boolean;
     mode: "export" | "import";
+    tree?: Workspace;
     resolve: (password: string | null | undefined) => void;
   } | null>(null);
   const [editingDatabaseId, setEditingDatabaseId] = useState<string | null>(
@@ -80,9 +84,9 @@ export const DatabaseManagementView = () => {
   );
   const [editingName, setEditingName] = useState("");
 
-  const askPassword = (mode: "export" | "import") => {
+  const askPassword = (mode: "export" | "import", tree?: Workspace) => {
     return new Promise<string | null | undefined>((resolve) => {
-      setPasswordDialogState({ isOpen: true, mode, resolve });
+      setPasswordDialogState({ isOpen: true, mode, tree, resolve });
     });
   };
 
@@ -125,7 +129,7 @@ export const DatabaseManagementView = () => {
   };
 
   const handleExportDatabase = async (database: Workspace) => {
-    const password = await askPassword("export");
+    const password = await askPassword("export", database);
     if (password === undefined) return; // cancelled
     try {
       await exportDatabase(database, password || undefined);
@@ -153,6 +157,8 @@ export const DatabaseManagementView = () => {
   const handleExportGedcom = async (database: Workspace) => {
     try {
       await exportGedcom(database);
+      const note = hiddenAreasNote(database);
+      if (note) toast.info(note);
     } catch (err) {
       console.error(err);
       toast.error(t("toast-gedcom-export-error"));
@@ -263,7 +269,7 @@ export const DatabaseManagementView = () => {
             <Copy />
             {t("duplicate-button")}
           </DropdownMenuItem>
-          {database.role !== "viewer" && (
+          {canRenameTree(database) && (
             <DropdownMenuItem
               disabled={editingDatabaseId !== null}
               onSelect={() => handleStartRename(database)}
@@ -533,6 +539,7 @@ export const DatabaseManagementView = () => {
       <PasswordDialog
         isOpen={!!passwordDialogState?.isOpen}
         mode={passwordDialogState?.mode || "export"}
+        tree={passwordDialogState?.tree}
         onConfirm={(password) => {
           passwordDialogState?.resolve(password);
           setPasswordDialogState(null);
