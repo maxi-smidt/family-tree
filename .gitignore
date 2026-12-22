@@ -39,3 +39,5 @@ data
 .entire
 # Redis snapshots from local dev
 *.rdb
+# Personal mise overrides
+mise.local.toml
