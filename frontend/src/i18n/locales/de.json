@@ -120,29 +120,6 @@
       "cancel": "Abbrechen",
       "delete": "Löschen"
     },
-    "member-detail": {
-      "firstname": "Vorname",
-      "lastname": "Nachname",
-      "maiden": "Mädchenname",
-      "gender": "Geschlecht",
-      "dob": "Geburtsdatum",
-      "dod": "Sterbedatum",
-      "alive": "Am Leben",
-      "notes": "Notizen / Biografie",
-      "locations": "Orte",
-      "birthplace": "Geburtsort",
-      "hometown": "Heimatstadt",
-      "cemetery": "Friedhof",
-      "family-relations": "Familiäre Beziehungen",
-      "paternal-parent": "Vater",
-      "maternal-parent": "Mutter",
-      "children": "Kinder",
-      "siblings": "Geschwister",
-      "life-events": "Lebensereignisse",
-      "stories": "Geschichten",
-      "diseases": "Genetische Erkrankungen",
-      "images": "Verlinkte Bilder"
-    },
     "hidden-areas": {
       "label": "Ausgeblendete Bereiche",
       "note": "Für dich ausgeblendete Bereiche von „{{name}}“ sind nicht enthalten: {{areas}}."
@@ -298,12 +275,12 @@
       "toast-error-name": "Bitte gib einen Namen für den neuen Arbeitsbereich an."
     },
     "tab-settings": {
-      "title": "Tabs anpassen",
-      "description": "Ordne Tabs per Drag-and-drop neu an und blende sie ein oder aus.",
+      "title": "Seitenleiste anpassen",
+      "description": "Ziehe Seiten, um sie zu sortieren, und blende aus, was du nicht brauchst.",
       "reset": "Auf Standard zurücksetzen",
       "toggle-visibility": "Sichtbarkeit umschalten",
       "drag-handle": "Zum Sortieren ziehen",
-      "last-tab-hint": "Mindestens ein Tab muss sichtbar bleiben."
+      "last-tab-hint": "Mindestens eine Seite muss sichtbar bleiben."
     }
   },
   "gallery-view": {
@@ -552,7 +529,7 @@
       "open": "Personen, Orte und Ereignisse suchen",
       "placeholder": "Personen, Orte, Ereignisse suchen",
       "title": "Suche",
-      "description": "Finde eine Person, einen Ort, ein Ereignis, einen Bereich, eine gespeicherte Ansicht oder ein Dokument (auch über den Text seiner Dateien) in diesem Arbeitsbereich, wechsle in einen anderen Arbeitsbereich oder springe zu einer Seite.",
+      "description": "Finde eine Person, einen Ort, ein Ereignis, einen Bereich, eine gespeicherte Ansicht oder ein Dokument (auch über den Text seiner Dateien) in diesem Arbeitsbereich, finde Personen in deinen anderen Arbeitsbereichen, wechsle in einen anderen Arbeitsbereich oder springe zu einer Seite.",
       "empty": "Nichts gefunden.",
       "people": "Personen",
       "places": "Orte",
@@ -574,7 +551,13 @@
       "documents-similar": "Dokumente (ähnliche Schreibweisen)",
       "document-file-page": "{{file}} · S. {{page}}",
       "document-matches_one": "{{count}} Treffer",
-      "document-matches_other": "{{count}} Treffer"
+      "document-matches_other": "{{count}} Treffer",
+      "searching": "Suche läuft…",
+      "people-in": "Personen in {{name}}",
+      "unnamed": "Person ohne Namen",
+      "nee": "geb. {{name}}",
+      "nee_male": "geb. {{name}}",
+      "nee_female": "geb. {{name}}"
     }
   },
   "list-view": {
@@ -683,15 +666,11 @@
       "born-field": "Geburtsdatum",
       "death-field": "Sterbedatum",
       "date-placeholder": "Datum auswählen",
-      "notes-field": "Notizen / Biografie",
+      "notes-field": "Biografie",
       "notes-placeholder": "Biographische Notizen, persönliche Geschichte oder andere Details hinzufügen…",
-      "notes-unavailable": "Die Notizen lassen sich bearbeiten, sobald die Details geladen sind.",
-      "paternal-parent-field": "Väterlicherseits",
-      "maternal-parent-field": "Mütterlicherseits",
-      "parent-placeholder": "Personen suchen…",
-      "parent-no-results": "Keine Personen gefunden",
+      "notes-unavailable": "Die Biografie kann bearbeitet werden, sobald die Details geladen sind.",
       "birthplace-field": "Geburtsort",
-      "hometown-field": "Heimatort / Aufgewachsen in",
+      "hometown-field": "Heimatort",
       "cemetery-field": "Friedhof",
       "location-placeholder": "Stadt, Region, Land…",
       "places-lived-field": "Wohnorte",
@@ -704,111 +683,48 @@
       "error-firstname-required": "Vorname ist erforderlich.",
       "error-lastname-required": "Nachname ist erforderlich.",
       "firstname-placeholder": "z. B. Jana",
-      "academic-title-field": "Akademischer / Ehrentitel",
+      "academic-title-field": "Titel",
       "academic-title-placeholder": "z. B. Dr., Prof., Dipl.-Ing.",
-      "tab-identity": "Identität",
-      "tab-life": "Leben",
-      "tab-relations": "Beziehungen",
-      "tab-records": "Einträge",
       "photos-field": "Fotos",
       "photos-add": "Foto hinzufügen",
       "photos-empty": "Noch keine Fotos mit dieser Person verknüpft.",
       "toast-success-photo-upload": "Foto hochgeladen und verknüpft.",
-      "toast-error-photo-upload": "Hochladen des Fotos fehlgeschlagen."
+      "toast-error-photo-upload": "Hochladen des Fotos fehlgeschlagen.",
+      "more-details": "Mehr Angaben",
+      "section-name": "Name",
+      "section-birth": "Geburt",
+      "section-death": "Tod",
+      "section-places": "Orte",
+      "section-biography": "Biografie",
+      "places-lived-remove": "Diesen Ort entfernen"
     },
     "view-mode": {
-      "firstname-item": "Vorname",
-      "middle-names-item": "Weitere Vornamen",
-      "baptismal-name-item": "Taufname",
-      "lastname-item": "Nachname",
-      "maiden-item": "Mädchenname",
-      "name-fallback": "Keine Angabe",
-      "gender-item": "Geschlecht",
-      "dob-item": "Geburtsdatum",
-      "dod-item": "Sterbedatum",
-      "dod-fallback": "lebt",
-      "notes-item": "Notizen / Biografie",
-      "linked-images": "Verlinkte Bilder",
-      "linked-images-fallback": "Noch keine Bilder mit dieser Person verlinkt.",
-      "life-events": "Lebensereignisse",
-      "no-events": "Keine Ereignisse erfasst",
-      "stories": "Geschichten",
-      "no-stories": "Noch nichts gespeichert",
-      "genetic-conditions": "Genetische Erkrankungen",
-      "no-conditions": "Keine Erkrankungen erfasst",
-      "documents": "Dokumente",
-      "locations-section": "Orte",
-      "birthplace-label": "Geburtsort",
-      "hometown-label": "Heimatort",
-      "cemetery-label": "Friedhof",
-      "dod-deceased-no-date": "Verstorben (Datum unbekannt)",
-      "academic-title-item": "Akademischer / Ehrentitel",
-      "tab-identity": "Identität",
-      "tab-life": "Leben",
-      "tab-records": "Einträge",
-      "research-tasks": "Recherche",
-      "no-research-tasks": "Keine Recherche-Aufgaben",
-      "family": "Familie",
-      "family-parents": "Eltern",
-      "family-partners": "Partner",
-      "family-children": "Kinder",
-      "family-siblings": "Geschwister",
-      "details-heading": "Details",
-      "relation": {
-        "parent": {
-          "male": "Vater",
-          "female": "Mutter",
-          "other": "Elternteil"
-        },
-        "child": {
-          "male": "Sohn",
-          "female": "Tochter",
-          "other": "Kind"
-        },
-        "sibling": {
-          "male": "Bruder",
-          "female": "Schwester",
-          "other": "Geschwister"
-        },
-        "spouse": {
-          "male": "Ehemann",
-          "female": "Ehefrau",
-          "other": "Ehepartner:in"
-        },
-        "partner": "Partner:in",
-        "former-partner": "Ehemalige:r Partner:in"
-      }
+      "facts": "Wichtigste Angaben",
+      "name": "Name",
+      "baptised-as": "getauft als {{name}}",
+      "born": "Geboren",
+      "died": "Gestorben",
+      "buried": "Begraben",
+      "places": "Orte",
+      "hometown": "Heimatort",
+      "biography": "Biografie"
     },
     "member-sheet": {
       "loading-detail": "Details werden geladen...",
-      "detail-error": "Einige Details, etwa die Notizen, konnten nicht geladen werden.",
+      "detail-error": "Einige Details, etwa die Biografie, konnten nicht geladen werden.",
       "detail-retry": "Erneut versuchen",
-      "edit-title": "Person bearbeiten",
-      "detail-title": "Person",
       "edit-description": "Bearbeite die Informationen der Person.",
       "detail-description": "Betrachte die Informationen über diese Person.",
       "presence-editing": "{{name}} bearbeitet gerade…",
       "saving": "Speichern…",
       "saved": "Gespeichert",
       "save-error": "Nicht gespeichert",
-      "create": "Mitglied erstellen",
-      "delete": "Löschen",
       "delete-confirm-title": "Person löschen",
       "delete-confirm-description": "Bist du sicher, dass diese Person gelöscht werden soll? Dies kann anschließend einige Sekunden lang rückgängig gemacht werden.",
       "delete-confirm-cancel": "Abbrechen",
       "delete-confirm-confirm": "Löschen",
       "show-less": "Weniger anzeigen",
-      "show-more": "Zeige {{count}} mehr",
       "events": {
-        "title": "Lebensereignisse",
-        "add": "Hinzufügen",
-        "no-events": "Keine Ereignisse gespeichert",
-        "delete-dialog": {
-          "title": "Ereignis löschen",
-          "description": "Bist du dir sicher, dass dieses Ereignis gelöscht werden soll? Diese Aktion kann nicht rückgängig gemacht werden.",
-          "cancel": "Abbrechen",
-          "delete": "Löschen"
-        },
         "dialog": {
           "error-save": "Das Ereignis konnte nicht gespeichert werden.",
           "title-edit": "Ereignis bearbeiten",
@@ -833,15 +749,6 @@
         }
       },
       "stories": {
-        "title": "Geschichten",
-        "add": "Hinzufügen",
-        "no-stories": "Noch nichts gespeichert",
-        "delete-dialog": {
-          "title": "Eintrag löschen",
-          "description": "Bist du dir sicher, dass dieser Eintrag gelöscht werden soll? Diese Aktion kann nicht rückgängig gemacht werden.",
-          "cancel": "Abbrechen",
-          "delete": "Löschen"
-        },
         "dialog": {
           "title-edit": "Eintrag bearbeiten",
           "title-add": "Eintrag hinzufügen",
@@ -1050,12 +957,14 @@
             "unknown": "Etwas ist schiefgelaufen."
           },
           "again": "Erneut transkribieren"
-        }
+        },
+        "edit": "Dokument bearbeiten",
+        "read": "Lesen",
+        "cited-for": "Beleg für {{facts}}"
       },
       "diseases": {
-        "title": "Genetische Erkrankungen",
+        "title": "Gesundheit",
         "add": "Hinzufügen",
-        "no-diseases": "Keine Erkrankungen erfasst",
         "delete-dialog": {
           "title": "Erkrankung löschen",
           "description": "Möchtest du diese Erkrankung wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -1091,7 +1000,12 @@
           "add": "Hinzufügen",
           "error-add": "Erkrankung konnte nicht hinzugefügt werden. Bitte versuchen Sie es erneut.",
           "error-update": "Erkrankung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut."
-        }
+        },
+        "count_one": "{{count}} Erkrankung",
+        "count_other": "{{count}} Erkrankungen",
+        "private": "privat",
+        "show": "Anzeigen",
+        "hide": "Ausblenden"
       },
       "tasks": {
         "title": "Recherche",
@@ -1123,10 +1037,26 @@
           "error-save": "Recherche-Aufgabe konnte nicht gespeichert werden"
         }
       },
-      "toggle-edit": "Bearbeiten",
-      "toggle-view": "Fertig",
+      "show-in-tree": "Im Stammbaum anzeigen",
       "close": "Schließen",
-      "back": "Zurück zum Stammbaum"
+      "back": "Zurück",
+      "mode": "Ansehen oder bearbeiten",
+      "mode-view": "Ansehen",
+      "mode-edit": "Bearbeiten",
+      "more": "Weitere Aktionen",
+      "show-on-map": "Auf der Karte anzeigen",
+      "copy-link": "Link kopieren",
+      "link-copied": "Link kopiert",
+      "link-copy-error": "Der Link konnte nicht kopiert werden.",
+      "delete-person": "Person löschen…",
+      "read-more": "Mehr lesen",
+      "tabs": {
+        "overview": "Übersicht",
+        "timeline": "Zeitleiste",
+        "media": "Quellen & Medien",
+        "research": "Recherche"
+      },
+      "show-branch": "Nur diesen Zweig zeigen"
     },
     "markdown-editor": {
       "toolbar-label": "Markdown-Formatierungsleiste",
@@ -1283,7 +1213,83 @@
         "remove": "Von dieser Angabe entfernen",
         "undo": "Änderung rückgängig",
         "error-remove": "Der Beleg konnte nicht entfernt werden."
+      },
+      "show-gaps": "Lücken anzeigen"
+    },
+    "new-relative": {
+      "title": {
+        "person": "Neue Person",
+        "parent": "Neuer Elternteil von {{name}}",
+        "partner": "Neue/r Partner/in von {{name}}",
+        "child": "Neues Kind von {{name}}",
+        "sibling": "Neues Geschwister von {{name}}"
+      },
+      "description": "Gib ein, was du weißt. Den Rest kannst du später ergänzen.",
+      "relationship-field": "Beziehung",
+      "other-parent-field": "Anderer Elternteil",
+      "other-parent-unknown": "Nicht bekannt",
+      "existing-field": "Schon im Stammbaum?",
+      "existing-placeholder": "Person auswählen…",
+      "existing-no-results": "Keine passende Person",
+      "connect-hint": {
+        "parent": "{{person}} wird als Elternteil von {{name}} verbunden.",
+        "partner": "{{person}} wird als Partner/in von {{name}} verbunden.",
+        "child": "{{person}} wird als Kind von {{name}} verbunden.",
+        "sibling": "{{person}} wird als Geschwister von {{name}} verbunden."
+      },
+      "connect": "Verbinden",
+      "connect-error": "Die beiden Personen konnten nicht verbunden werden.",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "save-and-add-another": "Speichern und weitere",
+      "added": "{{name}} hinzugefügt"
+    },
+    "family": {
+      "title": "Familie",
+      "edit-hint": "Beziehungen änderst du im Stammbaum. Zum Entfernen die Linie auswählen und Entf drücken.",
+      "edit-hint-phone": "Beziehungen änderst du im Stammbaum. Zum Entfernen brauchst du einen Computer.",
+      "parents": "Eltern",
+      "partners": "Partner:innen",
+      "children": "Kinder",
+      "siblings": "Geschwister",
+      "relation": {
+        "parent": {
+          "male": "Vater",
+          "female": "Mutter",
+          "other": "Elternteil"
+        },
+        "child": {
+          "male": "Sohn",
+          "female": "Tochter",
+          "other": "Kind"
+        },
+        "sibling": {
+          "male": "Bruder",
+          "female": "Schwester",
+          "other": "Geschwister"
+        },
+        "spouse": {
+          "male": "Ehemann",
+          "female": "Ehefrau",
+          "other": "Ehepartner:in"
+        },
+        "partner": "Partner:in",
+        "former-partner": "Ehemalige:r Partner:in"
       }
+    },
+    "timeline": {
+      "title": "Zeitleiste",
+      "add-story": "Geschichte hinzufügen",
+      "family": "Familie",
+      "family-hint": "Geburten und Todesfälle in der Familie zu Lebzeiten dieser Person",
+      "family-born": "{{relation}} {{name}} geboren",
+      "family-died": "{{relation}} {{name}} gestorben",
+      "empty": "Noch nichts erfasst."
+    },
+    "research": {
+      "gaps-title": "Angaben ohne Beleg",
+      "add-task": "Aufgabe hinzufügen",
+      "task-title": "Beleg finden: {{field}} von {{name}}"
     }
   },
   "tree-view": {
@@ -1299,26 +1305,18 @@
       "risk-indicator": "Mögliches genetisches Risiko von Eltern · Kein medizinischer Rat",
       "view-details": "Personendetails anzeigen",
       "edit-member": "Person bearbeiten",
-      "aria-node-label": "{{name}}, {{gender}}, {{dates}}",
-      "add-parent": "Elternteil hinzufügen",
-      "add-child": "Kind hinzufügen",
-      "add-left": "Verwandte Person links hinzufügen",
-      "add-right": "Verwandte Person rechts hinzufügen",
       "life-deceased-unknown": "Verstorben, Sterbedatum unbekannt",
       "task-indicator": "Hat offene Recherche-Aufgaben",
-      "born-short": "geb. {{date}}"
+      "born-short": "geb. {{date}}",
+      "add-relative": "Verwandte hinzufügen"
     },
     "canvas-label": "Stammbaum-Leinwand",
     "access-revoked": "\"{{name}}\" ist nicht mehr verfügbar – die Freigabe wurde möglicherweise aufgehoben oder der Arbeitsbereich gelöscht.",
     "search": {
-      "placeholder": "Mitglieder suchen…",
-      "no-results": "Keine Mitglieder gefunden",
-      "current-tree": "Aktueller Arbeitsbereich",
-      "other-workspaces": "Weitere zugängliche Arbeitsbereiche",
-      "other-workspaces-searching": "Weitere Arbeitsbereiche werden durchsucht…",
-      "open-other-tree": "{{tree}} öffnen und {{member}} anzeigen",
+      "placeholder": "Personen suchen…",
+      "no-results": "Niemand gefunden",
       "open-error": "Dieser Arbeitsbereich konnte nicht geöffnet werden – er ist möglicherweise nicht mehr mit dir geteilt.",
-      "unnamed": "Unbenanntes Mitglied",
+      "unnamed": "Person ohne Namen",
       "nee": "geb. {{name}}",
       "nee_male": "geb. {{name}}",
       "nee_female": "geb. {{name}}",
@@ -1333,40 +1331,28 @@
       "fit-view": "Sicht anpassen",
       "keyboard-navigation-hint": "Pfeiltasten zum Navigieren · Umschalt für größere Schritte",
       "minimap": "Übersichtskarte",
-      "show-minimap": "Übersichtskarte einblenden",
-      "hide-minimap": "Übersichtskarte ausblenden",
       "lock-canvas": "Leinwand sperren",
-      "unlock-canvas": "Leinwand entsperren",
-      "arrange-members": "Baum anordnen",
+      "arrange-members": "Baum anordnen…",
       "arrange-confirm-title": "Baum anordnen?",
       "arrange-confirm-description": "Das automatische Layout verschiebt die Personenkarten auf der Leinwand. Fortfahren?",
       "arrange-confirm-cancel": "Abbrechen",
       "arrange-confirm-confirm": "Anordnen",
-      "collapse-children": "Kinder einklappen",
-      "expand-children": "Kinder ausklappen",
       "expand-all-children": "Alle Kinder ausklappen",
       "add-person": "Person hinzufügen",
-      "remove-person": "Ausgewählte Person entfernen",
-      "select-relation": "Sichtbare Beziehungen",
-      "disable-quick-add": "Schnellhinzufügen deaktivieren",
-      "enable-quick-add": "Schnellhinzufügen aktivieren",
-      "disable-disease-mode": "Krankheitsmodus deaktivieren",
-      "enable-disease-mode": "Krankheitsmodus aktivieren",
       "enable-connection-mode": "Verbindung finden",
       "disable-connection-mode": "Verbindungssuche beenden",
       "connection-path-not-found": "Zwischen den ausgewählten Personen wurde kein Verbindungspfad gefunden.",
       "connection-path-partial": "Einige ausgewählte Personen sind nicht verbunden.",
       "enable-selection-mode": "Mehrere auswählen",
-      "disable-selection-mode": "Auswahl beenden",
       "export-image": "Stammbaum als Bild exportieren",
-      "focus-here": "Nachbarschaft auf diese Person fokussieren",
-      "depth-increase": "Nachbarschaftstiefe erhöhen",
-      "depth-decrease": "Nachbarschaftstiefe verringern",
-      "enable-task-indicators": "Offene Recherche-Aufgaben anzeigen",
-      "disable-task-indicators": "Offene Recherche-Aufgaben ausblenden",
-      "more-actions": "Weitere Aktionen",
-      "create-section-here": "Bereich hiervon erstellen",
-      "toolbar": "Werkzeuge"
+      "toolbar": "Werkzeuge",
+      "view": "Ansicht",
+      "show": "Im Stammbaum anzeigen",
+      "conditions": "Genetische Erkrankungen",
+      "open-tasks": "Offene Recherche-Aufgaben",
+      "relations": "Beziehungslinien",
+      "more-generations": "Mehr Generationen",
+      "fewer-generations": "Weniger Generationen"
     },
     "persistence": {
       "collapse-error": "Einklappstatus konnte nicht gespeichert werden. Der Stammbaum wurde wiederhergestellt.",
@@ -1387,10 +1373,21 @@
       "reset": "Ansicht zurücksetzen",
       "stale-error": "Diese Ansicht hat sich geändert. Setzen Sie sie zurück, um weiter zu erkunden."
     },
+    "placement": {
+      "hint": "Klicke, um {{name}} zu platzieren",
+      "keep-hint": "Esc behält den vorgeschlagenen Platz"
+    },
     "selection": {
       "selected-count": "{{count}} ausgewählt",
-      "clear": "Zurücksetzen",
-      "hint": "Klicke auf eine Person, um sie hinzuzufügen oder zu entfernen"
+      "clear": "Auswahl aufheben",
+      "hint": "Klicke Personen an oder ziehe über sie, um mehrere auszuwählen",
+      "actions": "Ausgewählte Personen",
+      "show-branch": "Nur diesen Zweig zeigen",
+      "collapse-children": "Kinder einklappen",
+      "expand-children": "Kinder ausklappen",
+      "create-section": "Bereich erstellen",
+      "remove": "Entfernen",
+      "done": "Fertig"
     },
     "connection": {
       "kinship": {
@@ -1503,13 +1500,18 @@
       "close": "Schließen",
       "view-profile": "Profil ansehen",
       "edit": "Bearbeiten",
-      "add-relative": "Angehörige hinzufügen",
-      "add-parent": "Elternteil hinzufügen",
-      "add-partner": "Partner:in hinzufügen",
-      "add-child": "Kind hinzufügen"
+      "add-relative": "Angehörige hinzufügen"
     },
     "mobile": {
       "add-person": "Person hinzufügen"
+    },
+    "add-relative": {
+      "parent": "Elternteil",
+      "partner": "Partner/in",
+      "child": "Kind",
+      "sibling": "Geschwister",
+      "parents-complete": "Beide Elternteile sind schon bekannt",
+      "parents-missing": "Füge zuerst einen Elternteil hinzu"
     }
   },
   "activity-view": {
@@ -2086,7 +2088,8 @@
     "gender": {
       "m": "männlich",
       "f": "weiblich",
-      "o": "anderes"
+      "o": "anderes",
+      "unset": "nicht angegeben"
     },
     "date-unknown": "unknown",
     "clear-date": "Datum löschen",
@@ -2216,7 +2219,9 @@
       "logout": "Abmelden",
       "settings": "Einstellungen",
       "role-admin": "Administrator",
-      "role-member": "Mitglied"
+      "role-member": "Mitglied",
+      "waiting_one": "{{count}} offene Anfrage",
+      "waiting_other": "{{count}} offene Anfragen"
     },
     "friends": {
       "title": "Freunde",
@@ -2580,7 +2585,6 @@
       "show-atlas": "Atlas",
       "show-streets": "Straßen",
       "fit-to-markers": "An Markierungen anpassen",
-      "show-in-tree": "Im Stammbaum anzeigen",
       "from": "ab",
       "until": "bis",
       "clear-filters": "Filter zurücksetzen",
@@ -2681,7 +2685,7 @@
       "both": "Beides (Anzeige + Original)"
     },
     "tabs": {
-      "section": "Tab-Layout"
+      "section": "Seitenleiste"
     },
     "two-factor": {
       "section": "Zwei-Faktor-Authentifizierung"
@@ -2754,39 +2758,20 @@
   },
   "workspace-nav": {
     "aria-label": "Arbeitsbereich-Navigation",
-    "expand": "Navigation einblenden",
-    "collapse": "Navigation ausblenden",
-    "explore": "Entdecken",
     "sections": "Bereiche",
-    "no-sections": "Noch keine Bereiche",
     "section-actions": "Aktionen für {{name}}",
     "share-section": "Bereich teilen",
     "rename": "Umbenennen",
     "delete": "Löschen",
     "saved-views": "Gespeicherte Ansichten",
-    "no-saved-views": "Noch keine gespeicherten Ansichten",
     "saved-view-actions": "Aktionen für {{name}}",
     "edit": "Bearbeiten",
     "duplicate": "Duplizieren",
     "duplicate-name": "{{name}} (Kopie)",
     "duplicate-error": "Die gespeicherte Ansicht konnte nicht dupliziert werden.",
-    "search": {
-      "placeholder": "Diesen Arbeitsbereich durchsuchen…",
-      "clear": "Suche löschen",
-      "searching": "Suche läuft…",
-      "error": "Suche fehlgeschlagen — bitte erneut versuchen.",
-      "no-results": "Keine Mitglieder gefunden",
-      "unnamed": "Unbenanntes Mitglied",
-      "nee": "geb. {{name}}",
-      "nee_male": "geb. {{name}}",
-      "nee_female": "geb. {{name}}",
-      "unassigned": "Ohne Bereich",
-      "show-more": "Mehr anzeigen",
-      "loading-more": "Wird geladen…"
-    },
     "create-section": {
       "title": "Bereich erstellen",
-      "description": "Bereiche organisieren nur den Arbeitsbereich — beim Erstellen werden nie Personen, Beziehungen, Medien oder Dokumente kopiert, verschoben oder gelöscht.",
+      "description": "Ein Bereich ist eine Gruppe von Personen, die du einzeln teilen kannst, zum Beispiel mit einer Seite der Familie. Alle bleiben im Stammbaum; nichts wird kopiert oder verschoben.",
       "name-label": "Name",
       "seed-label": "Mit einer Person starten (optional)",
       "seed-placeholder": "Person auswählen…",
@@ -2836,30 +2821,31 @@
       "deleting": "Wird gelöscht…"
     },
     "saved-view-form": {
-      "title-create": "Gespeicherte Ansicht erstellen",
+      "title-create": "Ansicht speichern",
       "title-edit": "Gespeicherte Ansicht bearbeiten",
-      "description": "Eine gespeicherte Ansicht speichert eine Fokusperson, enthaltene Bereiche und die Traversierungstiefe — sie ist nur eine gespeicherte Sichtweise auf die kanonischen Daten dieses Arbeitsbereichs, keine Kopie davon.",
+      "description": "Eine gespeicherte Ansicht merkt sich, welcher Teil des Stammbaums gezeigt wird, damit du dorthin zurückkehren kannst. Sie ist keine Kopie: Änderungen an Personen gelten überall.",
       "name-label": "Name",
-      "focus-label": "Fokusperson",
+      "focus-label": "Wessen Zweig",
       "focus-placeholder": "Person auswählen…",
       "focus-no-results": "Keine passenden Mitglieder",
-      "sections-label": "Enthaltene Bereiche",
+      "sections-label": "Gezeigte Bereiche",
       "no-sections": "Noch keine Bereiche — diese Ansicht deckt den gesamten Arbeitsbereich ab.",
-      "ancestor-depth-label": "Vorfahrentiefe",
-      "descendant-depth-label": "Nachkommentiefe",
+      "ancestor-depth-label": "Generationen nach oben",
+      "descendant-depth-label": "Generationen nach unten",
       "include-partners-label": "Partner einschließen",
       "stale-conflict": "Diese Ansicht wurde an anderer Stelle geändert, seit du sie geöffnet hast. Schließe und öffne sie erneut, um die aktuelle Version vor dem Speichern zu sehen.",
       "create-error": "Die gespeicherte Ansicht konnte nicht erstellt werden.",
       "edit-error": "Die gespeicherte Ansicht konnte nicht gespeichert werden.",
       "cancel": "Abbrechen",
-      "create": "Erstellen",
       "save": "Speichern",
-      "scope-label": "Anzeigen",
+      "scope-label": "Aus",
       "scope-workspace": "Ganzer Arbeitsbereich",
       "scope-sections": "Ausgewählte Bereiche",
       "sections-required": "Wähle mindestens einen Bereich oder zeige den ganzen Arbeitsbereich.",
-      "all-ancestors": "Alle Generationen nach oben",
-      "all-descendants": "Alle Generationen nach unten"
+      "all-ancestors": "Alle Vorfahren",
+      "all-descendants": "Alle Nachkommen",
+      "branch-of": "Zweig von {{name}}",
+      "options": "Was gezeigt wird"
     },
     "delete-saved-view": {
       "title": "\"{{name}}\" löschen?",
@@ -2897,7 +2883,22 @@
       "added": "Hinzugefügt"
     },
     "whole-family": "Ganze Familie",
-    "open-menu": "Ansicht: {{name}} — Abschnitte und gespeicherte Ansichten"
+    "open-menu": "Ansicht: {{name}} — Bereiche und gespeicherte Ansichten",
+    "branch-of": "Zweig von {{name}}",
+    "save-this-view": "Diese Ansicht speichern",
+    "show-whole-family": "Ganze Familie zeigen",
+    "sections-hint": "Gruppen von Personen, die du einzeln teilen kannst.",
+    "saved-views-hint": "Teile des Stammbaums, zu denen du zurückkehren willst. Nur du siehst sie.",
+    "saved-views-how": "Teile des Stammbaums, zu denen du zurückkehren willst. Wähle eine Person, dann „Nur diesen Zweig zeigen“ und „Diese Ansicht speichern“.",
+    "search": {
+      "clear": "Suche löschen",
+      "searching": "Suche läuft…",
+      "no-results": "Keine Mitglieder gefunden",
+      "unnamed": "Unbenanntes Mitglied",
+      "nee": "geb. {{name}}",
+      "nee_male": "geb. {{name}}",
+      "nee_female": "geb. {{name}}"
+    }
   },
   "identity-links-view": {
     "title": "Identitätsverknüpfungen",

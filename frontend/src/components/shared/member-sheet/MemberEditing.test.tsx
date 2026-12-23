@@ -22,7 +22,8 @@ import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { WorkspaceService } from "@/services/WorkspaceService";
 import { ListView } from "@/components/view/list-view/ListView";
 import type { MemberDB, MemberUpdate, RelationDB } from "@/types/member";
-import { MemberSheet } from "./MemberSheet";
+import { openMember } from "@/utils/openMember";
+import PersonPanel from "./PersonPanel";
 
 vi.mock("@/services/WorkspaceService");
 vi.mock("sonner", () => ({
@@ -160,33 +161,33 @@ beforeEach(async () => {
   await useMemberStore.getState().refreshMembers();
 });
 
-const Sheet = ({ onClose = () => {} }: { onClose?: () => void }) => {
-  const members = useMemberStore((s) => s.members);
-  return (
-    <MemberSheet
-      isOpen
-      onClose={onClose}
-      member={members.find((m) => m.id === "anna") ?? null}
-      initialEditMode
-    />
-  );
+/** The panel as MainPanel mounts it: on top of a page while someone is open. */
+const Panel = () =>
+  useMemberSheetStore((s) => !!s.openSheets[TREE_ID]) ? <PersonPanel /> : null;
+
+const editAnna = () => {
+  openMember("anna", { mode: "edit" });
+  render(<Panel />);
 };
 
 const type = (label: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
-const openTab = (name: string) =>
-  fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
 const toggleMode = (name: string) =>
   fireEvent.click(screen.getByRole("button", { name }));
 /** Leaving edit mode saves at once instead of waiting for the autosave. */
 const done = async () => {
-  toggleMode("Done");
+  toggleMode("View");
   await screen.findByRole("button", { name: "Edit" });
 };
 const formReady = () => screen.findByLabelText(/first name/i);
 
 async function editAnnaFromList() {
-  render(<ListView />);
+  render(
+    <>
+      <ListView />
+      <Panel />
+    </>,
+  );
   const table = within(screen.getByRole("table"));
   const annaRow = table.getByRole("button", { name: /^anna/ }).closest("tr")!;
   fireEvent.pointerDown(
@@ -203,10 +204,10 @@ async function editAnnaFromList() {
 describe("editing a person", () => {
   it("keeps the notes when edited from the list", async () => {
     await editAnnaFromList();
-    openTab("Life");
-    expect(await screen.findByLabelText(/notes/i)).toHaveValue(NOTES);
+    expect(
+      await screen.findByRole("textbox", { name: /^biography/i }),
+    ).toHaveValue(NOTES);
 
-    openTab("Identity");
     type(/first name/i, "Annemarie");
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
@@ -228,14 +229,14 @@ describe("editing a person", () => {
   });
 
   it("keeps the notes when editing resumes after a save", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     await done();
     toggleMode("Edit");
-    openTab("Life");
-    expect(await screen.findByLabelText(/notes/i)).toHaveValue(NOTES);
-    openTab("Identity");
+    expect(
+      await screen.findByRole("textbox", { name: /^biography/i }),
+    ).toHaveValue(NOTES);
     type(/last name/i, "Huber");
     await done();
 
@@ -252,7 +253,7 @@ describe("editing a person", () => {
   });
 
   it("undoes only what a save changed", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     await done();
@@ -282,18 +283,20 @@ describe("editing a person", () => {
         return applyUpdate(id, changes);
       },
     );
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Anne");
     await waitFor(() => expect(updates).toHaveLength(1), { timeout: 3000 });
     type(/first name/i, "Annemarie ");
-    openTab("Life");
-    fireEvent.change(await screen.findByLabelText(/notes/i), {
-      target: { value: `${NOTES} Returned in 1910.` },
-    });
+    fireEvent.change(
+      await screen.findByRole("textbox", { name: /^biography/i }),
+      {
+        target: { value: `${NOTES} Returned in 1910.` },
+      },
+    );
     await act(async () => finishSave());
 
-    expect(screen.getByLabelText(/notes/i)).toHaveValue(
+    expect(screen.getByRole("textbox", { name: /^biography/i })).toHaveValue(
       `${NOTES} Returned in 1910.`,
     );
     await waitFor(() => expect(updates).toHaveLength(2), { timeout: 3000 });
@@ -301,7 +304,6 @@ describe("editing a person", () => {
       firstName: "Annemarie",
       additionalData: `${NOTES} Returned in 1910.`,
     });
-    openTab("Identity");
     // The API trims, the form doesn't: the next word may be on its way.
     expect(await formReady()).toHaveValue("Annemarie ");
   });
@@ -310,30 +312,29 @@ describe("editing a person", () => {
     vi.mocked(WorkspaceService.getMember).mockRejectedValueOnce(
       new Error("offline"),
     );
-    render(<Sheet />);
+    editAnna();
     await formReady();
     expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/);
-    openTab("Life");
     expect(
-      await screen.findByText(/notes can be edited once/),
+      await screen.findByText(/biography can be edited once/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("textbox", { name: /notes/i })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /^biography/i })).toBeNull();
 
     // Unrelated edits still work, and typed text survives the retry.
-    openTab("Identity");
     type(/first name/i, "Annemarie");
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
     expect(await formReady()).toHaveValue("Annemarie");
-    openTab("Life");
-    expect(await screen.findByLabelText(/notes/i)).toHaveValue(NOTES);
+    expect(
+      await screen.findByRole("textbox", { name: /^biography/i }),
+    ).toHaveValue(NOTES);
     await done();
     expect(updates).toEqual([{ firstName: "Annemarie" }]);
     expect(anna().additionalData).toBe(NOTES);
   });
 
   it("uploads a new portrait once", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     fireEvent.click(screen.getByText("crop portrait"));
     await waitFor(() => expect(updates).toHaveLength(1), { timeout: 3000 });
@@ -359,7 +360,7 @@ describe("editing a person", () => {
   });
 
   it("does not revert parents somebody else changed meanwhile", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     relations = [child("josef")];
     type(/first name/i, "Annemarie");
@@ -375,7 +376,7 @@ describe("editing a person", () => {
   });
 
   it("follows other people's edits without touching a field being edited", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     applyUpdate("anna", {
@@ -388,9 +389,10 @@ describe("editing a person", () => {
 
     expect(await formReady()).toHaveValue("Annemarie");
     expect(screen.getByLabelText(/last name/i)).toHaveValue("Huber");
-    openTab("Life");
     await waitFor(() =>
-      expect(screen.getByLabelText(/notes/i)).toHaveValue("New notes"),
+      expect(screen.getByRole("textbox", { name: /^biography/i })).toHaveValue(
+        "New notes",
+      ),
     );
     await done();
     expect(updates).toEqual([{ firstName: "Annemarie" }]);
@@ -404,7 +406,7 @@ describe("editing a person", () => {
       imageData: null,
     }));
     db.set("anna", { ...anna(), imageData: "/api/media/tree-1/old.webp" });
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     await done();

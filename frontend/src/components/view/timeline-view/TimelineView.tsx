@@ -2,7 +2,7 @@ import { useMemberStore } from "@/hooks/useMemberStore";
 import { canEditArea } from "@/utils/accessLevels";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   BookOpen,
@@ -38,7 +38,7 @@ import {
 import { cn } from "@/lib/utils";
 import { ViewLayout } from "@/components/layout/ViewLayout";
 import { useTranslation } from "react-i18next";
-import { comparePartialDates, formatDate, getYear } from "@/utils/dateUtils";
+import { getYear } from "@/utils/dateUtils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
@@ -48,36 +48,25 @@ import {
 } from "@/hooks/useTimelineSettings";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { StoryDialog } from "@/components/shared/member-sheet/StoryDialog";
+import {
+  groupByDecade,
+  sortTimelineItems,
+  TIMELINE_DOT,
+  timelineItemType,
+  vitalEventsOf,
+  type TimelineItem,
+} from "@/components/shared/timeline/timelineItems";
+import { TimelineList } from "@/components/shared/timeline/TimelineList";
+import { VitalEntry } from "@/components/shared/timeline/VitalEntry";
 import { ContentCard } from "@/components/shared/content/ContentCard";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
+import { memberFullName } from "@/components/shared/MemberChip";
+import { PersonName } from "@/components/shared/PersonName";
+import { openMember } from "@/utils/openMember";
 import { MemberPicker } from "@/components/shared/member-sheet/MemberPicker";
 
-interface VitalEvent {
-  kind: "vital";
-  id: string;
-  member: Member;
-  type: "birth" | "death";
-  date: string;
-}
-
 type TypeFilter = "all" | "birth" | "death" | "event" | "story";
-
-type TimelineItem =
-  | { kind: "event"; data: Event }
-  | { kind: "story"; data: Story }
-  | { kind: "vital"; data: VitalEvent };
-
-/** Rail-dot colour per entry type; matches the filter chips. */
-const DOT: Record<Exclude<TypeFilter, "all">, string> = {
-  birth: "bg-chart-birth",
-  death: "bg-muted-foreground",
-  event: "bg-warning",
-  story: "bg-gender-f",
-};
-
-const itemType = (item: TimelineItem): Exclude<TypeFilter, "all"> =>
-  item.kind === "vital" ? item.data.type : item.kind;
 
 function TimelineSkeleton() {
   return (
@@ -155,50 +144,37 @@ export const TimelineView = () => {
       : t("member-fallback");
   };
 
+  const linkedMembers = (memberIds: string[]) =>
+    memberIds.map((id) => membersById.get(id)).filter((m): m is Member => !!m);
+
   /** "Josef & Maria" for couples, the full name for one, a count for more. */
   const linkedTitle = (memberIds: string[]) => {
-    const linked = memberIds
-      .map((id) => membersById.get(id))
-      .filter((m): m is Member => !!m);
+    const linked = linkedMembers(memberIds);
     if (linked.length === 0) return "";
-    if (linked.length === 1)
-      return `${linked[0].firstName} ${linked[0].lastName}`;
+    if (linked.length === 1) return memberFullName(linked[0]);
     if (linked.length === 2)
       return `${linked[0].firstName} & ${linked[1].firstName}`;
     return t("linked-people", { count: linked.length });
   };
 
-  // Member vitals that aren't already recorded as birth/death events.
-  const vitalEvents = useMemo(() => {
-    const vitals: VitalEvent[] = [];
-    for (const member of members) {
-      const hasBirthEvent = events.some(
-        (e) => e.eventType === "birth" && e.linkedMemberIds.includes(member.id),
-      );
-      if (!hasBirthEvent && member.date.birth) {
-        vitals.push({
-          kind: "vital",
-          id: `birth-${member.id}`,
-          member,
-          type: "birth",
-          date: member.date.birth,
-        });
-      }
-      const hasDeathEvent = events.some(
-        (e) => e.eventType === "death" && e.linkedMemberIds.includes(member.id),
-      );
-      if (!hasDeathEvent && member.date.death) {
-        vitals.push({
-          kind: "vital",
-          id: `death-${member.id}`,
-          member,
-          type: "death",
-          date: member.date.death,
-        });
-      }
-    }
-    return vitals;
-  }, [members, events]);
+  /** The same title, with each name opening its person. */
+  const linkedTitleNames = (memberIds: string[]) => {
+    const linked = linkedMembers(memberIds);
+    if (linked.length === 0 || linked.length > 2) return linkedTitle(memberIds);
+    return linked.map((m, i) => (
+      <Fragment key={m.id}>
+        {i > 0 && " & "}
+        <PersonName memberId={m.id} name={memberFullName(m)}>
+          {linked.length === 1 ? undefined : m.firstName}
+        </PersonName>
+      </Fragment>
+    ));
+  };
+
+  const vitalEvents = useMemo(
+    () => vitalEventsOf(members, events),
+    [members, events],
+  );
 
   const allItems = useMemo((): TimelineItem[] => {
     const items: TimelineItem[] = [
@@ -223,7 +199,7 @@ export const TimelineView = () => {
         item.kind === "event" &&
         (item.data.eventType === "birth" || item.data.eventType === "death")
           ? item.data.eventType
-          : itemType(item);
+          : timelineItemType(item);
       counts[type] += 1;
     }
     return counts;
@@ -244,7 +220,7 @@ export const TimelineView = () => {
           item.kind === "event" &&
           (item.data.eventType === "birth" || item.data.eventType === "death")
             ? item.data.eventType
-            : itemType(item);
+            : timelineItemType(item);
         if (type !== typeFilter) return false;
       }
       if (selectedMemberId) {
@@ -284,12 +260,7 @@ export const TimelineView = () => {
         !!v.member.birthplace?.toLowerCase().includes(query)
       );
     });
-    const dir = sortOrder === "oldest" ? 1 : -1;
-    // Undated entries always sink to the end, whatever the direction.
-    return filtered.sort((a, b) => {
-      if (!a.data.date !== !b.data.date) return a.data.date ? -1 : 1;
-      return dir * comparePartialDates(a.data.date, b.data.date);
-    });
+    return sortTimelineItems(filtered, sortOrder);
   }, [
     allItems,
     typeFilter,
@@ -301,24 +272,7 @@ export const TimelineView = () => {
     t,
   ]);
 
-  // Group consecutive entries by decade (the list is already sorted).
-  const groups = useMemo(() => {
-    const out: { key: string; label: string; items: TimelineItem[] }[] = [];
-    for (const item of timelineItems) {
-      const year = getYear(item.data.date);
-      const key =
-        year === null ? "undated" : String(Math.floor(year / 10) * 10);
-      const last = out[out.length - 1];
-      if (last && last.key === key) last.items.push(item);
-      else
-        out.push({
-          key,
-          label: key === "undated" ? t("undated") : t("decade", { year: key }),
-          items: [item],
-        });
-    }
-    return out;
-  }, [timelineItems, t]);
+  const groups = useMemo(() => groupByDecade(timelineItems), [timelineItems]);
 
   const range = useMemo(() => {
     const years = allItems
@@ -359,22 +313,23 @@ export const TimelineView = () => {
     }
   };
 
-  const shortDate = (date: string | null) =>
-    date ? formatDate(date) || date : "—";
-
   const avatars = (ids: string[]) => (
     <span className="flex w-14 shrink-0 justify-end -space-x-1.5 pt-0.5">
-      {ids
-        .map((id) => membersById.get(id))
-        .filter((m): m is Member => !!m)
+      {linkedMembers(ids)
         .slice(0, 3)
         .map((m) => (
-          <MemberAvatar
+          <button
             key={m.id}
-            member={m}
-            size="xs"
-            className="ring-2 ring-background"
-          />
+            type="button"
+            title={i18n.t("common.open-person", { name: memberFullName(m) })}
+            aria-label={i18n.t("common.open-person", {
+              name: memberFullName(m),
+            })}
+            className="cursor-pointer rounded-full ring-2 ring-background hover:z-10 hover:ring-primary/40 focus-visible:z-10 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => openMember(m.id)}
+          >
+            <MemberAvatar member={m} size="xs" />
+          </button>
         ))}
     </span>
   );
@@ -408,29 +363,17 @@ export const TimelineView = () => {
   const renderEntry = (item: TimelineItem) => {
     if (item.kind === "vital") {
       const v = item.data;
-      const name = `${v.member.firstName} ${v.member.lastName}`;
-      const birthYear = getYear(v.member.date.birth);
-      const deathYear = getYear(v.member.date.death);
-      const place =
-        v.type === "birth" ? v.member.birthplace : v.member.cemetery;
+      const name = memberFullName(v.member);
       return (
         <div className="flex items-start gap-3 py-1">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">
-              {t(v.type === "birth" ? "vital-born" : "vital-died", { name })}
-            </p>
-            <p className="truncate text-[12.5px] text-muted-foreground">
-              {[
-                t(v.type),
-                place,
-                v.type === "death" && birthYear !== null && deathYear !== null
-                  ? t("aged", { count: deathYear - birthYear })
-                  : null,
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </p>
-          </div>
+          <VitalEntry
+            vital={v}
+            title={
+              <PersonName memberId={v.member.id} name={name}>
+                {t(v.type === "birth" ? "vital-born" : "vital-died", { name })}
+              </PersonName>
+            }
+          />
           {avatars([v.member.id])}
         </div>
       );
@@ -443,7 +386,8 @@ export const TimelineView = () => {
         <div className="group flex items-start gap-3">
           <ContentCard
             icon={getEventTypeInfo(e.eventType).icon}
-            title={who || typeLabel}
+            title={who ? linkedTitleNames(e.linkedMemberIds) : typeLabel}
+            toggleLabel={who ? `${who} · ${typeLabel}` : typeLabel}
             metadata={
               who ? (
                 <span className="truncate text-[12.5px] text-muted-foreground">
@@ -476,10 +420,21 @@ export const TimelineView = () => {
         <ContentCard
           icon={BookOpen}
           title={st.title}
+          toggleLabel={st.title}
           metadata={
             st.linkedMemberIds.length > 0 ? (
               <span className="truncate text-[12.5px] text-muted-foreground">
-                · {st.linkedMemberIds.map(getMemberName).join(", ")}
+                ·{" "}
+                {st.linkedMemberIds.map((id, i) => (
+                  <Fragment key={id}>
+                    {i > 0 && ", "}
+                    {membersById.has(id) ? (
+                      <PersonName memberId={id} name={getMemberName(id)} />
+                    ) : (
+                      getMemberName(id)
+                    )}
+                  </Fragment>
+                ))}
               </span>
             ) : undefined
           }
@@ -538,7 +493,7 @@ export const TimelineView = () => {
                   {key !== "all" && (
                     <span
                       aria-hidden="true"
-                      className={cn("size-2 rounded-full", DOT[key])}
+                      className={cn("size-2 rounded-full", TIMELINE_DOT[key])}
                     />
                   )}
                   {t(`chip.${key}`)}
@@ -610,59 +565,14 @@ export const TimelineView = () => {
       ) : (
         <div className="flex gap-8 pb-4">
           <div className="min-w-0 flex-1">
-            {groups.map((group) => (
-              <section
-                key={group.key}
-                ref={(el) => {
-                  if (el) groupRefs.current.set(group.key, el);
-                  else groupRefs.current.delete(group.key);
-                }}
-                aria-label={group.label}
-                className="mb-6 scroll-mt-2"
-              >
-                <h2 className="mb-2 flex items-baseline gap-2 pl-[calc(6.5rem+2rem)] max-sm:pl-0">
-                  <span className="text-xl font-bold tracking-tight">
-                    {group.label}
-                  </span>
-                  <span className="text-xs font-semibold text-muted-foreground">
-                    {t("entries", { count: group.items.length })}
-                  </span>
-                </h2>
-                <ol>
-                  {group.items.map((item) => (
-                    <li
-                      key={item.data.id}
-                      className="group/timeline grid grid-cols-[6.5rem_1.5rem_minmax(0,1fr)] items-start gap-x-1 py-1.5 max-sm:grid-cols-1"
-                    >
-                      <span className="pt-1 text-right text-[12.5px] text-muted-foreground tabular-nums max-sm:text-left">
-                        {item.data.date
-                          ? shortDate(item.data.date)
-                          : item.kind === "story"
-                            ? t("story-date-unknown")
-                            : "—"}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        className="relative flex self-stretch justify-center pt-2 max-sm:hidden"
-                      >
-                        <span
-                          data-slot="timeline-connector"
-                          className="absolute -inset-y-1.5 left-1/2 w-px -translate-x-1/2 bg-border group-first/timeline:top-[0.8125rem] group-last/timeline:bottom-[calc(100%-0.8125rem)]"
-                        />
-                        <span
-                          data-slot="timeline-dot"
-                          className={cn(
-                            "relative size-2.5 shrink-0 rounded-full ring-4 ring-background",
-                            DOT[itemType(item)],
-                          )}
-                        />
-                      </span>
-                      <div className="min-w-0">{renderEntry(item)}</div>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-            ))}
+            <TimelineList
+              groups={groups}
+              renderEntry={renderEntry}
+              groupRef={(key, el) => {
+                if (el) groupRefs.current.set(key, el);
+                else groupRefs.current.delete(key);
+              }}
+            />
           </div>
           {groups.length > 2 && (
             <nav
@@ -685,7 +595,9 @@ export const TimelineView = () => {
                       })
                     }
                   >
-                    {g.label}
+                    {g.key === "undated"
+                      ? t("undated")
+                      : t("decade", { year: g.key })}
                   </button>
                 ))}
               </div>
@@ -698,9 +610,7 @@ export const TimelineView = () => {
         open={isEventDialogOpen}
         onOpenChange={setIsEventDialogOpen}
         event={editingEvent}
-        initialMemberId={
-          selectedMemberId ?? (members.length > 0 ? members[0].id : undefined)
-        }
+        initialMemberId={selectedMemberId ?? undefined}
       />
 
       <StoryDialog

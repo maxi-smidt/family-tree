@@ -1,17 +1,16 @@
 import { ReactNode, useState } from "react";
-import {
-  Calendar,
-  ChevronDown,
-  ChevronRight,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronDown, ChevronRight, type LucideIcon } from "lucide-react";
 import { Location } from "@/components/shared/Location";
 import { cn } from "@/lib/utils";
 
 interface ContentCardProps {
   icon: LucideIcon;
-  title: string;
-  date?: string | null;
+  title: ReactNode;
+  /**
+   * Names the expand button. Needed when the title or metadata hold buttons
+   * of their own, which can't sit inside another button.
+   */
+  toggleLabel?: string;
   location?: string | null;
   description?: string | null;
   metadata?: ReactNode;
@@ -25,13 +24,13 @@ interface ContentCardProps {
 
 /**
  * Shared presentation for member-linked narrative content. It keeps the title,
- * date, place, details and actions in the same visual order whether the item
+ * place, details and actions in the same visual order whether the item
  * is shown in a member sheet or on the timeline.
  */
 export function ContentCard({
   icon: Icon,
   title,
-  date,
+  toggleLabel,
   location,
   description,
   metadata,
@@ -70,7 +69,22 @@ export function ContentCard({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          {canCollapse ? (
+          {canCollapse && toggleLabel ? (
+            // The button lies behind the heading, so the whole row still
+            // expands while the names in it stay clickable.
+            <div className="relative mb-1 flex items-center gap-2">
+              <button
+                type="button"
+                aria-expanded={showDetails}
+                aria-label={toggleLabel}
+                onClick={() => setIsExpanded((value) => !value)}
+                className="absolute inset-0 cursor-pointer rounded-sm"
+              />
+              <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-2 [&_button]:pointer-events-auto">
+                {heading}
+              </div>
+            </div>
+          ) : canCollapse ? (
             <button
               type="button"
               aria-expanded={showDetails}
@@ -83,21 +97,12 @@ export function ContentCard({
             <div className="mb-1 flex items-center gap-2">{heading}</div>
           )}
 
-          {(date || location) && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-              {date && (
-                <span className="flex items-center gap-1">
-                  <Calendar className="h-3 w-3" />
-                  {date}
-                </span>
-              )}
-              {location && (
-                <Location
-                  location={location}
-                  onShowOnMap={onShowLocationOnMap}
-                />
-              )}
-            </div>
+          {location && (
+            <Location
+              location={location}
+              onShowOnMap={onShowLocationOnMap}
+              className="text-muted-foreground"
+            />
           )}
 
           {hasDetails && showDetails && (

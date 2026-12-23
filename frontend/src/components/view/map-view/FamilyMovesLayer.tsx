@@ -9,7 +9,7 @@ import {
   type FamilyMoves,
 } from "@/lib/family-graph/familyMoves";
 import { cn } from "@/lib/utils";
-import { MemberNameLink } from "./MemberNameLink";
+import { PersonName } from "@/components/shared/PersonName";
 
 /** Births this many years back still count as the generation shown. */
 export const RECENT_YEARS = 30;
@@ -50,12 +50,10 @@ function MoveArc({
   move,
   recent,
   t,
-  onShowMember,
 }: {
   move: FamilyMove;
   recent: boolean;
   t: Translate;
-  onShowMember: (memberId: string) => void;
 }) {
   const points = useMemo(() => arcPoints(move.from, move.to), [move]);
   const arrow = useMemo(
@@ -108,12 +106,7 @@ function MoveArc({
             <ul className="space-y-1">
               {move.children.map((child) => (
                 <li key={child.id} className="flex justify-between gap-4">
-                  <MemberNameLink
-                    id={child.id}
-                    name={child.name}
-                    title={t("show-in-tree")}
-                    onShowMember={onShowMember}
-                  />
+                  <PersonName memberId={child.id} name={child.name} />
                   <span className="text-muted-foreground tabular-nums">
                     {child.year}
                   </span>
@@ -132,24 +125,16 @@ export function FamilyMovesLayer({
   moves,
   since,
   t,
-  onShowMember,
 }: {
   moves: FamilyMoves;
   since: number | null;
   t: Translate;
-  onShowMember: (memberId: string) => void;
 }) {
   return moves.moves.map((move) => {
     const recent = isRecent(move, since);
     return (
       // Leaflet only reads a path's class when it creates it.
-      <MoveArc
-        key={`${move.id}:${recent}`}
-        move={move}
-        recent={recent}
-        t={t}
-        onShowMember={onShowMember}
-      />
+      <MoveArc key={`${move.id}:${recent}`} move={move} recent={recent} t={t} />
     );
   });
 }

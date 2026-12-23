@@ -1,216 +1,230 @@
 import { useState } from "react";
 import { createMember, Member } from "@/types/member";
 import {
-  PendingRelation,
+  freeMemberPosition,
   nextMemberPosition,
 } from "@/utils/pendingMemberUtils";
-import { useMemberStore } from "@/hooks/useMemberStore";
-import { useRetainedMember } from "@/hooks/useRetainedMember";
+import {
+  NewRelative,
+  parentIdsOf,
+  relativeLinks,
+  relativePlacement,
+  RelativeKind,
+  startRelative,
+  suggestedLastName,
+} from "@/utils/relatives";
+import { getMemberFullName } from "@/utils/memberUtils";
+import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
+import { type HistoryEntry, useMemberStore } from "@/hooks/useMemberStore";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { SectionSuggestionDB } from "@/types/section";
 import i18n from "@/i18n/i18n";
 import { toast } from "sonner";
 
-interface UsePendingMemberOptions {
-  onHorizontalRelationReady: (sourceId: string, targetId: string) => void;
+interface MemberSectionSuggestions {
+  memberId: string;
+  memberName: string;
+  suggestions: SectionSuggestionDB[];
 }
 
+/** Someone just created who hasn't been given their place on the canvas yet. */
+interface NewMemberPlacement {
+  memberId: string;
+  memberName: string;
+  /** The undo step that created them. */
+  creation?: HistoryEntry;
+  /** Opens the form for the next person, after "Save and add another". */
+  openNext?: () => void;
+}
+
+interface UsePendingMemberOptions {
+  /** Whether new people are placed by the user instead of automatically. */
+  canPlace?: boolean;
+}
+
+/** The people on the canvas right now, also right after a save. */
+const currentMembers = () => useMemberStore.getState().members;
+
 export const usePendingMember = ({
-  onHorizontalRelationReady,
-}: UsePendingMemberOptions) => {
-  const { members, addMember, addRelation } = useMemberStore();
+  canPlace = false,
+}: UsePendingMemberOptions = {}) => {
+  const addMember = useMemberStore((s) => s.addMember);
+  const addRelations = useMemberStore((s) => s.addRelations);
+  const placeNewMember = useMemberStore((s) => s.placeNewMember);
   const getSectionSuggestions = useSectionStore((s) => s.getSectionSuggestions);
   const addMemberToSections = useSectionStore((s) => s.addMemberToSections);
 
-  const [pendingNewMember, setPendingNewMember] = useState<Member | null>(null);
-  const [sectionSuggestions, setSectionSuggestions] = useState<{
-    memberId: string;
-    memberName: string;
-    suggestions: SectionSuggestionDB[];
-  } | null>(null);
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const [isNewMemberSession, setIsNewMemberSession] = useState(false);
-  const [pendingRelation, setPendingRelation] =
-    useState<PendingRelation | null>(null);
-  const [pendingHorizontalSourceId, setPendingHorizontalSourceId] = useState<
-    string | null
-  >(null);
+  const [newMember, setNewMember] = useState<Member | null>(null);
+  // One entry per person: several can be added before the first is answered.
+  const [suggestionQueue, setSuggestionQueue] = useState<
+    MemberSectionSuggestions[]
+  >([]);
+  const [newRelative, setNewRelative] = useState<NewRelative | null>(null);
+  const [placement, setPlacement] = useState<NewMemberPlacement | null>(null);
 
-  const existingMember = useRetainedMember(editingMemberId);
-  const editingMember =
-    pendingNewMember && editingMemberId === pendingNewMember.id
-      ? pendingNewMember
-      : existingMember;
+  const sectionSuggestions = placement ? null : (suggestionQueue[0] ?? null);
 
-  const onAddChild = (parentId: string) => {
-    const parent = members.find((m) => m.id === parentId);
-    if (!parent) return;
+  const openNew = (member: Member, relative: NewRelative | null) => {
+    setNewMember(member);
+    setNewRelative(relative);
+  };
 
-    const newMember = createMember(
-      nextMemberPosition(parent.position, "child"),
+  /** Open the form for a new relative of `anchorId`. */
+  const addRelative = (kind: RelativeKind, anchorId: string) => {
+    const members = currentMembers();
+    if (!members.some((m) => m.id === anchorId)) return;
+    openRelative(startRelative(kind, anchorId, members));
+  };
+
+  // Their place is settled on saving, once the other parent is known.
+  const openRelative = (relative: NewRelative) =>
+    openNew(
+      {
+        ...createMember({ x: 0, y: 0 }),
+        lastName: suggestedLastName(relative, currentMembers()),
+      },
+      relative,
     );
-    setPendingNewMember(newMember);
-    setPendingRelation({ type: "child-of", parentId });
-    setEditingMemberId(newMember.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(true);
-  };
-
-  const onAddChildToUnion = (parent1Id: string, parent2Id: string) => {
-    const p1 = members.find((m) => m.id === parent1Id);
-    const p2 = members.find((m) => m.id === parent2Id);
-    if (!p1 || !p2) return;
-    const midpoint = {
-      x: (p1.position.x + p2.position.x) / 2,
-      y: (p1.position.y + p2.position.y) / 2,
-    };
-    const newMember = createMember(nextMemberPosition(midpoint, "child"));
-    setPendingNewMember(newMember);
-    setPendingRelation({ type: "child-of-union", parent1Id, parent2Id });
-    setEditingMemberId(newMember.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(true);
-  };
-
-  const onAddParent = (childId: string) => {
-    const child = members.find((m) => m.id === childId);
-    if (!child) return;
-
-    const newMember = createMember(
-      nextMemberPosition(child.position, "parent"),
-    );
-    setPendingNewMember(newMember);
-    setPendingRelation({ type: "parent-of", childId });
-    setEditingMemberId(newMember.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(true);
-  };
-
-  const onAddHorizontal = (memberId: string, side: "left" | "right") => {
-    const member = members.find((m) => m.id === memberId);
-    if (!member) return;
-
-    const placement = side === "left" ? "left" : "right";
-    const newMember = createMember(
-      nextMemberPosition(member.position, placement),
-    );
-    setPendingNewMember(newMember);
-    setPendingHorizontalSourceId(memberId);
-    setEditingMemberId(newMember.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(true);
-  };
-
-  /** Open the sheet for an existing member in edit mode. */
-  const editExisting = (member: Member) => {
-    setEditingMemberId(member.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(false);
-  };
 
   /** Create a brand-new member from an externally-built Member object (e.g. MemberControls). */
-  const createNew = (member: Member) => {
-    setPendingNewMember(member);
-    setEditingMemberId(member.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(true);
-  };
+  const createNew = (member: Member) =>
+    openNew(
+      {
+        ...member,
+        position: freeMemberPosition(
+          member.position,
+          currentMembers().map((m) => m.position),
+        ),
+      },
+      null,
+    );
 
   /** Create the very first member, positioned at the given flow coordinates. */
-  const addFirstMember = (position: { x: number; y: number }) => {
-    const newMember = createMember(position);
-    setPendingNewMember(newMember);
-    setEditingMemberId(newMember.id);
-    setIsEditMode(true);
-    setIsNewMemberSession(true);
-  };
+  const addFirstMember = (position: { x: number; y: number }) =>
+    openNew(createMember(position), null);
 
-  /** Called when the sheet closes. */
+  /** Close the form. Whoever wasn't saved is gone. */
   const closeSheet = () => {
-    setEditingMemberId(null);
-    setIsNewMemberSession(false);
-    setPendingNewMember(null);
-    setPendingRelation(null);
-    setPendingHorizontalSourceId(null);
+    setNewMember(null);
+    setNewRelative(null);
   };
 
-  /** Discard the pending new member without saving. */
-  const discardNewMember = () => {
-    setPendingNewMember(null);
-    setPendingRelation(null);
-    setPendingHorizontalSourceId(null);
-  };
-
-  /** Suggested sections for a member who just gained a parent/partner
-   *  relation — surfaced as a short-lived prompt, never joined silently
-   *  (#990). Skipped while working in a section: the backend already put
-   *  the new member into that section. `memberName` is a caller-supplied
-   *  override for a member not yet reflected in the `members` store
-   *  snapshot (e.g. mid-save). */
+  /** Suggested sections for a member who just gained a relative — surfaced as
+   *  a short-lived prompt, never joined silently (#990). Skipped while working
+   *  in a section: the backend already put the new member into that section. */
   const checkSectionSuggestions = async (
     memberId: string,
-    memberName?: string,
+    memberName: string,
   ) => {
     if (useMemberStore.getState().focusSectionIds?.length) return;
     try {
       const suggestions = await getSectionSuggestions(memberId);
       if (suggestions.length === 0) return;
-      const name =
-        memberName ??
-        (() => {
-          const member = members.find((m) => m.id === memberId);
-          return member ? `${member.firstName} ${member.lastName}`.trim() : "";
-        })();
-      setSectionSuggestions({ memberId, memberName: name, suggestions });
+      setSuggestionQueue((queue) => [
+        ...queue,
+        { memberId, memberName, suggestions },
+      ]);
     } catch {
       // Suggestions are a convenience, not required for the save itself.
     }
   };
 
-  /** Save the pending new member (replicates onSaveNewMember in FlowPanel). */
-  const saveNewMember = async (data: Partial<Member>) => {
-    if (pendingNewMember) {
-      const newMemberToSave = { ...pendingNewMember, ...data };
-      await addMember(newMemberToSave);
+  /** A relation nobody can see on the canvas would look like a failed save. */
+  const showRelationType = (relative: NewRelative) => {
+    if (relative.kind !== "partner") return;
+    const { visibleRelationTypes, toggleRelationType } =
+      useFamilyTreeSettings.getState();
+    if (!visibleRelationTypes.includes(relative.relationType))
+      toggleRelationType(relative.relationType);
+  };
 
-      if (pendingRelation) {
-        const id = newMemberToSave.id;
-        if (pendingRelation.type === "child-of") {
-          await addRelation(id, pendingRelation.parentId, "parent");
-        } else if (pendingRelation.type === "parent-of") {
-          await addRelation(pendingRelation.childId, id, "parent");
-        } else if (pendingRelation.type === "related") {
-          await addRelation(
-            pendingRelation.sourceId,
-            id,
-            pendingRelation.relationType,
-          );
-        } else if (pendingRelation.type === "child-of-union") {
-          await addRelation(id, pendingRelation.parent1Id, "parent");
-          await addRelation(id, pendingRelation.parent2Id, "parent");
-        }
-        setPendingRelation(null);
-        await checkSectionSuggestions(
-          id,
-          `${newMemberToSave.firstName} ${newMemberToSave.lastName}`.trim(),
-        );
-      }
+  /** Save the pending new member together with their relations. */
+  const saveNewMember = async (
+    data: Partial<Member>,
+    { addAnother = false }: { addAnother?: boolean } = {},
+  ) => {
+    if (!newMember) return;
+    const members = currentMembers();
+    const person = { ...newMember, ...data };
+    const place = newRelative && relativePlacement(newRelative, members);
+    if (place) {
+      person.position = freeMemberPosition(
+        nextMemberPosition(place.anchor, place.placement),
+        members.map((m) => m.position),
+        place.placement,
+      );
+    }
+    await addMember(
+      person,
+      newRelative ? relativeLinks(newRelative, person.id, members) : [],
+    );
 
-      if (pendingHorizontalSourceId) {
-        // Member saved — now ask for the relation type.
-        onHorizontalRelationReady(
-          pendingHorizontalSourceId,
-          newMemberToSave.id,
-        );
-        setPendingHorizontalSourceId(null);
-        setEditingMemberId(null);
-        setIsNewMemberSession(false);
-      }
+    if (newRelative) {
+      showRelationType(newRelative);
+      void checkSectionSuggestions(person.id, getMemberFullName(person));
+    }
 
-      setPendingNewMember(null);
+    const openNext = addAnother
+      ? () =>
+          newRelative
+            ? openRelative(newRelative)
+            : createNew(createMember(person.position))
+      : undefined;
+    // They already have a suggested spot, so nothing is lost if the user
+    // leaves without choosing one. The very first person has nobody to be
+    // placed next to.
+    const { undoStack } = useMemberStore.getState();
+    if (
+      canPlace &&
+      members.length > 0 &&
+      currentMembers().some((m) => m.id === person.id)
+    ) {
+      closeSheet();
+      setPlacement({
+        memberId: person.id,
+        memberName: getMemberFullName(person),
+        creation: undoStack[undoStack.length - 1],
+        openNext,
+      });
+    } else if (openNext) {
+      openNext();
+    } else {
+      closeSheet();
     }
   };
+
+  /** Put the new person at `position`, or leave them at the suggested spot. */
+  const finishPlacement = (position?: { x: number; y: number }) => {
+    if (!placement) return;
+    const { memberId, creation, openNext } = placement;
+    if (position) {
+      // The store reports a failed save and puts the card back.
+      placeNewMember({ id: memberId, ...position }, creation).catch(() => {});
+    }
+    setPlacement(null);
+    openNext?.();
+  };
+
+  /** The person is gone, for example after an undo or a workspace switch. */
+  const dropPlacement = () => setPlacement(null);
+
+  /** Make someone who is already in the tree the relative being added. */
+  const connectExisting = async (personId: string) => {
+    if (!newRelative) return;
+    await addRelations(relativeLinks(newRelative, personId, currentMembers()));
+    showRelationType(newRelative);
+    closeSheet();
+  };
+
+  /** Whether another relative of the same kind can follow this one. */
+  const canAddAnother =
+    newRelative?.kind !== "parent" ||
+    currentMembers().some(
+      (m) => m.id === newRelative.anchorId && parentIdsOf(m).length === 0,
+    );
+
+  const dismissSectionSuggestions = () =>
+    setSuggestionQueue((queue) => queue.slice(1));
 
   /** Add the new member to one suggested section, as answered in the
    *  prompt. Rethrows so the prompt can leave that row unanswered. */
@@ -224,33 +238,24 @@ export const usePendingMember = ({
     }
   };
 
-  const dismissSectionSuggestions = () => setSectionSuggestions(null);
-
   return {
     // State
-    pendingNewMember,
-    editingMemberId,
-    isEditMode,
-    isNewMemberSession,
-    pendingRelation,
-    pendingHorizontalSourceId,
-    editingMember,
+    newMember,
+    newRelative,
+    canAddAnother,
+    placement,
     sectionSuggestions,
-    // Setters (for useFlowNodes compatibility)
-    setEditingMemberId,
-    setIsEditMode,
+    // Setters
+    setNewRelative,
     // Handlers
-    onAddChild,
-    onAddChildToUnion,
-    onAddParent,
-    onAddHorizontal,
-    editExisting,
+    addRelative,
     createNew,
     addFirstMember,
     closeSheet,
-    discardNewMember,
     saveNewMember,
-    checkSectionSuggestions,
+    connectExisting,
+    finishPlacement,
+    dropPlacement,
     addToSuggestedSection,
     dismissSectionSuggestions,
   };

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ChevronDown } from "lucide-react";
 import {
   Dialog,
   DialogClose,
@@ -14,6 +15,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { memberFullName } from "@/components/shared/MemberChip";
+import { cn } from "@/lib/utils";
 import { TreePreview } from "@/components/shared/TreePreview";
 import { MemberPicker } from "@/components/shared/member-sheet/MemberPicker";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -87,15 +90,21 @@ export const SavedViewFormDialog = ({
   const updateSavedView = useSavedViewStore((s) => s.updateSavedView);
   const refreshSavedViews = useSavedViewStore((s) => s.refreshSavedViews);
 
-  const [name, setName] = useState("");
+  const neighborhoodUp = useMemberStore((s) => s.neighborhoodUp);
+  const neighborhoodDown = useMemberStore((s) => s.neighborhoodDown);
+  const neighborhoodPartners = useMemberStore((s) => s.neighborhoodPartners);
+
+  // Null until the user types one: the name then follows the chosen person.
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [focusMemberId, setFocusMemberId] = useState<string | null>(null);
   const [scope, setScope] = useState<Scope>("workspace");
   const [sectionIds, setSectionIds] = useState<Set<string>>(new Set());
   const [ancestorDepth, setAncestorDepth] = useState<DepthSetting>(
-    depthFrom(DEFAULT_DEPTH),
+    depthFrom(neighborhoodUp),
   );
   const [descendantDepth, setDescendantDepth] = useState<DepthSetting>(
-    depthFrom(DEFAULT_DEPTH),
+    depthFrom(neighborhoodDown),
   );
   const [includePartners, setIncludePartners] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -104,7 +113,8 @@ export const SavedViewFormDialog = ({
   useEffect(() => {
     if (!open) return;
     if (view) {
-      setName(view.name);
+      setTypedName(view.name);
+      setOptionsOpen(true);
       setFocusMemberId(view.focus_member_id);
       setScope(view.section_ids.length ? "sections" : "workspace");
       setSectionIds(new Set(view.section_ids));
@@ -112,18 +122,27 @@ export const SavedViewFormDialog = ({
       setDescendantDepth(depthFrom(view.descendant_depth));
       setIncludePartners(view.include_partners);
     } else {
-      setName("");
+      // What the canvas shows right now is what gets saved.
+      setTypedName(null);
+      setOptionsOpen(initialSectionIds.length > 0);
       setFocusMemberId(initialFocusMemberId);
       setScope(initialSectionIds.length ? "sections" : "workspace");
       setSectionIds(new Set(initialSectionIds));
-      setAncestorDepth(depthFrom(DEFAULT_DEPTH));
-      setDescendantDepth(depthFrom(DEFAULT_DEPTH));
-      setIncludePartners(true);
+      setAncestorDepth(depthFrom(neighborhoodUp));
+      setDescendantDepth(depthFrom(neighborhoodDown));
+      setIncludePartners(neighborhoodPartners);
     }
     setError(null);
     // Only re-seed on open/target change; the form owns its fields afterwards.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, view]);
+
+  const focusMember = members.find((member) => member.id === focusMemberId);
+  const name =
+    typedName ??
+    (focusMember && scope === "workspace"
+      ? t("branch-of", { name: memberFullName(focusMember) })
+      : "");
 
   const toggleSection = (sectionId: string, checked: boolean) => {
     setSectionIds((prev) => {
@@ -137,6 +156,9 @@ export const SavedViewFormDialog = ({
   const sectionScoped = scope === "sections";
   // A section scope with nothing picked would silently mean "everything".
   const missingSections = sectionScoped && sectionIds.size === 0;
+  // Without a person or sections a new view would have nothing to go by.
+  const missingPerson = !view && !sectionScoped && !focusMemberId;
+  const canSave = !!name.trim() && !missingSections && !missingPerson;
   const chosenSectionIds = sectionScoped ? [...sectionIds] : [];
 
   const previewIncluded = useMemo(
@@ -152,7 +174,7 @@ export const SavedViewFormDialog = ({
 
   const handleSubmit = async () => {
     const trimmed = name.trim();
-    if (!trimmed || missingSections) return;
+    if (!canSave) return;
     setSubmitting(true);
     setError(null);
     try {
@@ -206,7 +228,7 @@ export const SavedViewFormDialog = ({
             <Input
               id="saved-view-name"
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(e) => setTypedName(e.target.value)}
               autoFocus
             />
           </div>
@@ -221,93 +243,119 @@ export const SavedViewFormDialog = ({
               size="default"
             />
           </div>
-          <div className="space-y-1.5">
-            <Label>{t("scope-label")}</Label>
-            <ToggleGroup
-              type="single"
-              variant="outline"
+          <div>
+            <Button
+              type="button"
+              variant="ghost"
               size="sm"
-              value={scope}
-              onValueChange={(value) => value && setScope(value as Scope)}
-              className="w-full"
+              className="-ml-2"
+              aria-expanded={optionsOpen}
+              aria-controls="saved-view-options"
+              onClick={() => setOptionsOpen((value) => !value)}
             >
-              <ToggleGroupItem value="workspace" className="flex-1">
-                {t("scope-workspace")}
-              </ToggleGroupItem>
-              <ToggleGroupItem
-                value="sections"
-                className="flex-1"
-                disabled={sections.length === 0}
-              >
-                {t("scope-sections")}
-              </ToggleGroupItem>
-            </ToggleGroup>
-            {sections.length === 0 ? (
-              <p className="text-xs text-muted-foreground">
-                {t("no-sections")}
-              </p>
-            ) : (
-              sectionScoped && (
-                <>
-                  <ul className="space-y-1.5" aria-label={t("sections-label")}>
-                    {sections.map((section) => (
-                      <li
-                        key={section.id}
-                        className="flex items-center justify-between gap-3 rounded-md border px-3 py-1.5"
-                      >
-                        <span className="min-w-0 flex-1 truncate text-sm">
-                          {section.name}
-                        </span>
-                        <Switch
-                          checked={sectionIds.has(section.id)}
-                          onCheckedChange={(checked) =>
-                            toggleSection(section.id, checked)
-                          }
-                          aria-label={section.name}
-                        />
-                      </li>
-                    ))}
-                  </ul>
-                  {missingSections && (
+              <ChevronDown
+                className={cn(
+                  "transition-transform",
+                  !optionsOpen && "-rotate-90",
+                )}
+              />
+              {t("options")}
+            </Button>
+            {optionsOpen && (
+              <div id="saved-view-options" className="mt-2 space-y-4">
+                <div className="space-y-1.5">
+                  <Label>{t("scope-label")}</Label>
+                  <ToggleGroup
+                    type="single"
+                    variant="outline"
+                    size="sm"
+                    value={scope}
+                    onValueChange={(value) => value && setScope(value as Scope)}
+                    className="w-full"
+                  >
+                    <ToggleGroupItem value="workspace" className="flex-1">
+                      {t("scope-workspace")}
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="sections"
+                      className="flex-1"
+                      disabled={sections.length === 0}
+                    >
+                      {t("scope-sections")}
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                  {sections.length === 0 ? (
                     <p className="text-xs text-muted-foreground">
-                      {t("sections-required")}
+                      {t("no-sections")}
                     </p>
+                  ) : (
+                    sectionScoped && (
+                      <>
+                        <ul
+                          className="space-y-1.5"
+                          aria-label={t("sections-label")}
+                        >
+                          {sections.map((section) => (
+                            <li
+                              key={section.id}
+                              className="flex items-center justify-between gap-3 rounded-md border px-3 py-1.5"
+                            >
+                              <span className="min-w-0 flex-1 truncate text-sm">
+                                {section.name}
+                              </span>
+                              <Switch
+                                checked={sectionIds.has(section.id)}
+                                onCheckedChange={(checked) =>
+                                  toggleSection(section.id, checked)
+                                }
+                                aria-label={section.name}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                        {missingSections && (
+                          <p className="text-xs text-muted-foreground">
+                            {t("sections-required")}
+                          </p>
+                        )}
+                      </>
+                    )
                   )}
-                </>
-              )
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <DepthField
+                    id="saved-view-ancestor-depth"
+                    label={t("ancestor-depth-label")}
+                    allLabel={t("all-ancestors")}
+                    value={ancestorDepth}
+                    onChange={setAncestorDepth}
+                  />
+                  <DepthField
+                    id="saved-view-descendant-depth"
+                    label={t("descendant-depth-label")}
+                    allLabel={t("all-descendants")}
+                    value={descendantDepth}
+                    onChange={setDescendantDepth}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <Label htmlFor="saved-view-include-partners">
+                    {t("include-partners-label")}
+                  </Label>
+                  <Switch
+                    id="saved-view-include-partners"
+                    checked={includePartners}
+                    onCheckedChange={setIncludePartners}
+                  />
+                </div>
+                <TreePreview
+                  variant="view"
+                  included={previewIncluded}
+                  outside={sectionScoped ? PREVIEW_OUTSIDE_SECTIONS : undefined}
+                />
+              </div>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <DepthField
-              id="saved-view-ancestor-depth"
-              label={t("ancestor-depth-label")}
-              allLabel={t("all-ancestors")}
-              value={ancestorDepth}
-              onChange={setAncestorDepth}
-            />
-            <DepthField
-              id="saved-view-descendant-depth"
-              label={t("descendant-depth-label")}
-              allLabel={t("all-descendants")}
-              value={descendantDepth}
-              onChange={setDescendantDepth}
-            />
-          </div>
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="saved-view-include-partners">
-              {t("include-partners-label")}
-            </Label>
-            <Switch
-              id="saved-view-include-partners"
-              checked={includePartners}
-              onCheckedChange={setIncludePartners}
-            />
-          </div>
-          <TreePreview
-            variant="view"
-            included={previewIncluded}
-            outside={sectionScoped ? PREVIEW_OUTSIDE_SECTIONS : undefined}
-          />
           {error && <p className="text-sm text-destructive">{error}</p>}
         </div>
         <DialogFooter>
@@ -320,9 +368,9 @@ export const SavedViewFormDialog = ({
             size="sm"
             onClick={() => void handleSubmit()}
             shortcut="save"
-            disabled={!name.trim() || missingSections || submitting}
+            disabled={!canSave || submitting}
           >
-            {view ? t("save") : t("create")}
+            {t("save")}
           </Button>
         </DialogFooter>
       </DialogContent>

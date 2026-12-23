@@ -1,7 +1,11 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Node } from "@xyflow/react";
 import { NODE_HEIGHT, NODE_WIDTH } from "@/constants";
-import { computeNodesBounds, fitViewToAllNodes } from "./flowFit";
+import {
+  computeNodesBounds,
+  fitViewToAllNodes,
+  openingViewport,
+} from "./flowFit";
 
 function node(
   partial: Partial<Node> & { id: string; position: { x: number; y: number } },
@@ -72,5 +76,41 @@ describe("fitViewToAllNodes", () => {
       { x: 0, y: 0, width: NODE_WIDTH, height: NODE_HEIGHT },
       { padding: expect.stringMatching(/%$/) },
     );
+  });
+});
+
+describe("openingViewport", () => {
+  const canvas = { width: 400, height: 800 };
+
+  it("centres a small tree without enlarging it", () => {
+    const camera = openingViewport(
+      [node({ id: "a", position: { x: 5000, y: 3000 } })],
+      canvas,
+    );
+
+    expect(camera).toEqual({
+      x: canvas.width / 2 - (5000 + NODE_WIDTH / 2),
+      y: canvas.height / 2 - (3000 + NODE_HEIGHT / 2),
+      zoom: 1,
+    });
+  });
+
+  it("zooms out until everyone fits", () => {
+    const camera = openingViewport(
+      [
+        node({ id: "a", position: { x: 0, y: 0 } }),
+        node({ id: "b", position: { x: 1000, y: 0 } }),
+      ],
+      canvas,
+    )!;
+
+    expect(camera.x).toBeGreaterThanOrEqual(0);
+    expect((1000 + NODE_WIDTH) * camera.zoom + camera.x).toBeLessThanOrEqual(
+      canvas.width,
+    );
+  });
+
+  it("has nothing to show for an empty tree", () => {
+    expect(openingViewport([], canvas)).toBeNull();
   });
 });

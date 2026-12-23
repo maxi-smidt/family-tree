@@ -28,6 +28,17 @@ export const ALL_VIEWS = [
 
 export type ViewId = (typeof ALL_VIEWS)[number];
 
+/** Pages about the user's own account: opened from the account menu. */
+export const ACCOUNT_VIEWS: readonly ViewId[] = [
+  FRIENDS_VIEW,
+  IDENTITY_LINKS_VIEW,
+];
+
+/** Pages in the sidebar, which the user can reorder and hide. */
+export const SIDEBAR_VIEWS: readonly ViewId[] = ALL_VIEWS.filter(
+  (view) => !ACCOUNT_VIEWS.includes(view),
+);
+
 const LEGACY_GALLERY_VIEW = "gallery-view";
 const LEGACY_DOCUMENTS_VIEW = "documents-view";
 
@@ -36,8 +47,9 @@ export function isViewId(value: string): value is ViewId {
 }
 
 /**
- * Reconcile server-stored order/hidden lists with the canonical ALL_VIEWS.
- * Unknown IDs (e.g. from a future version) are silently dropped.
+ * Reconcile server-stored order/hidden lists with the canonical SIDEBAR_VIEWS.
+ * Unknown IDs (e.g. from a future version) are silently dropped, and so are
+ * the account pages, which used to be in the sidebar.
  * If every tab would be hidden, falls back to showing TREE_VIEW.
  */
 export function resolveTabs(
@@ -50,13 +62,13 @@ export function resolveTabs(
     const view =
       value === LEGACY_GALLERY_VIEW || value === LEGACY_DOCUMENTS_VIEW
         ? MEDIA_VIEW
-        : isViewId(value)
+        : isViewId(value) && !ACCOUNT_VIEWS.includes(value)
           ? value
           : null;
     if (view && !views.includes(view)) views.push(view);
     return views;
   }, []);
-  const missing = ALL_VIEWS.filter((v) => !validOrder.includes(v));
+  const missing = SIDEBAR_VIEWS.filter((v) => !validOrder.includes(v));
   const ordered: ViewId[] = [...validOrder, ...missing];
 
   const hiddenSet = new Set(hidden.filter(isViewId));

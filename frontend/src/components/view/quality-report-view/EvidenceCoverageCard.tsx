@@ -8,11 +8,10 @@ import { useCanEditEvidence } from "@/components/shared/evidence/useCanEditEvide
 import { useCitationStore, useLoadCitations } from "@/hooks/useCitationStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
-import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import type { EvidenceCoverage, MemberFieldCitation } from "@/types/citation";
+import { openMember } from "@/utils/openMember";
 
 const SHOWN = 8;
 
@@ -32,8 +31,6 @@ export function EvidenceCoverageCard() {
   const documents = useDocumentStore((s) => s.documents);
   const members = useMemberStore((s) => s.members);
   const workspaceId = useWorkspaceStore((s) => s.selectedTree?.id);
-  const setOpenSheet = useMemberSheetStore((s) => s.setOpenSheet);
-  const navigateTo = useNavigationStore((s) => s.navigateTo);
   const canEdit = useCanEditEvidence();
   const [coverage, setCoverage] = useState<EvidenceCoverage | null>(null);
   const [fixing, setFixing] = useState<MemberFieldCitation | null>(null);
@@ -62,15 +59,6 @@ export function EvidenceCoverageCard() {
   useDeferredStoreLoad(
     documentsInitialized || !coverage?.quotesNotFound.length,
     loadDocuments,
-  );
-
-  const openMember = useCallback(
-    (memberId: string) => {
-      if (!workspaceId) return;
-      setOpenSheet(workspaceId, { memberId, tab: "identity", mode: "view" });
-      navigateTo("tree-view");
-    },
-    [navigateTo, setOpenSheet, workspaceId],
   );
 
   if (!coverage || coverage.factsTotal === 0) return null;

@@ -127,7 +127,7 @@ describe("MainPanel", () => {
     );
   };
 
-  it("keeps Tree, Workspaces, and Friends in the navigation for a fresh account", () => {
+  it("keeps Tree and Workspaces in the navigation for a fresh account", () => {
     renderWithNav();
 
     const nav = screen.getByRole("navigation", { name: "Main" });
@@ -137,10 +137,11 @@ describe("MainPanel", () => {
     expect(
       within(nav).getByRole("button", { name: "Workspaces" }),
     ).toBeInTheDocument();
-    expect(
-      within(nav).getByRole("button", { name: "Friends" }),
-    ).toBeInTheDocument();
 
+    // The account menu has these.
+    expect(
+      within(nav).queryByRole("button", { name: "Friends" }),
+    ).not.toBeInTheDocument();
     expect(
       within(nav).queryByRole("button", { name: "People" }),
     ).not.toBeInTheDocument();

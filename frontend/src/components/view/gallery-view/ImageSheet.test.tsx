@@ -76,6 +76,10 @@ const IMAGE_WITH_UNKNOWN_FACE: GalleryImage = {
   ],
 };
 
+const FROM_PANEL = {
+  "tree-1": { memberId: "someone", tab: "overview", mode: "view" },
+} as const;
+
 describe("ImageSheet", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -417,10 +421,10 @@ describe("ImageSheet", () => {
     const onClose = vi.fn();
     render(<ImageSheet isOpen onClose={onClose} image={IMAGE} />);
     fireEvent.click(screen.getByRole("button", { name: "Open Ada Lovelace" }));
-    expect(onClose).toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
     expect(useMemberSheetStore.getState().openSheets["tree-1"]).toEqual({
       memberId: MEMBER.id,
-      tab: "identity",
+      tab: "overview",
       mode: "view",
     });
     expect(
@@ -488,7 +492,27 @@ describe("ImageSheet", () => {
     );
   });
 
-  it("links a person on selection and saves edits before opening their profile", async () => {
+  it("keeps unsaved edits behind a person opened from the gallery", () => {
+    const onClose = vi.fn();
+    render(<ImageSheet isOpen onClose={onClose} image={IMAGE} />);
+    fireEvent.change(screen.getByPlaceholderText("Image Title"), {
+      target: { value: "Edited title" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open Ada Lovelace" }));
+    expect(useMemberSheetStore.getState().openSheets["tree-1"].memberId).toBe(
+      MEMBER.id,
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(
+      useGalleryStore.getState().updateGalleryImage,
+    ).not.toHaveBeenCalled();
+    expect(screen.getByPlaceholderText("Image Title")).toHaveValue(
+      "Edited title",
+    );
+  });
+
+  it("links a person on selection and saves edits before moving on from the person panel", async () => {
+    useMemberSheetStore.setState({ openSheets: { ...FROM_PANEL } });
     const onClose = vi.fn();
     render(<ImageSheet isOpen onClose={onClose} image={IMAGE} />);
     fireEvent.click(screen.getByRole("combobox"));
@@ -511,6 +535,7 @@ describe("ImageSheet", () => {
   });
 
   it("stays on the photo if saving before opening a person fails", async () => {
+    useMemberSheetStore.setState({ openSheets: { ...FROM_PANEL } });
     useGalleryStore.setState({
       updateGalleryImage: vi.fn().mockRejectedValue(new Error("Save failed")),
     });
@@ -524,7 +549,7 @@ describe("ImageSheet", () => {
       expect(useGalleryStore.getState().updateGalleryImage).toHaveBeenCalled(),
     );
     expect(onClose).not.toHaveBeenCalled();
-    expect(useMemberSheetStore.getState().openSheets).toEqual({});
+    expect(useMemberSheetStore.getState().openSheets).toEqual(FROM_PANEL);
   });
 
   it("opens search after drawing, assigns on selection, and stays ready for another face", async () => {

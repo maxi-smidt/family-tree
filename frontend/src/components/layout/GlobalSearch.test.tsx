@@ -4,7 +4,9 @@ import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { useSavedViewStore } from "@/hooks/useSavedViewStore";
 import { useWorkspaceNavStore } from "@/hooks/useWorkspaceNavStore";
+import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { createMember, type Member } from "@/types/member";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
@@ -68,6 +70,29 @@ const DOCUMENT_RESULT: DocumentSearchResult = {
   fuzzy: false,
 };
 
+const MARIA: Member = {
+  ...createMember({ x: 0, y: 0 }),
+  id: "maria",
+  firstName: "Maria",
+  lastName: "Hofer",
+  maidenName: "Brandl",
+  gender: "f",
+  date: { birth: "1925", death: "2010" },
+};
+
+/** A person as the server's searches return them. */
+const row = (id: string, firstName: string) => ({
+  id,
+  firstName,
+  lastName: "Hofer",
+  maidenName: null,
+  gender: null,
+  imageData: null,
+  deceased: false,
+  dateOfBirth: null,
+  dateOfDeath: null,
+});
+
 const openPalette = (query: string) => {
   render(<GlobalSearch />);
   fireEvent.click(screen.getByRole("button"));
@@ -89,8 +114,14 @@ describe("GlobalSearch", () => {
       initialized: true,
       openSavedView: vi.fn().mockResolvedValue(undefined),
     });
+    useActiveViewStore.setState({ activeView: "tree-view" });
+    useMemberSheetStore.setState({ openSheets: {} });
     useMemberStore.setState({
       members: [],
+      windowed: false,
+      pendingLocateMemberId: null,
+      searchMembers: vi.fn().mockResolvedValue([]),
+      searchOtherTrees: vi.fn().mockResolvedValue([]),
       focusSection: vi.fn().mockResolvedValue(undefined),
     });
     useWorkspaceNavStore.getState().clear();
@@ -175,5 +206,60 @@ describe("GlobalSearch", () => {
     expect(
       screen.queryByRole("option", { name: "New person" }),
     ).not.toBeInTheDocument();
+  });
+
+  it("centres a person on the tree without covering it", () => {
+    useMemberStore.setState({ members: [MARIA] });
+    openPalette("brandl");
+    expect(screen.getByText("1925–2010")).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Maria Hofer/));
+    expect(useMemberStore.getState().pendingLocateMemberId).toBe("maria");
+    expect(useMemberSheetStore.getState().openSheets["ws-1"]).toBeUndefined();
+  });
+
+  it("opens a person's panel on any other page", () => {
+    useActiveViewStore.setState({ activeView: "list-view" });
+    useMemberStore.setState({ members: [MARIA] });
+    openPalette("maria");
+    fireEvent.click(screen.getByText(/Maria Hofer/));
+    expect(useMemberSheetStore.getState().openSheets["ws-1"]?.memberId).toBe(
+      "maria",
+    );
+    expect(useMemberStore.getState().pendingLocateMemberId).toBeNull();
+  });
+
+  it("finds people of the open workspace who aren't loaded", async () => {
+    const searchMembers = vi
+      .fn()
+      .mockResolvedValue([row("maria", "Maria"), row("mario", "Mario")]);
+    useMemberStore.setState({
+      members: [MARIA],
+      windowed: true,
+      searchMembers,
+    });
+    openPalette("mari");
+    fireEvent.click(await screen.findByText("Mario Hofer"));
+    expect(searchMembers).toHaveBeenCalledWith("ws-1", "mari", 8);
+    expect(useMemberStore.getState().pendingLocateMemberId).toBe("mario");
+  });
+
+  it("finds people in other workspaces and opens them there", async () => {
+    const openTreeAndLocateMember = vi.fn().mockResolvedValue(undefined);
+    useWorkspaceStore.setState({ openTreeAndLocateMember });
+    useMemberStore.setState({
+      searchOtherTrees: vi.fn().mockResolvedValue([
+        {
+          ...row("lena", "Lena"),
+          workspaceId: "ws-2",
+          workspaceName: "Smith cousins",
+        },
+      ]),
+    });
+    openPalette("lena");
+    expect(
+      await screen.findByText("People in Smith cousins"),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Lena Hofer"));
+    expect(openTreeAndLocateMember).toHaveBeenCalledWith("ws-2", "lena");
   });
 });

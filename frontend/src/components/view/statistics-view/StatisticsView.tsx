@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { ChartColumn } from "lucide-react";
 import { ViewLayout } from "@/components/layout/ViewLayout";
@@ -18,7 +18,6 @@ import { useEventStore } from "@/hooks/useEventStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
 import type { NameCount, StatisticsReport } from "@/types/statistics";
 import {
@@ -30,6 +29,7 @@ import {
   RankedCard,
 } from "./widgets";
 import type { Translate } from "@/i18n/types";
+import { openMember } from "@/utils/openMember";
 
 /** Names shared by at least two people — a list of ones says nothing. */
 const recurring = (names: NameCount[]) =>
@@ -136,11 +136,7 @@ export const StatisticsView = () => {
   const storiesInitialized = useStoryStore((s) => s.initialized);
   const refreshStories = useStoryStore((s) => s.refreshStories);
   const selectedTree = useWorkspaceStore((s) => s.selectedTree);
-  const setOpenSheet = useMemberSheetStore((s) => s.setOpenSheet);
   const setActiveView = useActiveViewStore((s) => s.setActiveView);
-  const setPendingLocateMemberId = useMemberStore(
-    (s) => s.setPendingLocateMemberId,
-  );
 
   useDeferredStoreLoad(eventsInitialized, refreshEvents);
   useDeferredStoreLoad(storiesInitialized, refreshStories);
@@ -150,19 +146,6 @@ export const StatisticsView = () => {
       refreshStatistics();
     }
   }, [report, refreshStatistics]);
-
-  const handleOpenMember = useCallback(
-    (memberId: string) => {
-      if (!selectedTree?.id) return;
-      setPendingLocateMemberId(memberId);
-      setOpenSheet(selectedTree.id, {
-        memberId,
-        tab: "identity",
-        mode: "view",
-      });
-    },
-    [selectedTree?.id, setOpenSheet, setPendingLocateMemberId],
-  );
 
   return (
     <ViewLayout
@@ -197,13 +180,13 @@ export const StatisticsView = () => {
             members={members}
             events={events}
             stories={stories}
-            onOpenMember={handleOpenMember}
+            onOpenMember={openMember}
             t={t}
           />
           <LivesLivedCard
             className="md:col-span-2 xl:col-span-6"
             report={report}
-            onOpenMember={handleOpenMember}
+            onOpenMember={openMember}
             t={t}
           />
           <RankedCard

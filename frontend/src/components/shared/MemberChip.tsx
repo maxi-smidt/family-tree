@@ -6,11 +6,13 @@ import { isDeceased, type Member } from "@/types/member";
 const yearOf = (value: string | null | undefined) =>
   value ? (/^\d{4}/.exec(value)?.[0] ?? null) : null;
 
-/** Compact life span for chips and rows: "1919–88", "† 1994", "1952". */
-export function shortLifeSpan(member: Member): string {
+/** Compact life span for chips and rows: "1919–1988", "† 1994", "1952". */
+export function shortLifeSpan(
+  member: Pick<Member, "date" | "deceased">,
+): string {
   const born = yearOf(member.date.birthSort ?? member.date.birth);
   const died = yearOf(member.date.deathSort ?? member.date.death);
-  if (born && died) return `${born}–${died.slice(2)}`;
+  if (born && died) return `${born}–${died}`;
   if (died) return `† ${died}`;
   if (born) return isDeceased(member) ? `${born} †` : born;
   return "";

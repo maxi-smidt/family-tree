@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { createMember, type Member } from "@/types/member";
 import { MemberPeekCard } from "./MemberPeekCard";
@@ -17,9 +17,7 @@ function renderCard(member: Member, canEdit = true) {
   const handlers = {
     onView: vi.fn(),
     onEdit: vi.fn(),
-    onAddParent: vi.fn(),
-    onAddPartner: vi.fn(),
-    onAddChild: vi.fn(),
+    onAddRelative: vi.fn(),
     onClose: vi.fn(),
   };
   render(<MemberPeekCard member={member} canEdit={canEdit} {...handlers} />);
@@ -62,8 +60,24 @@ describe("MemberPeekCard", () => {
         pointerType: "mouse",
       },
     );
-    fireEvent.click(await screen.findByRole("menuitem", { name: "Add child" }));
-    expect(handlers.onAddChild).toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Child" }));
+    await waitFor(() =>
+      expect(handlers.onAddRelative).toHaveBeenCalledWith("child"),
+    );
+  });
+
+  it("says why a relative can't be added yet", async () => {
+    renderCard(makeMember());
+    fireEvent.pointerDown(
+      screen.getByRole("button", { name: "Add relative" }),
+      { pointerType: "mouse" },
+    );
+    expect(
+      await screen.findByRole("menuitem", { name: /Sibling.*Add a parent/ }),
+    ).toHaveAttribute("aria-disabled", "true");
+    expect(
+      screen.getByRole("menuitem", { name: "Parent" }),
+    ).not.toHaveAttribute("aria-disabled");
   });
 
   it("only offers the profile to viewers", () => {

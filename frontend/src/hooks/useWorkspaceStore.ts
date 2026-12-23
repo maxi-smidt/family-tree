@@ -164,7 +164,7 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
     if (!isActiveTree(tree.id)) return;
     useMemberSheetStore.getState().setOpenSheet(tree.id, {
       memberId,
-      tab: "identity",
+      tab: "overview",
       mode: "view",
     });
     // Set after the tree transition: connect() clears the member store, and

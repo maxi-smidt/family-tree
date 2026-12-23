@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import {
   AudioLines,
   ChartPie,
@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { ViewLayout } from "@/components/layout/ViewLayout";
-import { MemberDetailDialog } from "@/components/shared/dialog/MemberDetailDialog";
 import { MemberPicker } from "@/components/shared/member-sheet/MemberPicker";
 import {
   Empty,
@@ -25,7 +24,6 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
-import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useVisualizationStore } from "@/hooks/useVisualizationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import {
@@ -37,6 +35,7 @@ import {
   VISUALIZATION_CHARTS,
   type VisualizationChart,
 } from "@/lib/visualizations";
+import { openMember, showMemberInTree } from "@/utils/openMember";
 import { ChartTooltipProvider } from "./ChartTooltip";
 import { FamilyRiver } from "./FamilyRiver";
 import { FanChart } from "./FanChart";
@@ -64,17 +63,12 @@ export const VisualizationsView = () => {
     keyPrefix: "visualizations-view",
   });
   const members = useMemberStore((s) => s.members);
-  const setPendingLocateMemberId = useMemberStore(
-    (s) => s.setPendingLocateMemberId,
-  );
-  const navigateTo = useNavigationStore((s) => s.navigateTo);
   const events = useEventStore((s) => s.events);
   const eventsInitialized = useEventStore((s) => s.initialized);
   const refreshEvents = useEventStore((s) => s.refreshEvents);
   const selectedTree = useWorkspaceStore((s) => s.selectedTree);
   const { chart, focusId, setChart, setFocusId } = useVisualizationStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [detailsId, setDetailsId] = useState<string | null>(null);
 
   // Couples get their dates from marriage events.
   useDeferredStoreLoad(eventsInitialized, refreshEvents);
@@ -91,15 +85,6 @@ export const VisualizationsView = () => {
     [graph, focus],
   );
   const selected = selectedId ? graph.people.get(selectedId) : undefined;
-  const details = detailsId ? graph.people.get(detailsId) : undefined;
-
-  const showInTree = useCallback(
-    (memberId: string) => {
-      setPendingLocateMemberId(memberId);
-      navigateTo("tree-view");
-    },
-    [setPendingLocateMemberId, navigateTo],
-  );
 
   const Chart = CHARTS[chart].component;
   const names: Record<VisualizationChart, string> = {
@@ -204,18 +189,13 @@ export const VisualizationsView = () => {
                   ? undefined
                   : () => setFocusId(selected.id)
               }
-              onShowDetails={() => setDetailsId(selected.id)}
-              onShowInTree={() => showInTree(selected.id)}
+              onShowDetails={() => openMember(selected.id)}
+              onShowInTree={() => showMemberInTree(selected.id)}
               onClear={() => setSelectedId(null)}
             />
           )}
         </ChartTooltipProvider>
       )}
-      <MemberDetailDialog
-        member={details?.member ?? null}
-        open={!!details}
-        onOpenChange={(open) => !open && setDetailsId(null)}
-      />
     </ViewLayout>
   );
 };

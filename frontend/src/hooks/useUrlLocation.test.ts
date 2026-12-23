@@ -10,10 +10,13 @@ import { useActiveViewStore } from "./useActiveViewStore";
 import { useMemberSheetStore } from "./useMemberSheetStore";
 import { useMemberStore } from "./useMemberStore";
 import { useSectionStore } from "./useSectionStore";
+import { useVisualizationStore } from "./useVisualizationStore";
+import { makeMember } from "@/test/family";
 import { useWorkspaceNavStore } from "./useWorkspaceNavStore";
 import { useWorkspaceStore } from "./useWorkspaceStore";
 import { WorkspaceService } from "@/services/WorkspaceService";
 import { MemberDB } from "@/types/member";
+import { openMember } from "@/utils/openMember";
 import { SectionDB } from "@/types/section";
 import { Workspace } from "@/types/workspace";
 
@@ -70,6 +73,7 @@ beforeEach(() => {
     windowed: true,
     windowedForTreeId: TREE_ID,
     focusRootId: "m1",
+    branchRootId: "m1",
     focusSectionIds: null,
     focusPending: false,
     activeSavedViewId: null,
@@ -116,16 +120,28 @@ describe("useUrlLocation", () => {
     expect(window.history.state).toMatchObject({ __ftLocation: true });
   });
 
+  it("leaves out the person a large tree was opened around by itself", () => {
+    useMemberStore.setState({ branchRootId: null });
+
+    renderHook(() => useUrlLocation());
+
+    expect(window.location.pathname + window.location.search).toBe(
+      "/w/tree-abc/tree",
+    );
+  });
+
   it("adds an entry per real step and replaces for a sheet tab switch", () => {
     renderHook(() => useUrlLocation());
     const pushSpy = vi.spyOn(window.history, "pushState");
     const replaceSpy = vi.spyOn(window.history, "replaceState");
 
-    act(() => useMemberStore.setState({ focusRootId: "m2" }));
+    act(() =>
+      useMemberStore.setState({ focusRootId: "m2", branchRootId: "m2" }),
+    );
     act(() =>
       useMemberSheetStore.getState().setOpenSheet(TREE_ID, {
         memberId: "m2",
-        tab: "identity",
+        tab: "overview",
         mode: "view",
       }),
     );
@@ -134,16 +150,17 @@ describe("useUrlLocation", () => {
     act(() =>
       useMemberSheetStore.getState().setOpenSheet(TREE_ID, {
         memberId: "m2",
-        tab: "life",
+        tab: "timeline",
         mode: "view",
       }),
     );
     expect(pushSpy).toHaveBeenCalledTimes(2);
     expect(replaceSpy).toHaveBeenCalledTimes(1);
-    expect(window.location.search).toBe("?focus=m2&member=m2&tab=life");
+    expect(window.location.search).toBe("?focus=m2&member=m2&tab=timeline");
 
+    // Going to another page closes the person first.
     act(() => useActiveViewStore.getState().setActiveView("list-view"));
-    expect(pushSpy).toHaveBeenCalledTimes(3);
+    expect(pushSpy).toHaveBeenCalledTimes(4);
     expect(window.location.pathname).toBe("/w/tree-abc/list");
     expect(window.location.search).toBe("");
   });
@@ -196,7 +213,7 @@ describe("useUrlLocation", () => {
     await waitFor(() =>
       expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toEqual({
         memberId: "m7",
-        tab: "records",
+        tab: "timeline",
         mode: "view",
       }),
     );
@@ -209,8 +226,34 @@ describe("useUrlLocation", () => {
       undefined,
     );
     await waitFor(() =>
-      expect(window.location.search).toBe("?focus=m7&member=m7&tab=records"),
+      expect(window.location.search).toBe("?focus=m7&member=m7&tab=timeline"),
     );
+  });
+
+  it("restores chart focus and an open person independently without changing the tree", async () => {
+    useMemberStore.setState({ members: [makeMember("m2"), makeMember("m3")] });
+    useVisualizationStore.setState({ chart: "fan", focusId: null });
+    renderHook(() => useUrlLocation());
+    const pushSpy = vi.spyOn(window.history, "pushState");
+    const chart = "/w/tree-abc/visualizations?chart=galaxy&focus=m2";
+    const panel = chart + "&member=m3&tab=timeline";
+
+    await act(async () => popTo(panel));
+    expect(useVisualizationStore.getState()).toMatchObject({
+      chart: "galaxy",
+      focusId: "m2",
+    });
+    expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toMatchObject({
+      memberId: "m3",
+      tab: "timeline",
+    });
+    expect(window.location.pathname + window.location.search).toBe(panel);
+
+    await act(async () => popTo(chart));
+    expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toBeUndefined();
+    expect(window.location.pathname + window.location.search).toBe(chart);
+    expect(useMemberStore.getState().branchRootId).toBe("m1");
+    expect(pushSpy).not.toHaveBeenCalled();
   });
 
   it("restores focus and the open member on back/forward without adding entries", async () => {
@@ -234,6 +277,37 @@ describe("useUrlLocation", () => {
     });
     expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toBeUndefined();
     expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes a person on another page without leaving it", async () => {
+    useActiveViewStore.setState({ activeView: "list-view" });
+    renderHook(() => useUrlLocation());
+
+    act(() => openMember("m2"));
+    expect(window.location.pathname + window.location.search).toBe(
+      "/w/tree-abc/list?member=m2",
+    );
+
+    await act(async () => {
+      popTo("/w/tree-abc/list");
+    });
+    expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toBeUndefined();
+    expect(useActiveViewStore.getState().activeView).toBe("list-view");
+    // The people behind the panel are still the same ones.
+    expect(useMemberStore.getState().focusRootId).toBe("m1");
+    expect(WorkspaceService.getNeighborhood).not.toHaveBeenCalled();
+  });
+
+  it("closes the person when the user goes to another page", () => {
+    renderHook(() => useUrlLocation());
+    act(() => openMember("m2"));
+
+    act(() => useActiveViewStore.getState().setActiveView("list-view"));
+
+    expect(useMemberSheetStore.getState().openSheets).toEqual({});
+    expect(window.location.pathname + window.location.search).toBe(
+      "/w/tree-abc/list",
+    );
   });
 
   it("opens a section only when it is one the viewer can see", async () => {

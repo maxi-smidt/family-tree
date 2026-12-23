@@ -98,7 +98,7 @@ beforeEach(() => {
 
 describe("FieldEvidence", () => {
   it("lists the documents cited for a field", async () => {
-    render(<FieldEvidence member={MEMBER} field="date_of_birth" />);
+    render(<FieldEvidence member={MEMBER} fields={["date_of_birth"]} />);
 
     fireEvent.click(
       screen.getByRole("button", {
@@ -124,7 +124,7 @@ describe("FieldEvidence", () => {
   });
 
   it("removes a citation and offers to undo", async () => {
-    render(<FieldEvidence member={MEMBER} field="date_of_birth" />);
+    render(<FieldEvidence member={MEMBER} fields={["date_of_birth"]} />);
     fireEvent.click(
       screen.getByRole("button", {
         name: "1 document cited for date of birth",
@@ -140,7 +140,7 @@ describe("FieldEvidence", () => {
     useCitationStore.setState({
       citations: [{ ...CITATION, quoteFound: false }],
     });
-    render(<FieldEvidence member={MEMBER} field="date_of_birth" />);
+    render(<FieldEvidence member={MEMBER} fields={["date_of_birth"]} />);
     fireEvent.click(
       screen.getByRole("button", {
         name: "1 document cited for date of birth",
@@ -158,13 +158,13 @@ describe("FieldEvidence", () => {
       selectedTree: { id: "tree-1", name: "Tree", role: "viewer" },
     });
     const { container } = render(
-      <FieldEvidence member={MEMBER} field="date_of_death" />,
+      <FieldEvidence member={MEMBER} fields={["date_of_death"]} />,
     );
     expect(container).toBeEmptyDOMElement();
   });
 
   it("offers editors to add evidence for an uncited field", async () => {
-    render(<FieldEvidence member={MEMBER} field="date_of_death" />);
+    render(<FieldEvidence member={MEMBER} fields={["date_of_death"]} />);
     fireEvent.click(
       screen.getByRole("button", { name: "Add evidence for date of death" }),
     );

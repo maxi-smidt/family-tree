@@ -81,7 +81,7 @@ import {
 } from "./FamilyMovesLayer";
 import { MapBackdrop } from "./MapBackdrop";
 import "./map.css";
-import { MemberNameLink } from "./MemberNameLink";
+import { PersonName } from "@/components/shared/PersonName";
 
 // Fix Leaflet default icon paths in bundler environments
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)
@@ -384,22 +384,15 @@ function MapFocus({
 function MemberPopupItem({
   item,
   t,
-  onShowMember,
 }: {
   item: LocationItem;
   t: (key: string) => string;
-  onShowMember: (memberId: string) => void;
 }) {
   return (
     <div className="space-y-0.5">
       <div>
         {item.memberId && item.memberName ? (
-          <MemberNameLink
-            id={item.memberId}
-            name={item.memberName}
-            title={t("show-in-tree")}
-            onShowMember={onShowMember}
-          />
+          <PersonName memberId={item.memberId} name={item.memberName} />
         ) : (
           item.memberName
         )}
@@ -427,14 +420,10 @@ function MemberPopupItem({
 // with the linked member names rendered as individually clickable links.
 function EventPopupItem({
   item,
-  t,
   i18nT,
-  onShowMember,
 }: {
   item: LocationItem;
-  t: (key: string) => string;
   i18nT: (key: string) => string;
-  onShowMember: (memberId: string) => void;
 }) {
   const { icon: Icon } = item.eventType
     ? getEventTypeInfo(item.eventType)
@@ -456,12 +445,7 @@ function EventPopupItem({
           {item.linkedMembers.map((m, i) => (
             <span key={m.id}>
               {i > 0 && ", "}
-              <MemberNameLink
-                id={m.id}
-                name={m.name}
-                title={t("show-in-tree")}
-                onShowMember={onShowMember}
-              />
+              <PersonName memberId={m.id} name={m.name} />
             </span>
           ))}
         </div>
@@ -703,7 +687,6 @@ function UnresolvedLocationsPopover({
   unresolvedLocations,
   t,
   i18nT,
-  onShowMember,
   onRetry,
   searchLocations,
   overrideLocation,
@@ -711,7 +694,6 @@ function UnresolvedLocationsPopover({
   unresolvedLocations: UnresolvedLocation[];
   t: Translate;
   i18nT: (key: string) => string;
-  onShowMember: (memberId: string) => void;
   onRetry: (location: string) => void;
   searchLocations: (query: string) => Promise<GeocodeCandidate[]>;
   overrideLocation: (
@@ -781,11 +763,9 @@ function UnresolvedLocationsPopover({
                       {t("used-in", { field: t(usage.fieldLabelKey) })}
                     </span>
                     {usage.kind === "member" && usage.memberId ? (
-                      <MemberNameLink
-                        id={usage.memberId}
+                      <PersonName
+                        memberId={usage.memberId}
                         name={usage.label}
-                        title={t("show-in-tree")}
-                        onShowMember={onShowMember}
                       />
                     ) : (
                       <span className="font-medium">{usage.label}</span>
@@ -821,10 +801,6 @@ export const MapView = () => {
     keyPrefix: "map-view.view",
   });
   const { members } = useMemberStore();
-  const setPendingLocateMemberId = useMemberStore(
-    (s) => s.setPendingLocateMemberId,
-  );
-  const navigateTo = useNavigationStore((s) => s.navigateTo);
   const pendingMapFocus = useNavigationStore((s) => s.pendingMapFocus);
   const clearMapFocus = useNavigationStore((s) => s.clearMapFocus);
   const {
@@ -967,11 +943,6 @@ export const MapView = () => {
     setSliderTouched(false);
     setAsOfYear(maxYear);
     setIsPlaying(false);
-  };
-
-  const showMemberInTree = (memberId: string) => {
-    setPendingLocateMemberId(memberId);
-    navigateTo("tree-view");
   };
 
   // Cross-view "show on map" (#554): when a focus request carries a member
@@ -1616,12 +1587,7 @@ export const MapView = () => {
                     />
                   )}
                 {moves && (
-                  <FamilyMovesLayer
-                    moves={moves}
-                    since={movesSince}
-                    t={t}
-                    onShowMember={showMemberInTree}
-                  />
+                  <FamilyMovesLayer moves={moves} since={movesSince} t={t} />
                 )}
                 <MarkerClusterGroup
                   showCoverageOnHover={false}
@@ -1718,16 +1684,13 @@ export const MapView = () => {
                                         <EventPopupItem
                                           key={i}
                                           item={item}
-                                          t={t}
                                           i18nT={i18n.t}
-                                          onShowMember={showMemberInTree}
                                         />
                                       ) : (
                                         <MemberPopupItem
                                           key={i}
                                           item={item}
                                           t={t}
-                                          onShowMember={showMemberInTree}
                                         />
                                       ),
                                     )}
@@ -1859,7 +1822,6 @@ export const MapView = () => {
           unresolvedLocations={unresolvedLocations}
           t={t}
           i18nT={i18n.t}
-          onShowMember={showMemberInTree}
           onRetry={(location) => retryLocations([location])}
           searchLocations={searchLocations}
           overrideLocation={overrideLocation}

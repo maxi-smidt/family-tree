@@ -8,10 +8,12 @@ import {
 } from "@/components/ui/sheet";
 import { Member } from "@/types/member";
 import { useEffect, useId, useRef, useState } from "react";
-import { ViewMode } from "./ViewMode";
-import { EditMode, SaveStatus } from "./EditMode";
+import { PersonToolbar } from "./PersonHeader";
+import { PersonProfile } from "./PersonProfile";
+import { ADD_ANOTHER, EditMode, SaveStatus, SUBMIT_INTENT } from "./EditMode";
+import { RelativeFields } from "./RelativeFields";
 import { Button } from "@/components/ui/button";
-import { Check, ChevronLeft, CircleAlert, Eye, Pencil, X } from "lucide-react";
+import { ChevronLeft, CircleAlert, X } from "lucide-react";
 import { useIsMobile } from "@/hooks/useMobile";
 import { useTranslation } from "react-i18next";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
@@ -26,40 +28,66 @@ import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
-import { useMemberEditors } from "@/hooks/usePresenceStore";
 import { UnsavedChangesDialog } from "@/components/shared/dialog/UnsavedChangesDialog";
 import { Spinner } from "@/components/ui/spinner";
-import { MemberSheetTab } from "@/utils/memberSheetState";
+import { cn } from "@/lib/utils";
+import {
+  MemberSheetMode,
+  MemberSheetState,
+  MemberSheetTab,
+} from "@/utils/memberSheetState";
+import { getMemberFullName } from "@/utils/memberUtils";
+import type { NewRelative } from "@/utils/relatives";
+import { toast } from "sonner";
 
 type Props = {
   isOpen: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   member: Member | null;
-  initialEditMode?: boolean;
   canEdit?: boolean;
   isNewMember?: boolean;
-  onDiscardNewMember?: () => Promise<void> | void;
-  onSaveNewMember?: (data: Member) => Promise<void> | void;
+  onSaveNewMember?: (
+    data: Member,
+    options: { addAnother: boolean },
+  ) => Promise<void> | void;
+  /** Whom a new person is related to, and how. */
+  relative?: NewRelative | null;
+  onRelativeChange?: (relative: NewRelative) => void;
+  /** Make someone already in the tree the relative instead. */
+  onConnectExisting?: (memberId: string) => Promise<void>;
+  canAddAnother?: boolean;
   /** Switch the panel to another member (family chips in view mode). */
   onOpenMember?: (memberId: string) => void;
-  /** Standalone creation panels leave the background profile's URL alone. */
-  syncNavigation?: boolean;
+  /** Leave the current page for this person's place in the tree. */
+  onShowInTree?: () => void;
+  onShowBranch?: () => void;
 };
 
+/**
+ * The panel for one person. For someone in the tree, the sheet store (and so
+ * the URL) holds the tab and whether they are being edited. A new person only
+ * exists in this form, so it leaves the store alone.
+ */
 export const MemberSheet = ({
   isOpen,
   onClose,
   member,
-  initialEditMode = false,
   canEdit = true,
   isNewMember = false,
-  onDiscardNewMember,
   onSaveNewMember,
+  relative = null,
+  onRelativeChange,
+  onConnectExisting,
+  canAddAnother = true,
   onOpenMember,
-  syncNavigation = true,
+  onShowInTree,
+  onShowBranch,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet",
+  });
+  const { t: tRelative } = useTranslation(undefined, {
+    keyPrefix: "sheet.new-relative",
   });
   const { removeMember } = useMemberStore();
   const { refreshEvents, initialized: eventsInitialized } = useEventStore();
@@ -79,65 +107,37 @@ export const MemberSheet = ({
   );
   const setOpenSheet = useMemberSheetStore((s) => s.setOpenSheet);
   const clearOpenSheet = useMemberSheetStore((s) => s.clearOpenSheet);
-  const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const editFormId = useId();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isUnsavedDialogOpen, setIsUnsavedDialogOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  // New members have no persisted, member-id-keyed sheet state yet (their temp
-  // id is client-only), so their active tab lives in local component state.
-  const [newMemberTab, setNewMemberTab] = useState<MemberSheetTab>("identity");
+  const [existingId, setExistingId] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const anchor = useMemberStore((s) =>
+    s.members.find((m) => m.id === relative?.anchorId),
+  );
+  const existing = useMemberStore((s) =>
+    s.members.find((m) => m.id === existingId),
+  );
+  // Where the header leaves room for the portrait the form can change.
+  const [photoSlot, setPhotoSlot] = useState<HTMLDivElement | null>(null);
+  const [nameHidden, setNameHidden] = useState(false);
   const flushAutosaveRef = useRef<() => Promise<void>>(async () => {});
-  const effectiveCanEdit = canEdit || isNewMember;
-  const isViewingEditMode = effectiveCanEdit && isEditMode;
-  const activeTab: MemberSheetTab = isNewMember
-    ? newMemberTab
-    : savedSheetState && savedSheetState.memberId === member?.id
-      ? savedSheetState.tab
-      : "identity";
-  const editors = useMemberEditors(member?.id);
+  const sheetState =
+    !isNewMember && savedSheetState?.memberId === member?.id
+      ? savedSheetState
+      : undefined;
+  // A new person only exists in this form until "Create", so there is no view
+  // mode to switch to: leaving the form would throw the typed input away.
+  const isViewingEditMode =
+    isNewMember || (canEdit && sheetState?.mode === "edit");
+  // A new person's form has no tabs.
+  const activeTab: MemberSheetTab = sheetState?.tab ?? "overview";
   const isMobile = useIsMobile();
 
-  useEffect(() => {
-    setIsEditMode(effectiveCanEdit ? initialEditMode : false);
-  }, [effectiveCanEdit, initialEditMode, isOpen]);
-
-  // Each new member starts on Identity; reset the local tab when a different
-  // new member is opened so state never carries over between sessions.
-  useEffect(() => {
-    if (isNewMember) setNewMemberTab("identity");
-  }, [isNewMember, member?.id]);
-
-  // Record the member on screen (and view/edit mode) in the sheet store, which
-  // the URL mirrors. Only this sheet's own transitions write: when the store
-  // changes from outside (Back/forward naming another member), the canvas
-  // switches the sheet first and this then records it — reacting to the
-  // store here too would fight that switch.
-  const recordedSheetRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!isOpen || !member || isNewMember || !workspaceId) {
-      recordedSheetRef.current = null;
-      return;
-    }
-    const mode = isViewingEditMode ? "edit" : "view";
-    const key = `${workspaceId}:${member.id}:${mode}`;
-    if (recordedSheetRef.current === key) return;
-    recordedSheetRef.current = key;
-    const saved = useMemberSheetStore.getState().openSheets[workspaceId];
-    setOpenSheet(workspaceId, {
-      memberId: member.id,
-      tab: saved?.memberId === member.id ? saved.tab : "identity",
-      mode,
-    });
-  }, [
-    isNewMember,
-    isOpen,
-    isViewingEditMode,
-    member?.id,
-    setOpenSheet,
-    workspaceId,
-  ]);
+  // Each new person starts with an empty form.
+  useEffect(() => setExistingId(null), [member?.id]);
 
   // Fetch full member detail when the sheet opens for an existing member. The
   // spinner is skipped when it is already up to date.
@@ -145,6 +145,20 @@ export const MemberSheet = ({
     member?.id,
     isOpen && !!member && !isNewMember,
   );
+
+  const focusFirstName = () =>
+    requestAnimationFrame(() =>
+      document.getElementById(`${editFormId}-firstName`)?.focus(),
+    );
+  // Opened for editing while the form was still loading.
+  const [focusFormWhenLoaded, setFocusFormWhenLoaded] = useState(false);
+  useEffect(() => {
+    if (detail.status === "loading" || !focusFormWhenLoaded) return;
+    setFocusFormWhenLoaded(false);
+    focusFirstName();
+  }, [detail.status, focusFormWhenLoaded]);
+  // What had the focus before, usually the person that was clicked.
+  const openedFromRef = useRef<Element | null>(null);
 
   // Defer secondary-domain stores until the sheet opens for an existing member.
   // Passing `|| !isOpen || isNewMember` makes the shared hook a no-op while the
@@ -172,32 +186,28 @@ export const MemberSheet = ({
 
   if (!member) return null;
 
-  const handleTabChange = (tab: MemberSheetTab) => {
-    if (isNewMember) {
-      setNewMemberTab(tab);
-      return;
-    }
-    if (!workspaceId) return;
+  const updateSheet = (
+    changes: Partial<Pick<MemberSheetState, "tab" | "mode">>,
+  ) => {
+    if (isNewMember || !workspaceId) return;
     setOpenSheet(workspaceId, {
       memberId: member.id,
-      tab,
+      tab: activeTab,
       mode: isViewingEditMode ? "edit" : "view",
+      ...changes,
     });
   };
+  const handleTabChange = (tab: MemberSheetTab) => updateSheet({ tab });
 
   const closeSheet = async () => {
     if (!isNewMember) await flushAutosaveRef.current();
-    if (workspaceId && syncNavigation) clearOpenSheet(workspaceId);
-    onClose();
+    if (!isNewMember && workspaceId) clearOpenSheet(workspaceId);
+    onClose?.();
   };
 
   const handleDelete = async () => {
-    if (isNewMember) {
-      await onDiscardNewMember?.();
-    } else {
-      await flushAutosaveRef.current();
-      await removeMember(member.id);
-    }
+    await flushAutosaveRef.current();
+    await removeMember(member.id);
     setIsDeleteDialogOpen(false);
     await closeSheet();
   };
@@ -205,24 +215,31 @@ export const MemberSheet = ({
   const handleCloseRequest = async () => {
     // Existing members autosave (and flush on EditMode unmount), so there's
     // never an unsaved change to warn about there — only new members, which
-    // are purely client-side until an explicit "Create member", need the
+    // are purely client-side until an explicit "Save", need the
     // discard/save/stay prompt.
-    if (isNewMember && isDirty && isViewingEditMode) {
+    if (isNewMember && isDirty) {
       setIsUnsavedDialogOpen(true);
       return;
-    }
-    if (isNewMember && onDiscardNewMember) {
-      await onDiscardNewMember();
     }
     await closeSheet();
   };
 
   const handleDiscard = async () => {
-    if (isNewMember && onDiscardNewMember) {
-      await onDiscardNewMember();
-    }
     setIsUnsavedDialogOpen(false);
     await closeSheet();
+  };
+
+  const handleConnectExisting = async () => {
+    if (!existingId || !onConnectExisting) return;
+    setIsConnecting(true);
+    try {
+      await onConnectExisting(existingId);
+      await closeSheet();
+    } catch {
+      toast.error(tRelative("connect-error"));
+    } finally {
+      setIsConnecting(false);
+    }
   };
 
   const handleSaveAndClose = () => {
@@ -233,21 +250,63 @@ export const MemberSheet = ({
 
   // Cross-view "show on map" (#554): jump from a location field in the view
   // mode straight to the Map view, focused on that location.
-  const handleShowLocationOnMap = async (
-    location: string,
-    memberId: string,
-  ) => {
+  const handleShowLocationOnMap = async (location: string) => {
+    const memberId = member.id;
     await closeSheet();
     setMapFocus({ location, memberId });
     navigateTo("map-view");
   };
 
-  const handleModeToggle = async () => {
-    if (isViewingEditMode && !isNewMember) {
-      await flushAutosaveRef.current();
-    }
-    setIsEditMode((value) => !value);
+  const handleShowInTree = async () => {
+    await flushAutosaveRef.current();
+    onShowInTree?.();
   };
+
+  const handleShowBranch = async () => {
+    await flushAutosaveRef.current();
+    onShowBranch?.();
+  };
+
+  const handleModeChange = async (mode: MemberSheetMode) => {
+    if (isViewingEditMode) await flushAutosaveRef.current();
+    updateSheet({ mode });
+  };
+
+  const anchorName = anchor ? getMemberFullName(anchor) : "";
+  // The map follows events (#1101).
+  const mapLocation = restrictions?.includes("events")
+    ? null
+    : member.birthplace ||
+      member.hometown ||
+      member.placesLived.find((place) => place.location)?.location ||
+      member.cemetery;
+
+  const editor = (
+    <EditMode
+      key={`${workspaceId ?? "no-tree"}:${member.id}`}
+      member={member}
+      formId={editFormId}
+      isNew={isNewMember}
+      onSaved={async (data, options) => {
+        if (isNewMember && onSaveNewMember) {
+          await onSaveNewMember(data, options);
+        }
+        if (options.addAnother) {
+          toast.success(tRelative("added", { name: getMemberFullName(data) }));
+        } else {
+          await closeSheet();
+        }
+      }}
+      onDirtyChange={setIsDirty}
+      onSaveStatusChange={setSaveStatus}
+      onAutosaveFlush={(flush) => {
+        flushAutosaveRef.current = flush;
+      }}
+      photoSlot={photoSlot}
+      onOpenMember={onOpenMember}
+      detailReady={detail.status === "ready"}
+    />
+  );
 
   return (
     <Sheet
@@ -258,225 +317,220 @@ export const MemberSheet = ({
     >
       <SheetContent
         data-new-person={isNewMember ? "" : undefined}
-        className="w-full max-w-full gap-0 sm:w-[30rem] sm:max-w-none"
+        className={cn(
+          "w-full max-w-full gap-0 sm:max-w-none",
+          // Up to 45% of the window, but never narrower than it always was.
+          isNewMember ? "sm:w-[30rem]" : "sm:w-[clamp(30rem,45vw,42rem)]",
+        )}
         showCloseButton={false}
         overlayClassName="bg-foreground/5"
         onOpenAutoFocus={(e) => {
-          if (isViewingEditMode) {
-            e.preventDefault();
-            requestAnimationFrame(() => {
-              document.getElementById("firstName")?.focus();
-            });
+          openedFromRef.current = document.activeElement;
+          if (!isViewingEditMode || (isMobile && !isNewMember)) return;
+          if (detail.status === "loading") {
+            setFocusFormWhenLoaded(true);
+            return;
           }
+          e.preventDefault();
+          focusFirstName();
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const openedFrom = openedFromRef.current;
+          if (openedFrom instanceof HTMLElement) openedFrom.focus();
         }}
       >
-        {isMobile ? (
-          // Phones: a full-screen profile with a back button, the title
-          // centred and editing behind one icon.
-          <SheetHeader className="flex-row items-center gap-1 px-1 py-1">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label={t("back")}
-              onClick={() => void handleCloseRequest()}
-            >
-              <ChevronLeft className="size-5" />
-            </Button>
-            <div className="min-w-0 flex-1 text-center">
-              <SheetTitle className="truncate text-[15px] font-semibold">
-                {isViewingEditMode ? t("edit-title") : t("detail-title")}
-              </SheetTitle>
-              <SheetDescription className="sr-only">
-                {isViewingEditMode
-                  ? t("edit-description")
-                  : t("detail-description")}
-              </SheetDescription>
-              {editors.length > 0 && (
-                <div className="mt-0.5 flex items-center justify-center gap-1.5 text-xs font-medium text-warning">
-                  <Pencil className="size-3 shrink-0" />
-                  <span className="truncate">
-                    {t("presence-editing", {
-                      name: editors.map((e) => e.displayName).join(", "),
-                    })}
-                  </span>
-                </div>
+        {isNewMember ? (
+          <>
+            <SheetHeader
+              className={cn(
+                "flex-row items-center",
+                isMobile ? "gap-1 px-1 py-1" : "gap-2 border-b px-5 py-3",
               )}
+            >
+              {isMobile && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-11"
+                  aria-label={t("back")}
+                  onClick={() => void handleCloseRequest()}
+                >
+                  <ChevronLeft className="size-5" />
+                </Button>
+              )}
+              <div className={cn("min-w-0 flex-1", isMobile && "text-center")}>
+                <SheetTitle
+                  className={cn(
+                    "truncate font-semibold",
+                    isMobile ? "text-[15px]" : "text-sm text-muted-foreground",
+                  )}
+                >
+                  {relative
+                    ? tRelative(`title.${relative.kind}`, { name: anchorName })
+                    : tRelative("title.person")}
+                </SheetTitle>
+                <SheetDescription className="sr-only">
+                  {tRelative("description")}
+                </SheetDescription>
+              </div>
+              {isMobile ? (
+                <span className="size-11" aria-hidden="true" />
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t("close")}
+                  onClick={() => void handleCloseRequest()}
+                >
+                  <X />
+                </Button>
+              )}
+            </SheetHeader>
+            <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+              {relative && onRelativeChange && (
+                <RelativeFields
+                  relative={relative}
+                  onRelativeChange={onRelativeChange}
+                  existingId={existingId}
+                  onExistingChange={setExistingId}
+                />
+              )}
+              {relative && existing && (
+                <p className="mt-4 text-sm text-muted-foreground">
+                  {tRelative(`connect-hint.${relative.kind}`, {
+                    person: getMemberFullName(existing),
+                    name: anchorName,
+                  })}
+                </p>
+              )}
+              {/* Kept while someone else is picked, so clearing the pick
+                  brings back what was typed. */}
+              <div hidden={!!existing}>{editor}</div>
             </div>
-            {effectiveCanEdit ? (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-11"
-                aria-label={
-                  isViewingEditMode ? t("toggle-view") : t("toggle-edit")
-                }
-                onClick={() => void handleModeToggle()}
-              >
-                {isViewingEditMode ? <Check /> : <Pencil />}
-              </Button>
-            ) : (
-              <span className="size-11" aria-hidden="true" />
-            )}
-          </SheetHeader>
+          </>
         ) : (
-          <SheetHeader className="flex-row items-center gap-2 border-b px-5 py-3">
-            <div className="min-w-0 flex-1">
-              <SheetTitle className="truncate text-sm font-semibold text-muted-foreground">
-                {isViewingEditMode ? t("edit-title") : t("detail-title")}
-              </SheetTitle>
-              <SheetDescription className="sr-only">
-                {isViewingEditMode
-                  ? t("edit-description")
-                  : t("detail-description")}
-              </SheetDescription>
-              {editors.length > 0 && (
-                <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-warning">
-                  <Pencil className="size-3 shrink-0" />
-                  <span className="truncate">
-                    {t("presence-editing", {
-                      name: editors.map((e) => e.displayName).join(", "),
-                    })}
-                  </span>
-                </div>
-              )}
-            </div>
-            {effectiveCanEdit && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => void handleModeToggle()}
-              >
-                {isViewingEditMode ? <Eye /> : <Pencil />}
-                {isViewingEditMode ? t("toggle-view") : t("toggle-edit")}
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={t("close")}
-              onClick={() => void handleCloseRequest()}
-            >
-              <X />
-            </Button>
-          </SheetHeader>
+          <>
+            <PersonToolbar
+              member={member}
+              editing={isViewingEditMode}
+              canEdit={canEdit}
+              saveStatus={saveStatus}
+              showName={nameHidden}
+              onModeChange={(mode) => void handleModeChange(mode)}
+              onShowInTree={onShowInTree && (() => void handleShowInTree())}
+              onShowBranch={onShowBranch && (() => void handleShowBranch())}
+              onShowOnMap={
+                mapLocation
+                  ? () => void handleShowLocationOnMap(mapLocation)
+                  : undefined
+              }
+              onDelete={() => setIsDeleteDialogOpen(true)}
+              onClose={() => void handleCloseRequest()}
+            />
+            <PersonProfile
+              key={member.id}
+              member={member}
+              editing={isViewingEditMode}
+              editor={editor}
+              photoSlotRef={
+                isViewingEditMode && detail.status !== "loading"
+                  ? setPhotoSlot
+                  : undefined
+              }
+              activeTab={activeTab}
+              onTabChange={handleTabChange}
+              onOpenMember={onOpenMember}
+              onShowLocationOnMap={(location) =>
+                void handleShowLocationOnMap(location)
+              }
+              onNameHidden={setNameHidden}
+              notice={
+                detail.status === "failed" && (
+                  <div
+                    role="alert"
+                    className="mb-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
+                  >
+                    <CircleAlert className="size-4 shrink-0 text-destructive" />
+                    <span className="min-w-0 flex-1">{t("detail-error")}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={detail.retrying}
+                      onClick={() => void detail.retry()}
+                    >
+                      {t("detail-retry")}
+                    </Button>
+                  </div>
+                )
+              }
+              placeholder={
+                detail.status === "loading" ? (
+                  <div className="flex items-center justify-center gap-2 py-8 text-muted-foreground">
+                    <Spinner className="size-5" />
+                    <span className="text-sm">{t("loading-detail")}</span>
+                  </div>
+                ) : undefined
+              }
+            />
+          </>
         )}
 
-        <div className="relative flex-1 overflow-hidden flex flex-col">
-          <div className="px-4 pb-4 overflow-y-auto flex-1">
-            {detail.status === "failed" && (
-              <div
-                role="alert"
-                className="mb-3 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              >
-                <CircleAlert className="size-4 shrink-0 text-destructive" />
-                <span className="min-w-0 flex-1">{t("detail-error")}</span>
+        {isNewMember && (
+          <SheetFooter className="mt-auto gap-2 border-t bg-background p-4">
+            <div className="flex flex-wrap justify-end gap-2">
+              {/* On a phone the back button in the header cancels. */}
+              {!isMobile && (
                 <Button
                   type="button"
-                  variant="outline"
+                  variant="ghost"
                   size="sm"
-                  disabled={detail.retrying}
-                  onClick={() => void detail.retry()}
+                  className="mr-auto"
+                  onClick={() => void handleCloseRequest()}
                 >
-                  {t("detail-retry")}
+                  {tRelative("cancel")}
                 </Button>
-              </div>
-            )}
-            {detail.status === "loading" ? (
-              <div className="flex items-center justify-center py-8 text-muted-foreground gap-2">
-                <Spinner className="size-5" />
-                <span className="text-sm">{t("loading-detail")}</span>
-              </div>
-            ) : isViewingEditMode ? (
-              <EditMode
-                key={`${workspaceId ?? "no-tree"}:${member.id}`}
-                member={member}
-                formId={editFormId}
-                isNew={isNewMember}
-                onSaved={async (data) => {
-                  if (isNewMember && onSaveNewMember) {
-                    await onSaveNewMember(data);
-                  }
-                  await closeSheet();
-                }}
-                onDirtyChange={setIsDirty}
-                onSaveStatusChange={setSaveStatus}
-                onAutosaveFlush={(flush) => {
-                  flushAutosaveRef.current = flush;
-                }}
-                activeTab={activeTab}
-                onTabChange={handleTabChange}
-                detailReady={detail.status === "ready"}
-              />
-            ) : (
-              <ViewMode
-                member={member}
-                onShowLocationOnMap={(location, memberId) => {
-                  void handleShowLocationOnMap(location, memberId);
-                }}
-                activeTab={activeTab}
-                onTabChange={handleTabChange}
-                isNew={isNewMember}
-                onOpenMember={onOpenMember}
-              />
-            )}
-          </div>
-        </div>
-
-        {isViewingEditMode && (
-          <SheetFooter className="mt-auto p-4 border-t bg-background gap-2">
-            {isNewMember ? (
-              <div className="grid grid-cols-2 gap-4">
+              )}
+              {existing ? (
                 <Button
                   type="button"
-                  variant="destructive"
                   size="sm"
-                  className="flex-1"
-                  onClick={() => setIsDeleteDialogOpen(true)}
-                >
-                  {t("delete")}
-                </Button>
-                <Button
-                  type="submit"
-                  form={editFormId}
                   shortcut="save"
-                  disabled={saveStatus === "saving"}
-                  className="flex-1"
-                  size="sm"
+                  disabled={isConnecting}
+                  onClick={() => void handleConnectExisting()}
                 >
-                  {t("create")}
+                  {tRelative("connect")}
                 </Button>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setIsDeleteDialogOpen(true)}
-                >
-                  {t("delete")}
-                </Button>
-                {saveStatus === "saving" && (
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Spinner className="size-3.5" />
-                    {t("saving")}
-                  </span>
-                )}
-                {saveStatus === "saved" && (
-                  <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Check className="size-3.5" />
-                    {t("saved")}
-                  </span>
-                )}
-                {saveStatus === "error" && (
-                  <span className="flex items-center gap-1.5 text-xs text-destructive">
-                    <CircleAlert className="size-3.5" />
-                    {t("save-error")}
-                  </span>
-                )}
-              </div>
-            )}
+              ) : (
+                <>
+                  {/* First in the DOM, so Enter in a field saves. */}
+                  <Button
+                    type="submit"
+                    form={editFormId}
+                    shortcut="save"
+                    disabled={saveStatus === "saving"}
+                    size="sm"
+                    className="order-last"
+                  >
+                    {tRelative("save")}
+                  </Button>
+                  {canAddAnother && (
+                    <Button
+                      type="submit"
+                      form={editFormId}
+                      name={SUBMIT_INTENT}
+                      value={ADD_ANOTHER}
+                      variant="outline"
+                      size="sm"
+                      disabled={saveStatus === "saving"}
+                    >
+                      {tRelative("save-and-add-another")}
+                    </Button>
+                  )}
+                </>
+              )}
+            </div>
           </SheetFooter>
         )}
       </SheetContent>

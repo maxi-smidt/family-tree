@@ -4,12 +4,14 @@ import { Member } from "@/types/member";
 import { useTranslation } from "react-i18next";
 import { TFunction } from "i18next";
 import { getYear } from "@/utils/dateUtils";
+import { openMember } from "@/utils/openMember";
+import type { RelativeKind } from "@/utils/relatives";
 
 const EMPTY_MEMBER_IDS = new Set<string>();
 
 function memberAriaLabel(member: Member, t: TFunction): string {
   const name = `${member.firstName} ${member.lastName}`.trim();
-  const gender = t(`common.gender.${member.gender}`);
+  const gender = member.gender ? t(`common.gender.${member.gender}`) : "";
   const birthYear = getYear(member.date.birth)?.toString() ?? "";
   const deathYear = getYear(member.date.death)?.toString() ?? "";
   const dates = birthYear
@@ -17,17 +19,12 @@ function memberAriaLabel(member: Member, t: TFunction): string {
       ? `${birthYear}–${deathYear}`
       : birthYear
     : "";
-  return t("tree-view.node.aria-node-label", { name, gender, dates });
+  return [name, gender, dates].filter(Boolean).join(", ");
 }
 
 export const useFlowNodes = (
   nodes: Node[],
-  setEditingMemberId: (id: string) => void,
-  setIsEditMode: (isEdit: boolean) => void,
-  onAddChild: (parentId: string) => void,
-  onAddParent: (childId: string) => void,
-  onAddLeft: (memberId: string) => void,
-  onAddRight: (memberId: string) => void,
+  onAddRelative: (kind: RelativeKind, memberId: string) => void,
   highlightedNodeId: string | null,
   isReadOnly = false,
   connectionSelectedIds: ReadonlySet<string> = EMPTY_MEMBER_IDS,
@@ -66,53 +63,20 @@ export const useFlowNodes = (
             !connectionPathNodeIds.has(node.id),
           isReadOnly,
           isSelectionMode,
-          // Public view: block the name-link detail dialog too (onView/onEdit
-          // are already nulled out above via purelyVisual/isReadOnly).
-          disableNameLink: purelyVisual,
           onEdit: isReadOnly
             ? undefined
-            : () => {
-                setEditingMemberId(node.id);
-                setIsEditMode(true);
-              },
-          // Purely-visual nodes (public view) expose no detail sheet.
-          onView: purelyVisual
+            : () => openMember(node.id, { mode: "edit" }),
+          // Purely-visual nodes (public view) expose no person panel.
+          onView: purelyVisual ? undefined : () => openMember(node.id),
+          onAddRelative: isReadOnly
             ? undefined
-            : () => {
-                setEditingMemberId(node.id);
-                setIsEditMode(false);
-              },
-          onAddChild: isReadOnly
-            ? undefined
-            : () => {
-                onAddChild(node.id);
-              },
-          onAddParent: isReadOnly
-            ? undefined
-            : () => {
-                onAddParent(node.id);
-              },
-          onAddLeft: isReadOnly
-            ? undefined
-            : () => {
-                onAddLeft(node.id);
-              },
-          onAddRight: isReadOnly
-            ? undefined
-            : () => {
-                onAddRight(node.id);
-              },
+            : (kind: RelativeKind) => onAddRelative(kind, node.id),
         },
       };
     });
   }, [
     nodes,
-    setEditingMemberId,
-    setIsEditMode,
-    onAddChild,
-    onAddParent,
-    onAddLeft,
-    onAddRight,
+    onAddRelative,
     highlightedNodeId,
     isReadOnly,
     connectionSelectedIds,

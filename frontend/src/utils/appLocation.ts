@@ -9,7 +9,7 @@ import {
   type VisualizationChart,
 } from "@/lib/visualizations";
 import {
-  MEMBER_SHEET_TABS,
+  parseMemberSheetTab,
   type MemberSheetTab,
 } from "@/utils/memberSheetState";
 
@@ -19,6 +19,9 @@ import {
  *   /w/<workspaceId>/<page>?view=<savedViewId> | ?section=<sectionId>
  *                          &focus=<memberId>&member=<memberId>&tab=<sheetTab>
  *   /w/<workspaceId>/visualizations?chart=<chart>&focus=<memberId>
+ *
+ * The canvas scope (view, section, focus) only exists on the tree; a person
+ * can be open on every page.
  *
  * The stores stay the source of truth inside a session; `useUrlLocation`
  * mirrors them into the URL and applies the URL back on load and on
@@ -128,8 +131,7 @@ export function parseLocation(
   const page = inWorkspace ? parsePage(segments[2]) : null;
   const params = new URLSearchParams(search);
 
-  // Canvas scope and the member sheet only exist on the tree. An old
-  // `/?member=` link has no page at all and still opens the tree.
+  // An old `/?member=` link has no page at all and still opens the tree.
   const onTree = page ? page.view === TREE_VIEW : !inWorkspace;
   let scope: CanvasScope = { kind: "explore", focusId: null };
   let member: ParsedLocation["member"] = null;
@@ -141,16 +143,11 @@ export function parseLocation(
       : sectionId
         ? { kind: "section", id: sectionId }
         : { kind: "explore", focusId: param(params, FOCUS_PARAM) };
-    const memberId = param(params, MEMBER_PARAM);
-    if (memberId) {
-      const tab = params.get(TAB_PARAM) ?? params.get(LEGACY_TAB_PARAM);
-      member = {
-        id: memberId,
-        tab: MEMBER_SHEET_TABS.includes(tab as MemberSheetTab)
-          ? (tab as MemberSheetTab)
-          : "identity",
-      };
-    }
+  }
+  const memberId = page || onTree ? param(params, MEMBER_PARAM) : null;
+  if (memberId) {
+    const tab = params.get(TAB_PARAM) ?? params.get(LEGACY_TAB_PARAM);
+    member = { id: memberId, tab: parseMemberSheetTab(tab) };
   }
 
   let visualization: ParsedLocation["visualization"];
@@ -184,17 +181,16 @@ export function formatLocation(location: AppLocation): string {
     const { chart, focusId } = location.visualization;
     params.set(CHART_PARAM, chart);
     if (focusId) params.set(FOCUS_PARAM, focusId);
-    return `${path}?${params.toString()}`;
   }
-  if (location.view !== TREE_VIEW) return path;
-
   const { scope, member } = location;
-  if (scope.kind === "saved-view") params.set(VIEW_PARAM, scope.id);
-  else if (scope.kind === "section") params.set(SECTION_PARAM, scope.id);
-  else if (scope.focusId) params.set(FOCUS_PARAM, scope.focusId);
+  if (location.view === TREE_VIEW) {
+    if (scope.kind === "saved-view") params.set(VIEW_PARAM, scope.id);
+    else if (scope.kind === "section") params.set(SECTION_PARAM, scope.id);
+    else if (scope.focusId) params.set(FOCUS_PARAM, scope.focusId);
+  }
   if (member) {
     params.set(MEMBER_PARAM, member.id);
-    if (member.tab !== "identity") params.set(TAB_PARAM, member.tab);
+    if (member.tab !== "overview") params.set(TAB_PARAM, member.tab);
   }
   const query = params.toString();
   return query ? `${path}?${query}` : path;
@@ -210,7 +206,7 @@ export function isHistoryStep(from: AppLocation, to: AppLocation): boolean {
   const withoutTab = (location: AppLocation) =>
     formatLocation({
       ...location,
-      member: location.member ? { ...location.member, tab: "identity" } : null,
+      member: location.member ? { ...location.member, tab: "overview" } : null,
     });
   return withoutTab(from) !== withoutTab(to);
 }

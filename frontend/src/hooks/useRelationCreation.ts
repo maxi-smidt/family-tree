@@ -9,20 +9,10 @@ export const useRelationCreation = () => {
   const { visibleRelationTypes, toggleRelationType } = useFamilyTreeSettings();
 
   const [newRelation, setNewRelation] = useState<Connection | null>(null);
-  const [pendingHorizontalRelation, setPendingHorizontalRelation] = useState<{
-    sourceId: string;
-    targetId: string;
-  } | null>(null);
-
-  const isDialogOpen = !!newRelation || !!pendingHorizontalRelation;
+  const isDialogOpen = !!newRelation;
 
   const closeDialog = () => {
     setNewRelation(null);
-    setPendingHorizontalRelation(null);
-  };
-
-  const startHorizontalRelation = (sourceId: string, targetId: string) => {
-    setPendingHorizontalRelation({ sourceId, targetId });
   };
 
   const confirmRelation = (type: RelationType) => {
@@ -50,23 +40,14 @@ export const useRelationCreation = () => {
       if (!visibleRelationTypes.includes(type)) {
         toggleRelationType(type);
       }
-    } else if (pendingHorizontalRelation) {
-      const { sourceId, targetId } = pendingHorizontalRelation;
-      void addRelation(sourceId, targetId, type);
-      if (!visibleRelationTypes.includes(type)) {
-        toggleRelationType(type);
-      }
     }
 
     setNewRelation(null);
-    setPendingHorizontalRelation(null);
   };
 
   return {
     newRelation,
     setNewRelation,
-    pendingHorizontalRelation,
-    startHorizontalRelation,
     isDialogOpen,
     closeDialog,
     confirmRelation,

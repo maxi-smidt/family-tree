@@ -1,5 +1,5 @@
 import type { Event } from "@/types/event";
-import { isDeceased, type Gender, type Member } from "@/types/member";
+import { isDeceased, type Member } from "@/types/member";
 import { memberPairKey } from "@/utils/graphUtils";
 import { COUPLE_RELATION_TYPES } from "@/utils/relationKinds";
 
@@ -21,7 +21,7 @@ export interface GraphPerson {
   birthSurname: string;
   /** First name with the surname at birth, as pedigrees name people. */
   birthName: string;
-  gender: Gender;
+  gender: Member["gender"];
   /** Decimal years, e.g. 1904.5 for mid-1904. `null` without a birth date. */
   birth: number | null;
   end: number | null;

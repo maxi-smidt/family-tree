@@ -24,7 +24,6 @@ import { MemberChip } from "@/components/shared/MemberChip";
 import { cn } from "@/lib/utils";
 import "./image-sheet.css";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { Pencil, Tag, Trash2, UserRoundSearch, X } from "lucide-react";
 import {
   AlertDialog,
@@ -37,6 +36,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { isMemberPanelOpen, openMember } from "@/utils/openMember";
 
 type Props = {
   isOpen: boolean;
@@ -207,16 +207,15 @@ export const ImageSheet = ({
 
   const handleOpenMember = async (memberId: string) => {
     if (!selectedTree || isSaving || faceOperationPending) return;
-    // Opening a profile switches views. Keep any links/metadata edited in
-    // this sheet before leaving, and stay here if that save fails.
-    if (canWrite && hasChanges && !(await saveChanges())) return;
-    onClose();
-    onOpenMember?.();
-    useMemberSheetStore.getState().setOpenSheet(selectedTree.id, {
-      memberId,
-      tab: "identity",
-      mode: "view",
-    });
+    // Opened from the person panel, this sheet would cover the next person:
+    // save what was edited here and close, or stay if that save fails. On any
+    // other page it stays open behind the panel, edits included.
+    if (isMemberPanelOpen()) {
+      if (canWrite && hasChanges && !(await saveChanges())) return;
+      onClose();
+      onOpenMember?.();
+    }
+    openMember(memberId);
   };
 
   const handleDelete = () => {

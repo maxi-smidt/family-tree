@@ -1,43 +1,29 @@
-import { useState } from "react";
 import { Member, isDeceased } from "@/types/member";
 import { useTranslation } from "react-i18next";
-import { MemberDetailDialog } from "@/components/shared/dialog/MemberDetailDialog";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { formatDate as formatLocaleDate } from "@/utils/dateUtils";
 import { cn } from "@/lib/utils";
 
 type Props = {
   member: Member;
-  /** The large, centred presentation used in the person panel and dialog. */
-  largeImage?: boolean;
-  disableNameLink?: boolean;
+  /** Makes the name a button that opens the person. */
+  onOpen?: () => void;
 };
 
 // A canvas card shows just the years ("1921 – 1994"); the full dates are in
 // its tooltip and in the person panel.
 const yearOf = (value: string) => /^\d{4}/.exec(value)?.[0] ?? null;
 
-export const FamilyNodeContent = ({
-  member,
-  largeImage = false,
-  disableNameLink = false,
-}: Props) => {
+export const FamilyNodeContent = ({ member, onOpen }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "tree-view.node",
   });
-  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const fullName = `${member.firstName} ${member.lastName}`.trim();
-  const compact = !largeImage;
 
-  const nameClass = compact
-    ? "block min-w-0 max-w-full truncate text-left text-[14px] font-semibold leading-tight"
-    : "block w-full text-center text-xl font-bold leading-tight tracking-tight line-clamp-2";
+  const nameClass =
+    "block min-w-0 max-w-full truncate text-left text-[14px] font-semibold leading-tight";
 
-  const nameEl = disableNameLink ? (
-    <span className={nameClass} title={fullName}>
-      {fullName}
-    </span>
-  ) : (
+  const nameEl = onOpen ? (
     <button
       type="button"
       className={cn(
@@ -45,10 +31,14 @@ export const FamilyNodeContent = ({
         "nodrag cursor-pointer rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring",
       )}
       title={fullName}
-      onClick={() => setDetailDialogOpen(true)}
+      onClick={onOpen}
     >
       {fullName}
     </button>
+  ) : (
+    <span className={nameClass} title={fullName}>
+      {fullName}
+    </span>
   );
 
   const sources =
@@ -61,12 +51,7 @@ export const FamilyNodeContent = ({
         : [];
 
   const sourceBadges = sources.length > 0 && (
-    <div
-      className={cn(
-        "mt-0.5 flex min-w-0 flex-nowrap gap-1",
-        !compact && "justify-center",
-      )}
-    >
+    <div className="mt-0.5 flex min-w-0 flex-nowrap gap-1">
       {sources.slice(0, 2).map((tn) => (
         <span
           key={tn}
@@ -92,42 +77,19 @@ export const FamilyNodeContent = ({
     </div>
   );
 
-  const dialog = !disableNameLink && (
-    <MemberDetailDialog
-      member={member}
-      open={detailDialogOpen}
-      onOpenChange={setDetailDialogOpen}
-    />
-  );
-
-  if (compact) {
-    return (
-      <div className="flex w-full min-w-0 items-center gap-3">
-        <MemberAvatar member={member} size="md" />
-        <div className="flex min-w-0 flex-1 flex-col">
-          {nameEl}
-          <div
-            className="truncate text-xs text-muted-foreground tabular-nums"
-            title={fullDatesTitle()}
-          >
-            {formatLifeDates(member.date, true)}
-          </div>
-          {sourceBadges}
-        </div>
-        {dialog}
-      </div>
-    );
-  }
-
   return (
-    <div className="flex w-full min-w-0 flex-col items-center gap-2">
-      <MemberAvatar member={member} size="xl" />
-      <div className="w-full max-w-full px-1">{nameEl}</div>
-      <div className="text-sm text-muted-foreground tabular-nums">
-        {formatLifeDates(member.date, false)}
+    <div className="flex w-full min-w-0 items-center gap-3">
+      <MemberAvatar member={member} size="md" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {nameEl}
+        <div
+          className="truncate text-xs text-muted-foreground tabular-nums"
+          title={fullDatesTitle()}
+        >
+          {formatLifeDates(member.date)}
+        </div>
+        {sourceBadges}
       </div>
-      {sourceBadges}
-      {dialog}
     </div>
   );
 
@@ -137,17 +99,11 @@ export const FamilyNodeContent = ({
     return [b, d].filter(Boolean).join(" – ") || undefined;
   }
 
-  function formatLifeDates(
-    dates: {
-      birth: string | null;
-      death: string | null;
-    },
-    yearsOnly: boolean,
-  ) {
-    const fmt = (value: string) =>
-      yearsOnly
-        ? (yearOf(value) ?? formatLocaleDate(value))
-        : formatLocaleDate(value);
+  function formatLifeDates(dates: {
+    birth: string | null;
+    death: string | null;
+  }) {
+    const fmt = (value: string) => yearOf(value) ?? formatLocaleDate(value);
     const hasBirth = !!dates.birth;
     const hasDeath = !!dates.death;
     const deceased = isDeceased(member);

@@ -20,11 +20,8 @@ import { GRID_DOT_SIZE, getGridDotOffset, SNAP_GRID } from "@/utils/gridUtils";
 import { EXPANSION_NODE_BUDGET, useMemberStore } from "@/hooks/useMemberStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
-import {
-  CanvasMenuItems,
-  FlowPanelControls,
-} from "@/components/view/tree-view/FlowPanelControls";
-import { ToolbarSeparator } from "@/components/view/tree-view/CanvasToolbar";
+import { FlowPanelControls } from "@/components/view/tree-view/FlowPanelControls";
+import { SelectionBar } from "@/components/view/tree-view/SelectionBar";
 import GenerationLines from "@/components/view/tree-view/GenerationLines";
 import { CanvasSearch } from "@/components/view/tree-view/CanvasSearch";
 import { TreeMinimap } from "@/components/view/tree-view/TreeMinimap";
@@ -32,7 +29,6 @@ import { ContinuationControls } from "@/components/view/tree-view/ContinuationCo
 import { useCanvasHistory } from "@/hooks/useCanvasHistory";
 import { WorkspaceNavigationPanel } from "@/components/view/tree-view/nav/WorkspaceNavigationPanel";
 import { EmptyTreeState } from "@/components/view/tree-view/EmptyTreeState";
-import { MemberControls } from "@/components/view/tree-view/MemberControls";
 import { ConnectionRelationCard } from "@/components/view/tree-view/ConnectionRelationCard";
 import { MemberSheet } from "@/components/shared/member-sheet/MemberSheet";
 import { MemberPeekCard } from "@/components/view/tree-view/MemberPeekCard";
@@ -52,18 +48,21 @@ import { useFlowInteractions } from "@/hooks/useFlowInteractions";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { useDerivedFlowView } from "@/hooks/useDerivedFlowView";
 import { useIsMobile } from "@/hooks/useMobile";
+import { showOnlyBranch, showWholeFamily } from "@/utils/memberBranch";
+import { isMemberPanelOpen, openMember } from "@/utils/openMember";
 import { memberPairKey } from "@/utils/graphUtils";
 import {
   resolveRelationStyle,
   relationStyleOverrideFromType,
 } from "@/utils/relationStyleUtils";
-import { fitViewToAllNodes } from "@/utils/flowFit";
+import { fitViewToAllNodes, MIN_ZOOM, openingViewport } from "@/utils/flowFit";
 import { useMemberLocator } from "@/hooks/useMemberLocator";
 import { useConnectionMode } from "@/hooks/useConnectionMode";
 import { useSelectionMode } from "@/hooks/useSelectionMode";
 import { SelectionModeController } from "@/components/view/tree-view/SelectionModeController";
 import { useRelationCreation } from "@/hooks/useRelationCreation";
 import { usePendingMember } from "@/hooks/usePendingMember";
+import { useMemberPlacement } from "@/hooks/useMemberPlacement";
 import { useTranslation } from "react-i18next";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
@@ -71,8 +70,6 @@ import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { NoDatabasePlaceholder } from "@/components/layout/NoDatabasePlaceholder";
 import { PresenceChips } from "@/components/layout/PresenceChips";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { requestLocationReplace } from "@/hooks/useUrlLocation";
-import { toast } from "sonner";
 import { shortcutLabel } from "@/lib/keyboardShortcuts";
 import { getGenerationLineGap } from "@/utils/generationLineSpacing";
 import { buildMemberNodes } from "@/utils/memberNodes";
@@ -108,13 +105,9 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     refreshTasks,
   );
   const activeTree = useWorkspaceStore((s) => s.selectedTree);
-  const openTreeAndLocateMember = useWorkspaceStore(
-    (s) => s.openTreeAndLocateMember,
+  const openMemberId = useMemberSheetStore((s) =>
+    activeTree?.id ? s.openSheets[activeTree.id]?.memberId : undefined,
   );
-  const savedMemberSheetState = useMemberSheetStore((s) =>
-    activeTree?.id ? s.openSheets[activeTree.id] : undefined,
-  );
-  const clearOpenSheet = useMemberSheetStore((s) => s.clearOpenSheet);
   const availableTreeCount = useWorkspaceStore((s) => s.workspaces.length);
   const isMobile = useIsMobile();
   const {
@@ -123,12 +116,12 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     updateLayout,
     windowed,
     focusRootId,
+    branchRootId,
     focusSectionIds,
     focusPending,
     activeSavedViewId,
     neighborhoodTruncated,
     totalMemberCount,
-    setFocusRoot,
     pendingLocateMemberId,
     setPendingLocateMemberId,
     continuations,
@@ -166,7 +159,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     [savedRelationTypes, visibleRelationTypes],
   );
   // Locking the canvas also disables per-node edit affordances (pencil,
-  // quick-add, connect handles) and the member sheet's edit toggle, on top of
+  // add relative, connect handles) and the member sheet's edit toggle, on top of
   // the role/mobile read-only gating. Drag/select/connect are gated
   // separately at the ReactFlow level below.
   const isEditReadOnly = isCanvasReadOnly || isLockedScreen;
@@ -206,10 +199,14 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   const locator = useMemberLocator(members, rfInstance);
 
   // Center the target member after following a member→tree link: consume the
-  // one-shot locate request once the member shows up in the loaded set. In
-  // windowed mode the target may lie outside the current neighborhood —
-  // re-focus the window on it once and locate after the reload.
-  const attemptedFocusRef = useRef<string | null>(null);
+  // one-shot locate request once the member shows up in the loaded set. When
+  // the canvas doesn't show them, leave the branch, section or saved view it
+  // is narrowed to; if they are still missing, a large tree is only partly
+  // loaded, so load the part around them.
+  const locateAttemptRef = useRef<{
+    memberId: string;
+    step: "whole-family" | "branch";
+  } | null>(null);
   const consumedLocateRef = useRef<string | null>(null);
   useEffect(() => {
     if (!pendingLocateMemberId) {
@@ -230,26 +227,50 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       // store snapshot — don't re-center for each of them.
       if (consumedLocateRef.current === pendingLocateMemberId) return;
       consumedLocateRef.current = pendingLocateMemberId;
-      attemptedFocusRef.current = null;
+      locateAttemptRef.current = null;
       setPendingLocateMemberId(null);
+      // This is the camera the user asked for, not a fit of the new part.
+      previousFocusRef.current = focusKey;
       locator.locateMember(target);
+      if (!isMemberPanelOpen()) pickLocated(target.id);
       return;
     }
-    if (members.length === 0) return; // still loading
-    if (windowed && attemptedFocusRef.current !== pendingLocateMemberId) {
-      attemptedFocusRef.current = pendingLocateMemberId;
-      void setFocusRoot(pendingLocateMemberId);
+    if (members.length === 0 || focusPending) return; // still loading
+    const attempt = locateAttemptRef.current;
+    const lastStep =
+      attempt?.memberId === pendingLocateMemberId ? attempt.step : null;
+    const isNarrowed =
+      !!branchRootId || !!focusSectionIds?.length || !!activeSavedViewId;
+    if (isNarrowed && lastStep === null) {
+      locateAttemptRef.current = {
+        memberId: pendingLocateMemberId,
+        step: "whole-family",
+      };
+      void showWholeFamily();
+      return;
+    }
+    if (windowed && lastStep !== "branch") {
+      locateAttemptRef.current = {
+        memberId: pendingLocateMemberId,
+        step: "branch",
+      };
+      void showOnlyBranch(pendingLocateMemberId);
       return;
     }
     // Fully loaded (or window already re-focused) and still absent: the
     // counterpart no longer exists — drop the request.
-    attemptedFocusRef.current = null;
+    locateAttemptRef.current = null;
     setPendingLocateMemberId(null);
+    // pickLocated and focusKey are current whenever the listed values change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     pendingLocateMemberId,
     members,
     windowed,
-    setFocusRoot,
+    focusPending,
+    branchRootId,
+    focusSectionIds,
+    activeSavedViewId,
     setPendingLocateMemberId,
     locator,
     rfInstance,
@@ -281,16 +302,40 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     exitSelectionRef.current = selection;
   });
 
+  // The pull-up card would cover the branch that was just asked for.
+  useEffect(() => setPeekMemberId(null), [branchRootId]);
+
+  const clearSelection = () => {
+    setSelectedNodes([]);
+    setNodes((ns) =>
+      ns.map((n) => (n.selected ? { ...n, selected: false } : n)),
+    );
+  };
+
+  /** Someone brought into view is picked, as if the user had clicked them. */
+  const pickLocated = (memberId: string) => {
+    if (publicView) return;
+    if (isMobile) {
+      setPeekMemberId(memberId);
+      return;
+    }
+    if (isEditReadOnly || connection.isConnectionMode || isPlacing) return;
+    setNodes((ns) =>
+      ns.map((n) =>
+        !!n.selected === (n.id === memberId)
+          ? n
+          : { ...n, selected: n.id === memberId },
+      ),
+    );
+  };
+
   // Clear the marquee selection when selection mode is exited (native RF
   // selection + our selectedNodes mirror). Skip the initial mount so this
   // doesn't run before the user has ever entered selection mode.
   const prevIsSelectionModeRef = useRef(false);
   useEffect(() => {
     if (prevIsSelectionModeRef.current && !selection.isSelectionMode) {
-      setSelectedNodes([]);
-      setNodes((ns) =>
-        ns.map((n) => (n.selected ? { ...n, selected: false } : n)),
-      );
+      clearSelection();
     }
     prevIsSelectionModeRef.current = selection.isSelectionMode;
   }, [selection.isSelectionMode]);
@@ -300,79 +345,14 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   const relation = useRelationCreation();
 
   const pending = usePendingMember({
-    onHorizontalRelationReady: relation.startHorizontalRelation,
+    canPlace: canDragLayout && !isLockedScreen,
   });
-  // The sheet follows the sheet store, which the URL drives (#1128). React
-  // only when the store names a different member than the one on screen —
-  // a link or Back/forward — never when the sheet itself just wrote its own
-  // member there: open it once loaded (re-focusing a windowed canvas on it
-  // first), close it when the URL drops it, and drop a member the viewer
-  // can't reach with a toast instead of leaving a broken URL behind.
-  const requestedSheetMemberId = savedMemberSheetState?.memberId ?? null;
-  const lastRequestedSheetRef = useRef<string | null | undefined>(undefined);
-  const sheetRequestRef = useRef<{ memberId: string | null } | null>(null);
-  const attemptedMemberSheetRestoreRef = useRef<string | null>(null);
-
+  const placingMemberId = pending.placement?.memberId ?? null;
+  const isPlacing = placingMemberId !== null;
+  // On a phone, whoever was open in the panel stays in the pull-up card.
   useEffect(() => {
-    const workspaceId = activeTree?.id;
-    if (publicView || !workspaceId) return;
-    if (lastRequestedSheetRef.current !== requestedSheetMemberId) {
-      lastRequestedSheetRef.current = requestedSheetMemberId;
-      attemptedMemberSheetRestoreRef.current = null;
-      sheetRequestRef.current =
-        requestedSheetMemberId === pending.editingMemberId
-          ? null
-          : { memberId: requestedSheetMemberId };
-    }
-    const request = sheetRequestRef.current;
-    if (!request) return;
-    // A member still being created is client-only; leave its sheet alone.
-    if (pending.isNewMemberSession) {
-      sheetRequestRef.current = null;
-      return;
-    }
-    if (request.memberId === null) {
-      sheetRequestRef.current = null;
-      if (pending.editingMemberId) pending.closeSheet();
-      return;
-    }
-    if (focusPending) return;
-
-    const target = members.find((member) => member.id === request.memberId);
-    if (target) {
-      sheetRequestRef.current = null;
-      attemptedMemberSheetRestoreRef.current = null;
-      pending.setEditingMemberId(target.id);
-      pending.setIsEditMode(savedMemberSheetState?.mode === "edit");
-    } else if (
-      isReady &&
-      windowed &&
-      attemptedMemberSheetRestoreRef.current !== request.memberId
-    ) {
-      attemptedMemberSheetRestoreRef.current = request.memberId;
-      requestLocationReplace();
-      void setFocusRoot(request.memberId);
-    } else if (isReady) {
-      sheetRequestRef.current = null;
-      attemptedMemberSheetRestoreRef.current = null;
-      toast.error(t("hooks.url-location.member-unavailable"));
-      requestLocationReplace();
-      clearOpenSheet(workspaceId);
-    }
-  }, [
-    activeTree?.id,
-    clearOpenSheet,
-    focusPending,
-    isReady,
-    members,
-    pending,
-    publicView,
-    requestedSheetMemberId,
-    savedMemberSheetState?.mode,
-    setFocusRoot,
-    t,
-    windowed,
-  ]);
+    if (isMobile && openMemberId) setPeekMemberId(openMemberId);
+  }, [isMobile, openMemberId]);
 
   // --- Unions, edges & visibility — computed off the main thread ---
   const { unions, baseEdges, hiddenNodeIds } = useDerivedFlowView(
@@ -464,8 +444,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 connection.isConnectionMode &&
                 connection.hasConnectionPath &&
                 !isUnionConnectionPath,
-              onAddChildToUnion: pending.onAddChildToUnion,
-              isReadOnly: isEditReadOnly,
             },
             draggable: false,
             selectable: false,
@@ -516,8 +494,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       connection.hasConnectionPath,
       connection.isConnectionMode,
       hiddenNodeIds,
-      pending.onAddChildToUnion,
-      isEditReadOnly,
     ],
   );
 
@@ -537,12 +513,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
 
   const viewNodes = useFlowNodes(
     nodes,
-    pending.setEditingMemberId,
-    pending.setIsEditMode,
-    pending.onAddChild,
-    pending.onAddParent,
-    (id) => pending.onAddHorizontal(id, "left"),
-    (id) => pending.onAddHorizontal(id, "right"),
+    pending.addRelative,
     locator.highlightedNodeId,
     isEditReadOnly,
     connection.connectionSelectedIds,
@@ -555,22 +526,27 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   );
   // On phones a tap opens the pull-up card instead of the name link or the
   // hover actions, and the tapped person keeps the selection ring.
-  const displayNodes = useMemo(
-    () =>
-      isMobile && !publicView
-        ? viewNodes.map((node) => ({
-            ...node,
-            selected: node.id === peekMemberId,
-            data: {
-              ...node.data,
-              disableNameLink: true,
-              onView: undefined,
-              onEdit: undefined,
-            },
-          }))
-        : viewNodes,
-    [isMobile, publicView, viewNodes, peekMemberId],
-  );
+  const displayNodes = useMemo(() => {
+    if (placingMemberId) {
+      // The card under the pointer must not react to it.
+      return viewNodes.map((node) =>
+        node.id === placingMemberId
+          ? { ...node, zIndex: 1000, style: { pointerEvents: "none" as const } }
+          : node,
+      );
+    }
+    return isMobile && !publicView
+      ? viewNodes.map((node) => ({
+          ...node,
+          selected: node.id === peekMemberId,
+          data: {
+            ...node.data,
+            onView: undefined,
+            onEdit: undefined,
+          },
+        }))
+      : viewNodes;
+  }, [isMobile, publicView, viewNodes, peekMemberId, placingMemberId]);
   const peekMember =
     isMobile && peekMemberId
       ? (members.find((m) => m.id === peekMemberId) ?? null)
@@ -626,6 +602,16 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     relation.setNewRelation,
   );
 
+  const placementHandlers = useMemberPlacement({
+    memberId: placingMemberId,
+    members,
+    hiddenNodeIds,
+    rfInstance,
+    setNodes,
+    onFinish: pending.finishPlacement,
+    onGone: pending.dropPlacement,
+  });
+
   useEffect(() => {
     setEdges(viewEdges);
   }, [viewEdges]);
@@ -648,21 +634,23 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
         neighborhoodDown,
       ])
     : null;
+  /** Whether the canvas has caught up with the people in the store. */
+  const canvasShowsMembers = () =>
+    members.every((member) => {
+      const position = nodePositions.get(member.id);
+      return (
+        position?.x === member.position.x && position?.y === member.position.y
+      );
+    });
   useEffect(() => {
     if (!rfInstance || focusPending || !isReady) return;
+    // Someone is about to be brought into view instead.
+    if (pendingLocateMemberId) return;
     if (focusKey === previousFocusRef.current) return;
     // Store focus changes before React Flow receives its replacement nodes.
     // Fitting the old graph can leave a restored position overlay offscreen
     // and culled from the DOM. Wait until the new graph has reached the canvas.
-    if (
-      !members.every((member) => {
-        const position = nodePositions.get(member.id);
-        return (
-          position?.x === member.position.x && position?.y === member.position.y
-        );
-      })
-    )
-      return;
+    if (!canvasShowsMembers()) return;
     if (restoringRef.current) {
       previousFocusRef.current = focusKey;
       return;
@@ -678,8 +666,47 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     isReady,
     members,
     nodePositions,
+    pendingLocateMemberId,
     rfInstance,
     restoringRef,
+  ]);
+
+  // Frame the whole family the first time a tree is opened on this device.
+  // Later visits keep the stored camera, and a focused canvas, a link to a
+  // person or Back/forward bring their own.
+  const openedCanvasRef = useRef<ReactFlowInstance | null>(null);
+  useEffect(() => {
+    if (!rfInstance || !isReady || !activeTree) return;
+    if (openedCanvasRef.current === rfInstance) return;
+    if (
+      windowed ||
+      viewports[activeTree.id] ||
+      pendingLocateMemberId ||
+      restoringRef.current ||
+      members.length === 0
+    ) {
+      openedCanvasRef.current = rfInstance;
+      return;
+    }
+    const canvas = canvasRef.current?.getBoundingClientRect();
+    if (!canvas || !rfInstance.viewportInitialized || !canvasShowsMembers())
+      return;
+    openedCanvasRef.current = rfInstance;
+    const camera = openingViewport(nodes, canvas);
+    if (camera) void rfInstance.setViewport(camera);
+    // canvasShowsMembers only reads members and nodePositions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    activeTree,
+    isReady,
+    members,
+    nodePositions,
+    nodes,
+    pendingLocateMemberId,
+    restoringRef,
+    rfInstance,
+    viewports,
+    windowed,
   ]);
 
   useEffect(() => {
@@ -736,6 +763,13 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     );
   }
 
+  const showSelectionBar =
+    selectedNodes.length > 0 &&
+    !isCanvasReadOnly &&
+    !isLockedScreen &&
+    !connection.isConnectionMode &&
+    !isPlacing;
+
   const peopleCount = windowed
     ? (totalMemberCount ?? members.length)
     : members.length;
@@ -778,9 +812,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
         className="relative min-h-0 w-full flex-1 bg-canvas"
         aria-label={t("tree-view.canvas-label")}
         aria-description={t("tree-view.controls.keyboard-navigation-hint")}
+        {...placementHandlers}
       >
         <ReactFlow
-          className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}`}
+          className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}${isPlacing ? " ft-placing" : ""}`}
           nodes={[...displayNodes, ...unionNodes]}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -824,21 +859,26 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
             connection.handleNodeClick(event, node);
           }}
           onPaneClick={isMobile ? () => setPeekMemberId(null) : undefined}
-          minZoom={0.1}
+          minZoom={MIN_ZOOM}
           snapToGrid={true}
           snapGrid={SNAP_GRID}
           nodesDraggable={
-            !connection.isConnectionMode && !isLockedScreen && canDragLayout
+            !connection.isConnectionMode &&
+            !isLockedScreen &&
+            canDragLayout &&
+            !isPlacing
           }
           nodesConnectable={
             !connection.isConnectionMode &&
             !isLockedScreen &&
             !isCanvasReadOnly &&
-            !inSelectionMode
+            !inSelectionMode &&
+            !isPlacing
           }
           elementsSelectable={
-            connection.isConnectionMode ||
-            (!isLockedScreen && !isCanvasReadOnly)
+            !isPlacing &&
+            (connection.isConnectionMode ||
+              (!isLockedScreen && !isCanvasReadOnly))
           }
           nodesFocusable={true}
           autoPanOnNodeFocus={true}
@@ -893,30 +933,22 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           />
           <Panel
             position={isMobile ? "top-center" : "top-left"}
-            className={isMobile ? "max-w-[calc(100vw-1.5rem)] pt-1" : "pt-2"}
+            className={
+              isMobile ? "w-max max-w-[calc(100vw-1.5rem)] pt-1" : "pt-2"
+            }
           >
             <div className="flex flex-col items-center gap-1 md:items-stretch">
-              <div className="flex items-start gap-2">
-                {!publicView && (
-                  <WorkspaceNavigationPanel
-                    workspaceId={activeTree.id}
-                    canWrite={canWrite}
-                  />
-                )}
-                {/* Phones search from the header (people) and the
-                  "Whole family" menu (the whole workspace). */}
-                {(!isMobile || publicView) && (
-                  <CanvasSearch
-                    members={members}
-                    onLocate={locator.locateMember}
-                    className={isMobile ? "min-w-0 flex-1" : undefined}
-                    windowed={windowed}
-                    workspaceId={activeTree?.id}
-                    onFocusRoot={setFocusRoot}
-                    onOpenOtherTree={openTreeAndLocateMember}
-                  />
-                )}
-              </div>
+              {publicView ? (
+                <CanvasSearch
+                  workspaceId={activeTree.id}
+                  onSelect={setPendingLocateMemberId}
+                />
+              ) : (
+                <WorkspaceNavigationPanel
+                  workspaceId={activeTree.id}
+                  canWrite={canWrite}
+                />
+              )}
               {windowed && neighborhoodTruncated && (
                 <div className="rounded-md border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-md">
                   {t("tree-view.windowed.banner", {
@@ -949,31 +981,35 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 </div>
               </Panel>
             )}
-          {inSelectionMode && (
-            <Panel position="top-center" className="!top-2">
-              <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md">
+          {pending.placement && (
+            // Below the search box, which reaches the middle on small screens.
+            <Panel position="top-center" className="!top-14">
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md"
+              >
                 <span>
-                  {t("tree-view.selection.selected-count", {
-                    count: selectedNodes.length,
+                  {t("tree-view.placement.hint", {
+                    name: pending.placement.memberName,
                   })}
                 </span>
                 <span className="text-muted-foreground">
-                  {t("tree-view.selection.hint")}
+                  {t("tree-view.placement.keep-hint")}
                 </span>
+              </div>
+            </Panel>
+          )}
+          {inSelectionMode && !isPlacing && (
+            <Panel position="top-center" className="!top-2 w-max max-w-1/2">
+              <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md">
+                <span>{t("tree-view.selection.hint")}</span>
                 <Button
                   variant="ghost"
                   size="sm"
                   className="h-auto px-2 py-0.5 text-xs"
-                  onClick={() => {
-                    setSelectedNodes([]);
-                    setNodes((ns) =>
-                      ns.map((n) =>
-                        n.selected ? { ...n, selected: false } : n,
-                      ),
-                    );
-                  }}
+                  onClick={selection.toggleSelectionMode}
                 >
-                  {t("tree-view.selection.clear")}
+                  {t("tree-view.selection.done")}
                 </Button>
               </div>
             </Panel>
@@ -981,45 +1017,40 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           {(!isMobile || publicView) && (
             <Panel
               position="bottom-center"
-              className="!m-0 !mb-4 !w-max max-w-[calc(100vw-2rem)]"
+              // Above the minimap, which reaches this far on narrow screens.
+              className="!z-6 !m-0 !mb-4 !w-max max-w-[calc(100%-2rem)]"
             >
-              <div
-                role="toolbar"
-                aria-label={t("tree-view.controls.toolbar")}
-                className="flex flex-wrap items-center justify-center gap-y-1 rounded-[1.375rem] border bg-card p-1 shadow-lg"
-              >
-                <FlowPanelControls
-                  navigationOnly={isCanvasReadOnly}
-                  isConnectionMode={connection.isConnectionMode}
-                  connectionDisabled={members.length < 2}
-                  onToggleConnectionMode={connection.toggleConnectionMode}
-                  isSelectionMode={selection.isSelectionMode}
-                  onToggleSelectionMode={selection.toggleSelectionMode}
-                  selectionAvailable={!isCanvasReadOnly}
-                  selectionDisabled={members.length < 1 || isLockedScreen}
-                  showMoreMenu={isCanvasReadOnly}
-                />
-                {!isCanvasReadOnly && (
-                  <>
-                    <ToolbarSeparator />
-                    <MemberControls
-                      nodes={nodes}
-                      selectedNodes={selectedNodes}
-                      setMembersToDelete={setMembersToDelete}
-                      onEditMember={(member) => pending.editExisting(member)}
-                      onCreateNewMember={(member) => pending.createNew(member)}
-                      onRearrange={rearrangeNodes}
-                      leadingMenuItems={<CanvasMenuItems />}
-                    />
-                  </>
+              <div className="flex flex-col items-center gap-2">
+                {showSelectionBar && (
+                  <SelectionBar
+                    selectedNodes={selectedNodes}
+                    onRemove={setMembersToDelete}
+                    onClear={clearSelection}
+                  />
                 )}
+                <div
+                  role="toolbar"
+                  aria-label={t("tree-view.controls.toolbar")}
+                  className="flex flex-wrap items-center justify-center gap-y-1 rounded-[1.375rem] border bg-card p-1 shadow-lg"
+                >
+                  <FlowPanelControls
+                    navigationOnly={isCanvasReadOnly}
+                    isConnectionMode={connection.isConnectionMode}
+                    connectionDisabled={members.length < 2}
+                    onToggleConnectionMode={connection.toggleConnectionMode}
+                    isSelectionMode={selection.isSelectionMode}
+                    onToggleSelectionMode={selection.toggleSelectionMode}
+                    onCreateNewMember={(member) => pending.createNew(member)}
+                    onRearrange={rearrangeNodes}
+                  />
+                </div>
               </div>
             </Panel>
           )}
           {(!isMobile || publicView) && showMinimap && members.length > 0 && (
             <TreeMinimap />
           )}
-          {!publicView && windowed && (
+          {!publicView && windowed && !showSelectionBar && (
             <ContinuationControls
               continuations={neighborhoodCursor ? continuations : []}
               atBudget={members.length >= EXPANSION_NODE_BUDGET}
@@ -1056,16 +1087,11 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 <MemberPeekCard
                   member={peekMember}
                   canEdit={canEditMembers}
-                  onView={() => {
-                    pending.setEditingMemberId(peekMember.id);
-                    pending.setIsEditMode(false);
-                  }}
-                  onEdit={() => pending.editExisting(peekMember)}
-                  onAddParent={() => pending.onAddParent(peekMember.id)}
-                  onAddPartner={() =>
-                    pending.onAddHorizontal(peekMember.id, "right")
+                  onView={() => openMember(peekMember.id)}
+                  onEdit={() => openMember(peekMember.id, { mode: "edit" })}
+                  onAddRelative={(kind) =>
+                    pending.addRelative(kind, peekMember.id)
                   }
-                  onAddChild={() => pending.onAddChild(peekMember.id)}
                   onClose={() => setPeekMemberId(null)}
                 />
               </div>
@@ -1083,37 +1109,20 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
               onCancel={() => setMembersToDelete([])}
             />
             <MemberSheet
-              isOpen={!!pending.editingMember}
+              isOpen={!!pending.newMember}
               onClose={pending.closeSheet}
-              member={pending.editingMember}
-              initialEditMode={pending.isEditMode}
-              canEdit={canEditMembers}
-              isNewMember={pending.isNewMemberSession}
-              onDiscardNewMember={pending.discardNewMember}
+              member={pending.newMember}
+              isNewMember
               onSaveNewMember={pending.saveNewMember}
-              onOpenMember={(memberId) => {
-                if (isMobile) setPeekMemberId(memberId);
-                pending.setEditingMemberId(memberId);
-                pending.setIsEditMode(false);
-                const target = members.find((m) => m.id === memberId);
-                if (target) locator.locateMember(target);
-              }}
+              relative={pending.newRelative}
+              onRelativeChange={pending.setNewRelative}
+              onConnectExisting={pending.connectExisting}
+              canAddAnother={pending.canAddAnother}
             />
             <AddRelationDialog
               isOpen={relation.isDialogOpen}
               onClose={relation.closeDialog}
-              onConfirm={(type) => {
-                // A horizontal add's relation is confirmed here, one step
-                // after the new member itself was saved — check suggestions
-                // for that member now rather than in saveNewMember, which
-                // hasn't created this relation yet (#990).
-                const newMemberId =
-                  relation.pendingHorizontalRelation?.targetId;
-                relation.confirmRelation(type);
-                if (newMemberId) {
-                  void pending.checkSectionSuggestions(newMemberId);
-                }
-              }}
+              onConfirm={relation.confirmRelation}
             />
             <NewMemberSectionPrompt
               memberName={pending.sectionSuggestions?.memberName ?? ""}

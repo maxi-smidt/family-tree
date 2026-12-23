@@ -28,7 +28,7 @@ const TAB =
 export function MobileTabBar() {
   const { t } = useTranslation(undefined, { keyPrefix: "layout.nav" });
   const sidebar = useOptionalSidebar();
-  const { groups, open, isActive } = useNavEntries();
+  const { groups, account, open, isActive } = useNavEntries();
   const entries = groups.flatMap((g) => g.entries);
 
   const media = MEDIA_KEYS.map((key) =>
@@ -40,7 +40,8 @@ export function MobileTabBar() {
   ].filter((e): e is NavEntry => !!e);
 
   const moreActive = !primary.some(isActive);
-  const moreBadge = entries
+  // The account menu sits at the end of what More opens.
+  const moreBadge = [...entries, ...account]
     .filter((e) => !primary.includes(e))
     .reduce((sum, e) => sum + (e.badge ?? 0), 0);
 

@@ -47,7 +47,7 @@ describe("MemberDocuments", () => {
   });
 
   it("starts collapsed and hides the description", () => {
-    renderWithProviders(<MemberDocuments member={MEMBER} />);
+    renderWithProviders(<MemberDocuments member={MEMBER} canEdit />);
 
     const toggle = screen.getByRole("button", { name: /Archive index/ });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
@@ -57,7 +57,7 @@ describe("MemberDocuments", () => {
   });
 
   it("toggles the description and file list when the row is clicked", () => {
-    renderWithProviders(<MemberDocuments member={MEMBER} />);
+    renderWithProviders(<MemberDocuments member={MEMBER} canEdit />);
 
     const toggle = screen.getByRole("button", { name: /Archive index/ });
     fireEvent.click(toggle);
@@ -74,7 +74,7 @@ describe("MemberDocuments", () => {
   });
 
   it("does not toggle when the edit or delete buttons are clicked", () => {
-    renderWithProviders(<MemberDocuments member={MEMBER} />);
+    renderWithProviders(<MemberDocuments member={MEMBER} canEdit />);
 
     const toggle = screen.getByRole("button", { name: /Archive index/ });
     const row = toggle.parentElement as HTMLElement;

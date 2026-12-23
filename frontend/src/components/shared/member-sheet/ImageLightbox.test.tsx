@@ -50,6 +50,10 @@ const IMAGE: GalleryImage = {
   uploadedAt: "2024-01-01T00:00:00Z",
 };
 
+const FROM_PANEL = {
+  "tree-1": { memberId: "someone", tab: "overview", mode: "view" },
+} as const;
+
 describe("ImageLightbox", () => {
   beforeEach(() => {
     vi.mocked(downloadMedia).mockReset().mockResolvedValue(undefined);
@@ -64,16 +68,27 @@ describe("ImageLightbox", () => {
     });
   });
 
-  it("opens the profile of a linked person", () => {
+  it("opens a linked person on top of the photo", () => {
+    const onClose = vi.fn();
+    render(<ImageLightbox images={[IMAGE]} startIndex={0} onClose={onClose} />);
+    fireEvent.click(screen.getByRole("button", { name: "Open Ada Lovelace" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(useMemberSheetStore.getState().openSheets["tree-1"]).toEqual({
+      memberId: MEMBER.id,
+      tab: "overview",
+      mode: "view",
+    });
+  });
+
+  it("makes way for the next person when opened from the person panel", () => {
+    useMemberSheetStore.setState({ openSheets: { ...FROM_PANEL } });
     const onClose = vi.fn();
     render(<ImageLightbox images={[IMAGE]} startIndex={0} onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: "Open Ada Lovelace" }));
     expect(onClose).toHaveBeenCalled();
-    expect(useMemberSheetStore.getState().openSheets["tree-1"]).toEqual({
-      memberId: MEMBER.id,
-      tab: "identity",
-      mode: "view",
-    });
+    expect(useMemberSheetStore.getState().openSheets["tree-1"]?.memberId).toBe(
+      MEMBER.id,
+    );
   });
 
   it("reveals a face region on hovering or focusing its member pill or face", () => {
@@ -454,7 +469,8 @@ describe("ImageLightbox", () => {
     ).toBeVisible();
   });
 
-  it("closes the viewer when opening a person from the editor", () => {
+  it("closes the viewer when opening a person from the editor in the person panel", () => {
+    useMemberSheetStore.setState({ openSheets: { ...FROM_PANEL } });
     useWorkspaceStore.setState({
       selectedTree: { id: "tree-1", name: "Workspace", role: "owner" },
     });

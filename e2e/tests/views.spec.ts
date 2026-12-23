@@ -322,13 +322,13 @@ test("visualizations view — every chart draws, and a reload keeps the chart", 
     ["Generations", "Generations compared"],
   ] as const) {
     await charts.getByRole("radio", { name: chart }).click();
-    await expect(adminPage.getByRole("heading", { name: title })).toBeVisible();
+    await expect(adminPage.getByRole("figure", { name: title })).toBeVisible();
   }
 
   await expect(adminPage).toHaveURL(/\/visualizations\?chart=generations/);
   await adminPage.reload({ waitUntil: "networkidle" });
   await expect(
-    adminPage.getByRole("heading", { name: "Generations compared" }),
+    adminPage.getByRole("figure", { name: "Generations compared" }),
   ).toBeVisible();
   expectNoUnexpectedPageErrors(errors);
 });

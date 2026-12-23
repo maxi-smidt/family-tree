@@ -14,7 +14,7 @@ import {
   createTree,
   deleteTree,
 } from "../fixtures/seed";
-import { loginAs } from "../fixtures/ui";
+import { loginAs, searchPerson } from "../fixtures/ui";
 
 interface MemberDetails {
   id: string;
@@ -82,9 +82,9 @@ canvasTest(
 
     await page.getByRole("button", { name: "Add first person" }).click();
     const sheet = page.locator('[data-slot="sheet-content"]');
-    await expect(sheet.getByText("Edit Member")).toBeVisible();
-    await sheet.getByLabel("First Name", { exact: true }).fill("Ada");
-    await sheet.getByLabel("Last Name", { exact: true }).fill("Lovelace");
+    await expect(sheet.getByText("New person")).toBeVisible();
+    await sheet.getByLabel("First name", { exact: true }).fill("Ada");
+    await sheet.getByLabel("Last name", { exact: true }).fill("Lovelace");
     await sheet.getByLabel("Female").click();
 
     const createResponse = page.waitForResponse(
@@ -92,7 +92,7 @@ canvasTest(
         response.request().method() === "POST" &&
         response.url().endsWith(`/api/workspaces/${ownedTree.id}/members`),
     );
-    await sheet.getByRole("button", { name: "Create member" }).click();
+    await sheet.getByRole("button", { name: /^Save(?! and)/ }).click();
     const created = (await (await createResponse).json()) as { id: string };
 
     await expect(memberNode(page, created.id)).toContainText("Ada");
@@ -113,6 +113,64 @@ canvasTest(
 );
 
 canvasTest(
+  "adds a relative, places them with a click and undoes it as one step",
+  async ({ page, secondUser, secondApi, ownedTree }) => {
+    const karl = await createMember(secondApi, ownedTree.id, {
+      firstName: "Karl",
+      lastName: "Berger",
+      positionX: 400,
+      positionY: 250,
+    });
+    await login(page, secondUser);
+
+    const karlNode = memberNode(page, karl.id);
+    await karlNode.click();
+    await karlNode.getByRole("button", { name: "Add relative" }).click();
+    await page.getByRole("menuitem", { name: "Child" }).click();
+
+    const sheet = page.locator('[data-slot="sheet-content"]');
+    await expect(sheet.getByText("New child of Karl Berger")).toBeVisible();
+    await expect(sheet.getByLabel("First name", { exact: true })).toBeFocused();
+    await expect(sheet.getByLabel("Last name", { exact: true })).toHaveValue(
+      "Berger",
+    );
+    await page.keyboard.type("Lea");
+    await page.keyboard.press("Enter");
+    await expect(sheet).toHaveCount(0);
+
+    const members = await getMembers(secondApi, ownedTree.id);
+    const lea = members.find((member) => member.firstName === "Lea");
+    expect(lea).toBeDefined();
+    await expect(memberNode(page, lea!.id)).toBeVisible();
+    await expect(edge(page, `e:${karl.id}:${lea!.id}`)).toHaveCount(1);
+
+    // The card hangs on the pointer until a click places it.
+    await expect(page.getByText("Click to place Lea Berger")).toBeVisible();
+    const canvas = (await page.getByLabel("Family tree canvas").boundingBox())!;
+    const spot = {
+      x: canvas.x + canvas.width * 0.3,
+      y: canvas.y + canvas.height * 0.7,
+    };
+    await page.mouse.move(spot.x, spot.y, { steps: 5 });
+    const placed = page.waitForResponse((response) =>
+      response.url().endsWith("/members/positions"),
+    );
+    await page.mouse.click(spot.x, spot.y);
+    expect((await placed).ok()).toBe(true);
+    await expect(page.getByText("Click to place Lea Berger")).toHaveCount(0);
+    const card = (await memberNode(page, lea!.id).boundingBox())!;
+    expect(Math.abs(card.x + card.width / 2 - spot.x)).toBeLessThan(60);
+    expect(Math.abs(card.y + card.height / 2 - spot.y)).toBeLessThan(60);
+
+    await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
+    await expect(memberNode(page, lea!.id)).toHaveCount(0);
+    await expect
+      .poll(async () => (await getMembers(secondApi, ownedTree.id)).length)
+      .toBe(1);
+  },
+);
+
+canvasTest(
   "edits identity, life dates, and biographical fields",
   async ({ page, secondUser, secondApi, ownedTree }) => {
     const member = await createMember(secondApi, ownedTree.id, {
@@ -127,22 +185,18 @@ canvasTest(
       .getByRole("button", { name: "Edit member" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
-    await sheet.getByLabel("First Name", { exact: true }).fill("After");
-    await sheet
-      .getByLabel("Second / Middle Names", { exact: true })
-      .fill("Grace");
-    await sheet.getByLabel("Last Name", { exact: true }).fill("Hopper");
+    await sheet.getByLabel("First name", { exact: true }).fill("After");
+    await sheet.getByRole("button", { name: "Middle names" }).click();
+    await sheet.getByLabel("Middle names", { exact: true }).fill("Grace");
+    await sheet.getByLabel("Last name", { exact: true }).fill("Hopper");
     await sheet.getByLabel("Female").click();
 
-    await sheet.getByRole("tab", { name: "Life" }).click();
     await sheet.getByLabel("Birthplace", { exact: true }).fill("New York");
-    await sheet
-      .getByLabel("Hometown / Where They Grew Up", { exact: true })
-      .fill("Arlington");
+    await sheet.getByLabel("Hometown", { exact: true }).fill("Arlington");
 
     const birthField = sheet
       .locator('[data-slot="field"]')
-      .filter({ hasText: "Date of Birth" });
+      .filter({ hasText: "Date of birth" });
     await birthField.getByRole("button", { name: "Open date picker" }).click();
     let popover = page.locator('[data-slot="popover-content"]');
     await popover.getByRole("button", { name: "Y", exact: true }).click();
@@ -160,7 +214,7 @@ canvasTest(
       .click();
     const deathField = sheet
       .locator('[data-slot="field"]')
-      .filter({ hasText: "Date of Death" });
+      .filter({ hasText: "Date of death" });
     await deathField.getByRole("button", { name: "Open date picker" }).click();
     popover = page.locator('[data-slot="popover-content"]');
     await popover.getByRole("button", { name: "Y", exact: true }).click();
@@ -185,7 +239,7 @@ canvasTest(
       return body?.additionalData === "Compiler pioneer";
     });
     await sheet
-      .getByLabel("Notes / Biography", { exact: true })
+      .getByRole("textbox", { name: "Biography" })
       .fill("Compiler pioneer");
     await updateResponse;
 
@@ -450,7 +504,7 @@ canvasTest.fixme(
 );
 
 canvasTest(
-  "fit view reveals a node culled outside the viewport",
+  "a tree opens fitted, and fit view reveals nodes culled outside the viewport",
   async ({ page, secondUser, secondApi, ownedTree }) => {
     const near = await createMember(secondApi, ownedTree.id, {
       firstName: "Near",
@@ -462,15 +516,23 @@ canvasTest(
       firstName: "Far",
       lastName: "Below",
       positionX: 300,
-      // Far below the default {x:0,y:0,zoom:1} viewport, so onlyRenderVisibleElements
-      // culls it from the DOM until the view is fitted.
+      // Far below the first screen, so it only shows when the tree is fitted.
       positionY: 2000,
     });
 
     await login(page, secondUser);
 
+    // A tree opened for the first time on a device shows everyone.
     await expect(memberNode(page, near.id)).toBeVisible();
-    await expect(memberNode(page, far.id)).toHaveCount(0);
+    await expect(memberNode(page, far.id)).toBeVisible();
+
+    // Zoom into the empty middle until onlyRenderVisibleElements culls both.
+    const zoomIn = page.getByRole("button", { name: "Zoom in" });
+    await expect(async () => {
+      await zoomIn.click();
+      await expect(memberNode(page, far.id)).toHaveCount(0, { timeout: 500 });
+    }).toPass();
+    await expect(memberNode(page, near.id)).toHaveCount(0);
 
     // Fit view must frame the whole tree — including the culled node — not just
     // the nodes React Flow has already measured on-screen.
@@ -508,7 +570,8 @@ canvasTest(
     await expect(edge(page, `e:${parent.id}:${child.id}`)).toHaveCount(1);
     await parentNode.click();
     const remove = page.getByRole("button", {
-      name: "Remove selected person",
+      name: "Remove",
+      exact: true,
     });
     await expect(remove).toBeEnabled();
     await remove.click();
@@ -570,7 +633,7 @@ canvasTest(
     await page.reload();
     await expect(childNode).toBeHidden();
     await parentNode.click();
-    const expand = page.getByRole("button", { name: "Expand all children" });
+    const expand = page.getByRole("button", { name: "Expand children" });
     await expect(expand).toBeEnabled();
     const expandResponse = page.waitForResponse(
       (response) =>
@@ -605,10 +668,7 @@ canvasTest(
       .getByRole("button", { name: "Edit member" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
-    await sheet.getByRole("tab", { name: "Records" }).click();
-    const diseases = sheet
-      .locator('[data-slot="item"]')
-      .filter({ hasText: "Genetic Conditions" });
+    const diseases = sheet.locator('[data-slot="member-health"]');
     await diseases.getByRole("button", { name: "Add", exact: true }).click();
 
     let dialog = page.getByRole("dialog", { name: "Add Condition" });
@@ -687,7 +747,6 @@ canvasTest(
 
     const childNode = memberNode(page, child.id);
     await expect(childNode).toBeHidden();
-    await page.getByPlaceholder("Search members…").fill("Target");
     const expandAncestorResponse = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
@@ -695,11 +754,13 @@ canvasTest(
           .url()
           .endsWith(`/api/workspaces/${ownedTree.id}/members/${parent.id}`),
     );
-    await page.getByPlaceholder("Search members…").press("Enter");
+    await searchPerson(page, "Target", /Target Person/);
     await expandAncestorResponse;
 
     await expect(childNode).toBeVisible();
     await expect(childNode.locator(".ring-4")).toBeVisible();
+    // Found on the canvas, so nothing opens on top of it.
+    await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0);
     expect(
       (await getMembers(secondApi, ownedTree.id)).find(
         (candidate) => candidate.id === parent.id,

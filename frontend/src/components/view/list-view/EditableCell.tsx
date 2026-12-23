@@ -116,7 +116,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
 
   // ── GENDER state ─────────────────────────────────────────────────────────────
   const genderOriginal = member.gender;
-  const [genderDraft, setGenderDraft] = useState<Gender>(genderOriginal);
+  const [genderDraft, setGenderDraft] = useState(genderOriginal);
 
   const dateContainerRef = useRef<HTMLDivElement>(null);
 
@@ -316,7 +316,9 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
           onClick={enterGenderEdit}
         >
           <GenderDisplayIcon />
-          <span className="sr-only">{tCommon(`gender.${genderOriginal}`)}</span>
+          <span className="sr-only">
+            {tCommon(`gender.${genderOriginal ?? "unset"}`)}
+          </span>
         </button>
       );
     }
@@ -326,7 +328,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
         type="single"
         variant="outline"
         size="sm"
-        value={genderDraft}
+        value={genderDraft ?? ""}
         onValueChange={(val) => {
           if (val) {
             void commitGender(val);

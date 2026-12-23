@@ -1,17 +1,14 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEventStore } from "@/hooks/useEventStore";
+import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useVisualizationStore } from "@/hooks/useVisualizationStore";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { FAMILY, FAMILY_EVENTS, makeMember } from "@/test/family";
 import * as galaxyLayout from "./galaxyLayout";
 import { VisualizationsView } from "./VisualizationsView";
-
-vi.mock("@/components/shared/dialog/MemberDetailDialog", () => ({
-  MemberDetailDialog: ({ member }: { member: { id: string } | null }) =>
-    member && <div role="dialog">Details of {member.id}</div>,
-}));
 
 const open = (chart: string) =>
   fireEvent.click(
@@ -25,6 +22,10 @@ const selection = () => screen.getByRole("region", { name: "Selected person" });
 describe("VisualizationsView", () => {
   beforeEach(() => {
     localStorage.clear();
+    useWorkspaceStore.setState({
+      selectedTree: { id: "family", name: "Family", role: "owner" },
+    });
+    useMemberSheetStore.setState({ openSheets: {} });
     useMemberStore.setState({ members: FAMILY, pendingLocateMemberId: null });
     useEventStore.setState({ events: FAMILY_EVENTS, initialized: true });
     useNavigationStore.setState({ pendingView: null });
@@ -151,7 +152,12 @@ describe("VisualizationsView", () => {
     fireEvent.click(
       within(selection()).getByRole("button", { name: "Details" }),
     );
-    expect(screen.getByRole("dialog")).toHaveTextContent("Details of Karl");
+    expect(useMemberSheetStore.getState().openSheets["family"]?.memberId).toBe(
+      "Karl",
+    );
+    expect(useNavigationStore.getState().pendingView).toBeNull();
+    expect(screen.getByRole("figure", { name: "Fan chart" })).toBeVisible();
+    act(() => useMemberSheetStore.getState().clearOpenSheet("family"));
 
     fireEvent.click(
       within(selection()).getByRole("button", { name: "Show in tree" }),

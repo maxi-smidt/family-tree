@@ -1,4 +1,4 @@
-import { lazy, useEffect, useLayoutEffect } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
 import { Tabs } from "@/components/ui/tabs";
 import { TabWrapper } from "@/components/layout/TabWrapper";
 
@@ -6,6 +6,9 @@ const FlowPanel = lazy(() =>
   import("@/components/view/tree-view/FlowPanel").then((m) => ({
     default: m.FlowPanel,
   })),
+);
+const PersonPanel = lazy(
+  () => import("@/components/shared/member-sheet/PersonPanel"),
 );
 const ListView = lazy(() =>
   import("@/components/view/list-view/ListView").then((m) => ({
@@ -69,7 +72,7 @@ import { useIdentityLinkStore } from "@/hooks/useIdentityLinkStore";
 import { useTabPreferences } from "@/hooks/useTabPreferences";
 import { useLegalStore } from "@/hooks/useLegalStore";
 import { LEGAL_DEFAULT_LOCALE } from "@/lib/legalLocale";
-import { TREE_VIEW, ViewId } from "@/lib/tabs";
+import { ViewId } from "@/lib/tabs";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { usePresence } from "@/hooks/usePresence";
@@ -118,12 +121,9 @@ export const MainPanel = () => {
   }, [pendingView]);
 
   const selectedTreeId = useWorkspaceStore((s) => s.selectedTree?.id);
-  const hasOpenMemberSheet = useMemberSheetStore((s) =>
+  const isPersonOpen = useMemberSheetStore((s) =>
     selectedTreeId ? Boolean(s.openSheets[selectedTreeId]) : false,
   );
-  useEffect(() => {
-    if (hasOpenMemberSheet && activeTab !== TREE_VIEW) applyTab(TREE_VIEW);
-  }, [activeTab, hasOpenMemberSheet]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const user = useAuthStore((s) => s.user);
   const load = useTabPreferences((s) => s.load);
@@ -143,7 +143,7 @@ export const MainPanel = () => {
     }
   }, [user, loadLegalDocuments]);
 
-  // Keep the navigation badges (Friends, Identity links)
+  // Keep the account menu's badges (Friends, Identity links)
   // accurate without opening those views.
   useEffect(() => {
     if (user) void loadIncomingFriends();
@@ -153,6 +153,19 @@ export const MainPanel = () => {
     if (user) void loadIdentityClaimInbox();
   }, [user, loadIdentityClaimInbox]);
 
+  // Whether the account menu lists Identity links depends on there being one.
+  // Only owners may see a workspace's links.
+  const loadWorkspaceLinks = useIdentityLinkStore((s) => s.loadWorkspaceLinks);
+  const ownedTreeId = useWorkspaceStore((s) =>
+    s.selectedTree?.role === "owner" ? s.selectedTree.id : null,
+  );
+  useEffect(() => {
+    if (!user || !ownedTreeId) return;
+    loadWorkspaceLinks(ownedTreeId).catch(() => {
+      // Without them the page only shows up a little later.
+    });
+  }, [user, ownedTreeId, loadWorkspaceLinks]);
+
   const { visible, loaded } = useVisibleViews();
 
   // If the active view is hidden and no pending navigation, move to first visible.
@@ -161,7 +174,7 @@ export const MainPanel = () => {
       // A correction, not a step the user took — don't leave the hidden
       // page behind in history.
       requestLocationReplace();
-      applyTab(visible[0]);
+      applyTab(visible[0], { keepPerson: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded, visible, activeTab, pendingView]);
@@ -181,6 +194,11 @@ export const MainPanel = () => {
           {component}
         </TabWrapper>
       ))}
+      {isPersonOpen && (
+        <Suspense fallback={null}>
+          <PersonPanel />
+        </Suspense>
+      )}
     </Tabs>
   );
 };

@@ -12,11 +12,7 @@ import {
   createTree,
   deleteTree,
 } from "../fixtures/seed";
-import {
-  loginAs,
-  openWorkspaceMenu,
-  searchWorkspaceAndSelect,
-} from "../fixtures/ui";
+import { loginAs, openWorkspaceMenu, searchPerson } from "../fixtures/ui";
 
 const test = base.extend<{ ownedTree: TreeRecord }>({
   ownedTree: async ({ secondApi }, use) => {
@@ -77,7 +73,11 @@ test("focusing a person shows ancestors more than 3 generations away", async ({
 
   await login(page, secondUser);
 
-  await searchWorkspaceAndSelect(page, "Focus Chain", /Focus Chain/);
+  await searchPerson(page, "Focus Chain", /Focus Chain/);
+  await page.getByRole("button", { name: "Show only this branch" }).click();
+  await expect(
+    page.getByRole("button", { name: /Showing: Branch of Focus Chain/ }),
+  ).toBeVisible();
 
   await expect(memberNode(page, focus.id)).toBeVisible();
   await expect(memberNode(page, gen3.id)).toBeVisible();

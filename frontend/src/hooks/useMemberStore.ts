@@ -11,6 +11,8 @@ import {
   MemberDB,
   MemberSearchHitDB,
   MemberUpdate,
+  PARENT_RELATION_TYPE,
+  Relation,
   RelationDB,
   RelationType,
   mapMemberFromDB,
@@ -132,7 +134,7 @@ async function syncVitalEventAfterCreate(
   }
 }
 
-interface HistoryEntry {
+export interface HistoryEntry {
   undo: () => Promise<void>;
   redo: () => Promise<void>;
 }
@@ -147,6 +149,59 @@ const groupHistoryEntries = (entries: HistoryEntry[]): HistoryEntry => ({
     for (const e of entries) await e.redo();
   },
 });
+
+/** The relations a person object carries itself, parents first. */
+function ownRelations(member: Member): Relation[] {
+  const parents = [
+    member.parents.paternalParent,
+    member.parents.maternalParent,
+  ].filter((id): id is string => Boolean(id));
+  return [
+    ...parents.map((toMemberId) => ({
+      fromMemberId: member.id,
+      toMemberId,
+      relationType: PARENT_RELATION_TYPE,
+    })),
+    ...(member.relations ?? [])
+      .filter(
+        (r) =>
+          r.relationType !== PARENT_RELATION_TYPE ||
+          !parents.includes(r.toMemberId),
+      )
+      .map((r) => ({ ...r, fromMemberId: member.id })),
+  ];
+}
+
+async function deleteRelations(workspaceId: string, relations: Relation[]) {
+  for (const r of relations) {
+    await WorkspaceService.removeRelation(
+      workspaceId,
+      r.fromMemberId,
+      r.toMemberId,
+      r.relationType,
+    );
+  }
+}
+
+/** Create all of `relations`, or none of them when one fails. */
+async function createRelations(workspaceId: string, relations: Relation[]) {
+  const created: Relation[] = [];
+  try {
+    for (const r of relations) {
+      await WorkspaceService.addRelation(
+        workspaceId,
+        r.fromMemberId,
+        r.toMemberId,
+        r.relationType,
+      );
+      created.push(r);
+    }
+  } catch (error) {
+    await deleteRelations(workspaceId, created).catch(() => {});
+    throw error;
+  }
+}
+
 const MEMBER_DELETE_GRACE_MS = 8000;
 
 interface PendingMemberDeletion {
@@ -334,6 +389,10 @@ interface MemberState {
   detailEpoch: number;
   windowed: boolean;
   focusRootId: string | null;
+  // The person whose branch the user chose to look at ("Show only this
+  // branch"). Unlike `focusRootId` it stays null when a large workspace, a
+  // section or a saved view picked its own root.
+  branchRootId: string | null;
   // Section scope (#982/#988) the windowed neighborhood is currently
   // restricted to, or null for the whole workspace. Set by `focusSection`.
   focusSectionIds: string[] | null;
@@ -371,6 +430,12 @@ interface MemberState {
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
   _pushHistory: (entry: HistoryEntry) => void;
+  // Move a person who was just created with the undo step `creation`, keeping
+  // both as that one step.
+  placeNewMember: (
+    position: { id: string; x: number; y: number },
+    creation?: HistoryEntry,
+  ) => Promise<void>;
   // Run several history-recording actions as one undo step; resolves to the
   // combined entry, or null when nothing was recorded.
   runHistoryGroup: (fn: () => Promise<void>) => Promise<HistoryEntry | null>;
@@ -420,7 +485,8 @@ interface MemberState {
     force?: boolean,
   ) => Promise<Member | undefined>;
   clear: () => void;
-  addMember: (member: Member) => Promise<void>;
+  /** Create a person together with their relations, as one undo step. */
+  addMember: (member: Member, links?: Relation[]) => Promise<void>;
   removeMember: (id: string) => Promise<void>;
   updateMemberPartial: (
     id: string,
@@ -440,6 +506,8 @@ interface MemberState {
     toId: string,
     type: RelationType,
   ) => Promise<void>;
+  /** Add several relations at once, as one undo step. */
+  addRelations: (relations: Relation[]) => Promise<void>;
   removeRelation: (
     fromId: string,
     toId: string,
@@ -465,6 +533,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
   detailEpoch: 0,
   windowed: false,
   focusRootId: null,
+  branchRootId: null,
   focusSectionIds: null,
   focusPending: false,
   windowedForTreeId: null,
@@ -515,6 +584,28 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     const { undoStack } = get();
     const last = undoStack[undoStack.length - 1];
     return last && !before.has(last) ? last : null;
+  },
+
+  placeNewMember: async (position, creation) => {
+    const move = await get().runHistoryGroup(() =>
+      get().persistPositions([position]),
+    );
+    const { undoStack } = get();
+    if (!move || !creation || undoStack[undoStack.length - 2] !== creation)
+      return;
+    set({
+      undoStack: [
+        ...undoStack.slice(0, -2),
+        {
+          // Undoing removes the person, so there is nothing to move back.
+          undo: creation.undo,
+          redo: async () => {
+            await creation.redo();
+            await move.redo();
+          },
+        },
+      ],
+    });
   },
 
   undoEntry: async (entry) => {
@@ -578,6 +669,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         detailLoadedIds: new Set<string>(),
         windowed: false,
         focusRootId: null,
+        branchRootId: null,
       });
       return;
     }
@@ -647,6 +739,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       set({
         windowed: false,
         focusRootId: null,
+        branchRootId: null,
         focusSectionIds: null,
         windowedForTreeId: null,
         neighborhoodMemberRows: [],
@@ -751,6 +844,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       windowed: true,
       windowedForTreeId: workspaceId,
       focusRootId: view.focus_member_id,
+      branchRootId: null,
       focusSectionIds: view.section_ids.length ? view.section_ids : null,
       neighborhoodUp: view.ancestor_depth,
       neighborhoodDown: view.descendant_depth,
@@ -775,6 +869,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       focusPending: true,
       windowed: true,
       focusRootId: rootId,
+      branchRootId: rootId,
       focusSectionIds: null,
       windowedForTreeId: workspaceId ?? null,
     });
@@ -797,6 +892,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       // (null here is transitional, not a settled focus) — `focusPending`
       // keeps consumers like browser-history push from treating it as one.
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: sectionId ? [sectionId] : null,
       windowedForTreeId: workspaceId ?? null,
     });
@@ -815,6 +911,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       focusPending: true,
       windowed: false,
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: null,
       windowedForTreeId: null,
       neighborhoodMemberRows: [],
@@ -1000,6 +1097,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       detailLoadedIds: new Set<string>(),
       windowed: false,
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: null,
       focusPending: false,
       windowedForTreeId: null,
@@ -1014,48 +1112,31 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       redoStack: [],
     }),
 
-  addMember: async (newMember: Member) => {
+  addMember: async (newMember, links = []) => {
     const workspaceId = activeTreeId();
     if (!workspaceId) return;
     const originArgs = contentOriginArgs(workspaceId);
 
-    await WorkspaceService.addMember(workspaceId, newMember, ...originArgs);
-
-    if (newMember.parents.paternalParent) {
-      await WorkspaceService.addRelation(
+    const relations = [...ownRelations(newMember), ...links];
+    const create = async () => {
+      await WorkspaceService.addMember(
         workspaceId,
-        newMember.id,
-        newMember.parents.paternalParent,
-        "parent",
+        newMember,
+        ...contentOriginArgs(workspaceId),
       );
-    }
-    if (newMember.parents.maternalParent) {
-      await WorkspaceService.addRelation(
-        workspaceId,
-        newMember.id,
-        newMember.parents.maternalParent,
-        "parent",
-      );
-    }
-
-    if (newMember.relations) {
-      for (const rel of newMember.relations) {
-        if (
-          rel.relationType === "parent" &&
-          (rel.toMemberId === newMember.parents.paternalParent ||
-            rel.toMemberId === newMember.parents.maternalParent)
-        ) {
-          continue;
-        }
-        await WorkspaceService.addRelation(
-          workspaceId,
-          newMember.id,
-          rel.toMemberId,
-          rel.relationType,
+      try {
+        await createRelations(workspaceId, relations);
+      } catch (error) {
+        // Without their relations the person would be left loose in the tree,
+        // and trying again would add them a second time.
+        await WorkspaceService.removeMember(workspaceId, newMember.id).catch(
+          () => {},
         );
+        throw error;
       }
-    }
+    };
 
+    await create();
     await get().refreshMembers(workspaceId);
     invalidateDerivedViews();
 
@@ -1078,51 +1159,13 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       );
     }
 
-    const captured = newMember;
     get()._pushHistory({
       undo: async () => {
-        await WorkspaceService.removeMember(workspaceId, captured.id);
+        await WorkspaceService.removeMember(workspaceId, newMember.id);
         await get().refreshMembers(workspaceId);
       },
       redo: async () => {
-        await WorkspaceService.addMember(
-          workspaceId,
-          captured,
-          ...contentOriginArgs(workspaceId),
-        );
-        if (captured.parents.paternalParent) {
-          await WorkspaceService.addRelation(
-            workspaceId,
-            captured.id,
-            captured.parents.paternalParent,
-            "parent",
-          );
-        }
-        if (captured.parents.maternalParent) {
-          await WorkspaceService.addRelation(
-            workspaceId,
-            captured.id,
-            captured.parents.maternalParent,
-            "parent",
-          );
-        }
-        if (captured.relations) {
-          for (const rel of captured.relations) {
-            if (
-              rel.relationType === "parent" &&
-              (rel.toMemberId === captured.parents.paternalParent ||
-                rel.toMemberId === captured.parents.maternalParent)
-            ) {
-              continue;
-            }
-            await WorkspaceService.addRelation(
-              workspaceId,
-              captured.id,
-              rel.toMemberId,
-              rel.relationType,
-            );
-          }
-        }
+        await create();
         await get().refreshMembers(workspaceId);
       },
     });
@@ -1372,20 +1415,23 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     }
   },
 
-  addRelation: async (fromId: string, toId: string, type: RelationType) => {
+  addRelation: (fromMemberId, toMemberId, relationType) =>
+    get().addRelations([{ fromMemberId, toMemberId, relationType }]),
+
+  addRelations: async (relations) => {
     const workspaceId = activeTreeId();
     if (!workspaceId) return;
-    await WorkspaceService.addRelation(workspaceId, fromId, toId, type);
+    await createRelations(workspaceId, relations);
     await get().refreshMembers(workspaceId);
     invalidateDerivedViews();
 
     get()._pushHistory({
       undo: async () => {
-        await WorkspaceService.removeRelation(workspaceId, fromId, toId, type);
+        await deleteRelations(workspaceId, relations);
         await get().refreshMembers(workspaceId);
       },
       redo: async () => {
-        await WorkspaceService.addRelation(workspaceId, fromId, toId, type);
+        await createRelations(workspaceId, relations);
         await get().refreshMembers(workspaceId);
       },
     });

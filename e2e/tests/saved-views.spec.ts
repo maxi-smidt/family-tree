@@ -61,19 +61,18 @@ test("create, open, and edit a saved view", async ({
   });
 
   await login(page, secondUser);
-  // The default unwindowed view has every member resident on the canvas —
-  // the focus-person picker only offers members already resident there.
   await expect(memberNode(page, carol.id)).toBeVisible();
 
-  await openWorkspaceMenu(page);
-  await page.getByRole("button", { name: "Create saved view" }).click();
-  const createDialog = page.getByRole("dialog", { name: "Create saved view" });
+  await memberNode(page, carol.id).click();
+  await page.getByRole("button", { name: "Show only this branch" }).click();
+  await expect(memberNode(page, alice.id)).toHaveCount(0);
+  await page.getByRole("button", { name: "Save this view" }).click();
+  const createDialog = page.getByRole("dialog", { name: "Save a view" });
+  await expect(createDialog.locator("#saved-view-name")).toHaveValue(
+    "Branch of Carol Standalone",
+  );
   await createDialog.locator("#saved-view-name").fill("Carol's View");
-  await createDialog.getByRole("combobox").click();
-  await page.getByRole("option", { name: /Carol Standalone/ }).click();
-  await createDialog
-    .getByRole("button", { name: "Create", exact: true })
-    .click();
+  await createDialog.getByRole("button", { name: "Save", exact: true }).click();
   await expect(createDialog).not.toBeVisible();
 
   // Creating it opens it immediately: the canvas narrows to Carol alone.
