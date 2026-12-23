@@ -98,16 +98,46 @@ export function suggestedLastName(
   return anchor.maidenName || anchor.lastName;
 }
 
-/** Where the new person goes, before looking for a free spot nearby. */
+/** The row this child's other parent, or this parent's children, stand on. */
+function existingRow(
+  relative: NewRelative,
+  anchor: Member,
+  members: Member[],
+): number | undefined {
+  if (relative.kind === "parent") {
+    const parentIds = parentIdsOf(anchor);
+    return members.find(
+      (m) => parentIds.includes(m.id) && m.position.y < anchor.position.y,
+    )?.position.y;
+  }
+  return members.find(
+    (m) =>
+      parentIdsOf(m).includes(anchor.id) && m.position.y > anchor.position.y,
+  )?.position.y;
+}
+
+/**
+ * Where the new person goes, before looking for a free spot nearby. `rowY` is
+ * set when others of that generation already stand on a row of their own.
+ */
 export function relativePlacement(
   relative: NewRelative,
   members: Member[],
-): { anchor: { x: number; y: number }; placement: MemberPlacement } | null {
-  const anchor = members.find((m) => m.id === relative.anchorId)?.position;
-  if (!anchor) return null;
+): {
+  anchor: { x: number; y: number };
+  placement: MemberPlacement;
+  rowY?: number;
+} | null {
+  const anchorMember = members.find((m) => m.id === relative.anchorId);
+  if (!anchorMember) return null;
+  const anchor = anchorMember.position;
   switch (relative.kind) {
     case "parent":
-      return { anchor, placement: "parent" };
+      return {
+        anchor,
+        placement: "parent",
+        rowY: existingRow(relative, anchorMember, members),
+      };
     case "child": {
       const other = members.find(
         (m) => m.id === relative.otherParentId,
@@ -117,6 +147,7 @@ export function relativePlacement(
           ? { x: (anchor.x + other.x) / 2, y: (anchor.y + other.y) / 2 }
           : anchor,
         placement: "child",
+        rowY: existingRow(relative, anchorMember, members),
       };
     }
     default:

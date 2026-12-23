@@ -13,11 +13,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useLegalStore } from "@/hooks/useLegalStore";
-import {
-  LEGAL_DEFAULT_LOCALE,
-  LEGAL_LOCALES,
-  LegalLocale,
-} from "@/lib/legalLocale";
+import { LEGAL_LOCALES, LegalLocale, legalLocaleFor } from "@/lib/legalLocale";
 
 /**
  * Blocking, non-dismissable gate shown after login until the user accepts
@@ -26,7 +22,7 @@ import {
  * way out is clicking Accept once the checkbox is ticked.
  */
 export function LegalGateDialog() {
-  const { t } = useTranslation(undefined, { keyPrefix: "legal" });
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: "legal" });
   const user = useAuthStore((s) => s.user);
   const documents = useLegalStore((s) => s.documents);
   const loaded = useLegalStore((s) => s.loaded);
@@ -36,10 +32,10 @@ export function LegalGateDialog() {
 
   const [checked, setChecked] = useState(false);
 
-  // The locale the user reads/accepts in: German by default, switchable via the
-  // in-dialog toggle. The accepted locale is recorded in the audit row.
-  const [viewLocale, setViewLocale] =
-    useState<LegalLocale>(LEGAL_DEFAULT_LOCALE);
+  // The locale the user reads/accepts in: the app's language, switchable via
+  // the in-dialog toggle. The accepted locale is recorded in the audit row.
+  const [chosenLocale, setChosenLocale] = useState<LegalLocale | null>(null);
+  const viewLocale = chosenLocale ?? legalLocaleFor(i18n.resolvedLanguage);
 
   const open =
     !!user && !!user.legal_acceptance_required && !user.legal_accepted;
@@ -81,7 +77,7 @@ export function LegalGateDialog() {
               type="button"
               size="sm"
               variant={viewLocale === loc ? "default" : "outline"}
-              onClick={() => setViewLocale(loc)}
+              onClick={() => setChosenLocale(loc)}
             >
               {t(`lang-${loc}`)}
             </Button>

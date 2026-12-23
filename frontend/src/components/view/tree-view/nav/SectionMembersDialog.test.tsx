@@ -151,7 +151,7 @@ describe("SectionMembersDialog", () => {
       />,
     );
 
-    await screen.findByText("No members yet");
+    await screen.findByText("No people yet");
     fireEvent.change(
       screen.getByPlaceholderText("Search this workspace to add someone…"),
       { target: { value: "Bea" } },
@@ -258,7 +258,7 @@ describe("SectionMembersDialog", () => {
     );
 
     expect(
-      await screen.findByText("Could not load this section's members."),
+      await screen.findByText("Could not load the people in this section."),
     ).toBeInTheDocument();
   });
 });

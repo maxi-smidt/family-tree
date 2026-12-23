@@ -27,6 +27,7 @@ import {
   WorkspaceService,
 } from "@/services/WorkspaceService";
 import { ApiError } from "@/services/api";
+import { generationRowGap } from "@/hooks/useFamilyTreeSettings";
 import { activeTreeId, isActiveTree } from "@/hooks/useWorkspaceStore";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useStorageStore } from "@/hooks/useStorageStore";
@@ -1398,6 +1399,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       const newPositions = await treeProcessorClient.computeLayout(
         workspaceId,
         members,
+        generationRowGap(workspaceId),
       );
       await persistPositions(
         Object.entries(newPositions).map(([id, pos]) => ({

@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n/i18n";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import { useLegalStore } from "@/hooks/useLegalStore";
 import { type User } from "@/types/user";
@@ -72,6 +73,36 @@ describe("LegalGateDialog", () => {
 
     expect(screen.getByText("Before you continue")).toBeInTheDocument();
     await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+  });
+
+  it("starts in the language of the app and records the one accepted", async () => {
+    const load = vi.fn().mockResolvedValue(undefined);
+    const accept = vi.fn().mockResolvedValue(undefined);
+    useLegalStore.setState({
+      documents: DOCUMENTS,
+      loaded: true,
+      load,
+      accept,
+    });
+    useAuthStore.setState({
+      user: {
+        ...USER,
+        legal_acceptance_required: true,
+        legal_accepted: false,
+      },
+    });
+    expect(i18n.resolvedLanguage).toBe("en");
+
+    render(<LegalGateDialog />);
+    expect(load).toHaveBeenLastCalledWith("en");
+
+    fireEvent.click(screen.getByRole("button", { name: "Deutsch" }));
+    expect(load).toHaveBeenLastCalledWith("de");
+    fireEvent.click(screen.getByRole("checkbox"));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Accept and continue" }),
+    );
+    expect(accept).toHaveBeenCalledWith("de");
   });
 
   it("keeps Accept disabled until the checkbox is ticked, then accepts", async () => {

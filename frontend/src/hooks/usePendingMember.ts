@@ -14,7 +14,11 @@ import {
   suggestedLastName,
 } from "@/utils/relatives";
 import { getMemberFullName } from "@/utils/memberUtils";
-import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
+import {
+  generationRowGap,
+  useFamilyTreeSettings,
+} from "@/hooks/useFamilyTreeSettings";
+import { activeTreeId } from "@/hooks/useWorkspaceStore";
 import { type HistoryEntry, useMemberStore } from "@/hooks/useMemberStore";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { SectionSuggestionDB } from "@/types/section";
@@ -148,8 +152,13 @@ export const usePendingMember = ({
     const person = { ...newMember, ...data };
     const place = newRelative && relativePlacement(newRelative, members);
     if (place) {
+      const next = nextMemberPosition(
+        place.anchor,
+        place.placement,
+        generationRowGap(activeTreeId()),
+      );
       person.position = freeMemberPosition(
-        nextMemberPosition(place.anchor, place.placement),
+        { x: next.x, y: place.rowY ?? next.y },
         members.map((m) => m.position),
         place.placement,
       );

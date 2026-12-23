@@ -369,7 +369,7 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
       };
       self.postMessage(response);
     } else if (req.kind === "layout") {
-      const positions = getLayoutedElements(req.members);
+      const positions = getLayoutedElements(req.members, req.rowGap);
 
       const response: WorkerResponse = {
         kind: "layout:done",
