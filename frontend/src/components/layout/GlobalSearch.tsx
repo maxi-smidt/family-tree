@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import {
+  ArrowUpRight,
   Bookmark,
   CalendarDays,
   FileText,
@@ -28,7 +29,7 @@ import {
 import { WorkspaceMonogram } from "@/components/shared/WorkspaceMonogram";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { SearchSnippet } from "@/components/shared/SearchSnippet";
-import { shortLifeSpan } from "@/components/shared/MemberChip";
+import { memberFullName, shortLifeSpan } from "@/components/shared/MemberChip";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
@@ -36,6 +37,7 @@ import { useDocumentSearch } from "@/hooks/useDocumentSearch";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
+import { usePeopleSearch, type PersonHit } from "@/hooks/usePeopleSearch";
 import { useNavEntries } from "@/hooks/useNavEntries";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { useSavedViewStore } from "@/hooks/useSavedViewStore";
@@ -45,15 +47,15 @@ import { useUnsavedChangesStore } from "@/hooks/useUnsavedChangesStore";
 import { useVisibleViews } from "@/hooks/useVisibleViews";
 import type { Workspace } from "@/types/workspace";
 import type { DocumentSearchHit } from "@/types/document";
-import { MEDIA_VIEW } from "@/lib/tabs";
+import { MEDIA_VIEW, TREE_VIEW } from "@/lib/tabs";
 import { getEventTypeLabel } from "@/types/eventTypes";
-import { memberMatchesSearch } from "@/utils/memberUtils";
+import { birthNameContext } from "@/utils/memberUtils";
 import { formatDate } from "@/utils/dateUtils";
 import { cn } from "@/lib/utils";
 import { canEditArea } from "@/utils/accessLevels";
 import { NEW_PERSON_EVENT } from "@/lib/keyboardShortcuts";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
-import { openMember } from "@/utils/openMember";
+import { isMemberPanelOpen, openMember } from "@/utils/openMember";
 
 const MAX_PEOPLE = 8;
 const MAX_PLACES = 5;
@@ -71,10 +73,11 @@ const isMac =
  * The header's search: one palette (⌘K / Ctrl K) for people, places, events,
  * sections, saved views and documents (title, description and file text,
  * searched on the server) in the open workspace, the other workspaces the
- * user can open, plus every view to jump to. Picking a person opens their
- * panel; a place opens the map on it; an event opens the timeline; a section
- * or saved view opens it on the tree; a document opens it in Documents (at
- * the matching file's text); a workspace switches to it.
+ * user can open and the people in them, plus every view to jump to. Picking a
+ * person centres them on the tree, or opens their panel on any other page; a
+ * place opens the map on it; an event opens the timeline; a section or saved
+ * view opens it on the tree; a document opens it in Documents (at the matching
+ * file's text); a workspace switches to it.
  */
 export function GlobalSearch({ className }: { className?: string }) {
   const { t, i18n } = useTranslation(undefined, {
@@ -90,9 +93,19 @@ export function GlobalSearch({ className }: { className?: string }) {
   const events = useEventStore((s) => s.events);
   const setMapFocus = useNavigationStore((s) => s.setMapFocus);
   const navigateTo = useNavigationStore((s) => s.navigateTo);
-  const { groups, open: openEntry } = useNavEntries(() => setOpen(false));
+  const {
+    groups,
+    account,
+    open: openEntry,
+  } = useNavEntries(() => setOpen(false));
   const workspaces = useWorkspaceStore((s) => s.workspaces);
   const selectTree = useWorkspaceStore((s) => s.selectTree);
+  const openTreeAndLocateMember = useWorkspaceStore(
+    (s) => s.openTreeAndLocateMember,
+  );
+  const setPendingLocateMemberId = useMemberStore(
+    (s) => s.setPendingLocateMemberId,
+  );
   const guardNavigate = useUnsavedChangesStore((s) => s.guardNavigate);
   const { visible: visibleViews, documentsAvailable } = useVisibleViews();
   const treeVisible = visibleViews.includes("tree-view");
@@ -135,20 +148,12 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   const q = query.trim().toLowerCase();
 
-  const people = useMemo(
-    () =>
-      q
-        ? members
-            .filter((m) =>
-              memberMatchesSearch(m, query, {
-                birth: m.date.birth,
-                death: m.date.death,
-              }),
-            )
-            .slice(0, MAX_PEOPLE)
-        : [],
-    [members, q, query],
-  );
+  const { people, otherWorkspaces, searching } = usePeopleSearch(query, {
+    enabled: open,
+    workspaceId,
+    limit: MAX_PEOPLE,
+    otherWorkspaces: true,
+  });
 
   const places = useMemo(() => {
     if (!q) return [];
@@ -224,15 +229,33 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   const destinations = useMemo(
     () =>
-      groups
-        .flatMap((g) => g.entries)
-        .filter((entry) => !q || entry.label.toLowerCase().includes(q)),
-    [groups, q],
+      [...groups.flatMap((g) => g.entries), ...account].filter(
+        (entry) => !q || entry.label.toLowerCase().includes(q),
+      ),
+    [account, groups, q],
   );
 
   const openPerson = (memberId: string) => {
     setOpen(false);
+    // On the tree a search is about finding their card. The panel would cover
+    // part of it, so it only follows along when it is open already.
+    if (
+      useActiveViewStore.getState().activeView === TREE_VIEW &&
+      !isMemberPanelOpen()
+    ) {
+      setPendingLocateMemberId(memberId);
+      return;
+    }
     openMember(memberId, { locate: true });
+  };
+
+  const openPersonElsewhere = (workspaceId: string, memberId: string) => {
+    guardNavigate(() => {
+      setOpen(false);
+      void openTreeAndLocateMember(workspaceId, memberId).catch(() =>
+        toast.error(t("open-workspace-error")),
+      );
+    });
   };
 
   const openPlace = (location: string) => {
@@ -330,7 +353,9 @@ export function GlobalSearch({ className }: { className?: string }) {
               className="h-12"
             />
             <CommandList className="max-h-[min(60vh,28rem)]">
-              <CommandEmpty>{t("empty")}</CommandEmpty>
+              <CommandEmpty>
+                {searching ? t("searching") : t("empty")}
+              </CommandEmpty>
               {canCreatePerson &&
                 (!q || t("new-person").toLowerCase().includes(q)) && (
                   <CommandGroup heading={t("actions")}>
@@ -359,13 +384,7 @@ export function GlobalSearch({ className }: { className?: string }) {
                       value={`person-${m.id}`}
                       onSelect={() => openPerson(m.id)}
                     >
-                      <MemberAvatar member={m} size="sm" />
-                      <span className="min-w-0 flex-1 truncate font-medium">
-                        {[m.firstName, m.lastName].filter(Boolean).join(" ")}
-                      </span>
-                      <span className="text-xs text-muted-foreground tabular-nums">
-                        {shortLifeSpan(m)}
-                      </span>
+                      <PersonRow person={m} />
                     </CommandItem>
                   ))}
                 </CommandGroup>
@@ -526,6 +545,25 @@ export function GlobalSearch({ className }: { className?: string }) {
                   ))}
                 </CommandGroup>
               )}
+              {otherWorkspaces.map((group) => (
+                <CommandGroup
+                  key={group.workspaceId}
+                  heading={t("people-in", { name: group.workspaceName })}
+                >
+                  {group.people.map((person) => (
+                    <CommandItem
+                      key={person.id}
+                      value={`person-${group.workspaceId}-${person.id}`}
+                      onSelect={() =>
+                        openPersonElsewhere(group.workspaceId, person.id)
+                      }
+                    >
+                      <PersonRow person={person} />
+                      <ArrowUpRight aria-hidden="true" />
+                    </CommandItem>
+                  ))}
+                </CommandGroup>
+              ))}
               {destinations.length > 0 && (
                 <CommandGroup heading={t("go-to")}>
                   {destinations.map((entry) => {
@@ -549,6 +587,29 @@ export function GlobalSearch({ className }: { className?: string }) {
           </Command>
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+function PersonRow({ person }: { person: PersonHit }) {
+  const { t } = useTranslation(undefined, { keyPrefix: "layout.search" });
+  return (
+    <>
+      <MemberAvatar member={person} size="sm" />
+      <span className="min-w-0 flex-1 truncate font-medium">
+        {memberFullName(person) || t("unnamed")}
+        {person.maidenName && (
+          <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+            {t("nee", {
+              name: person.maidenName,
+              context: birthNameContext(person.gender),
+            })}
+          </span>
+        )}
+      </span>
+      <span className="text-xs text-muted-foreground tabular-nums">
+        {shortLifeSpan(person)}
+      </span>
     </>
   );
 }

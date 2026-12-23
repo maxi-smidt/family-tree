@@ -31,6 +31,9 @@ const VIEW: SavedViewDB = {
 beforeEach(() => {
   vi.clearAllMocks();
   useMemberStore.setState({
+    neighborhoodUp: ALL_GENERATIONS,
+    neighborhoodDown: 3,
+    neighborhoodPartners: true,
     members: [
       {
         id: "m1",
@@ -67,6 +70,7 @@ describe("SavedViewFormDialog — create", () => {
       <SavedViewFormDialog
         open
         view={null}
+        initialFocusMemberId="m1"
         onOpenChange={onOpenChange}
         onSaved={onSaved}
       />,
@@ -75,7 +79,7 @@ describe("SavedViewFormDialog — create", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "New view" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(createSavedView).toHaveBeenCalledWith(
@@ -86,10 +90,42 @@ describe("SavedViewFormDialog — create", () => {
     expect(onSaved).toHaveBeenCalledWith(VIEW, true);
   });
 
-  it("disables create until a name is entered", () => {
+  it("needs a person or sections to save a new view", () => {
     render(<SavedViewFormDialog open view={null} onOpenChange={vi.fn()} />);
 
-    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Name"), {
+      target: { value: "New view" },
+    });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("saves the branch on the canvas under its person's name", async () => {
+    const createSavedView = vi.fn().mockResolvedValue(VIEW);
+    useSavedViewStore.setState({ createSavedView });
+    render(
+      <SavedViewFormDialog
+        open
+        view={null}
+        initialFocusMemberId="m1"
+        onOpenChange={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText("Name")).toHaveValue("Branch of Otto Adams");
+    // What to include is there to change, but out of the way.
+    expect(screen.queryByLabelText("Generations up")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(createSavedView).toHaveBeenCalledWith({
+        name: "Branch of Otto Adams",
+        focus_member_id: "m1",
+        section_ids: [],
+        ancestor_depth: ALL_GENERATIONS,
+        descendant_depth: 3,
+        include_partners: true,
+      }),
+    );
   });
 });
 
@@ -102,6 +138,7 @@ describe("SavedViewFormDialog — scope and depth", () => {
       <SavedViewFormDialog
         open
         view={null}
+        initialFocusMemberId="m1"
         initialSectionIds={["s1"]}
         onOpenChange={vi.fn()}
       />,
@@ -110,10 +147,12 @@ describe("SavedViewFormDialog — scope and depth", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Everyone above" },
     });
+    fireEvent.click(screen.getByRole("switch", { name: "All ancestors" }));
+    expect(screen.getByLabelText("Generations up")).toBeEnabled();
     fireEvent.click(screen.getByRole("radio", { name: "Whole workspace" }));
-    fireEvent.click(screen.getByRole("switch", { name: "All the way up" }));
-    expect(screen.getByLabelText("Ancestor depth")).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    fireEvent.click(screen.getByRole("switch", { name: "All ancestors" }));
+    expect(screen.getByLabelText("Generations up")).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(createSavedView).toHaveBeenCalledWith(
@@ -132,10 +171,11 @@ describe("SavedViewFormDialog — scope and depth", () => {
     fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Branch" },
     });
+    fireEvent.click(screen.getByRole("button", { name: "What to include" }));
     fireEvent.click(screen.getByRole("radio", { name: "Chosen sections" }));
-    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
     fireEvent.click(screen.getByRole("switch", { name: "Vienna branch" }));
-    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
   });
 
   it("opens an all-the-way view with the switch on", () => {
@@ -148,7 +188,7 @@ describe("SavedViewFormDialog — scope and depth", () => {
     );
 
     expect(
-      screen.getByRole("switch", { name: "All the way down" }),
+      screen.getByRole("switch", { name: "All descendants" }),
     ).toBeChecked();
     expect(
       screen.getByRole("radio", { name: "Chosen sections" }),

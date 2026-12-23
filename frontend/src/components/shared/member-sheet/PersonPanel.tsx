@@ -11,7 +11,12 @@ import { useVisibleViews } from "@/hooks/useVisibleViews";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { TREE_VIEW } from "@/lib/tabs";
 import { canEditArea } from "@/utils/accessLevels";
-import { openMember, showMemberInTree } from "@/utils/openMember";
+import { showOnlyBranch } from "@/utils/memberBranch";
+import {
+  openMember,
+  showBranchInTree,
+  showMemberInTree,
+} from "@/utils/openMember";
 import { MemberSheet } from "./MemberSheet";
 
 /**
@@ -31,8 +36,8 @@ export default function PersonPanel() {
   const clearOpenSheet = useMemberSheetStore((s) => s.clearOpenSheet);
   const member = useRetainedMember(memberId);
   const windowed = useMemberStore((s) => s.windowed);
+  const branchRootId = useMemberStore((s) => s.branchRootId);
   const focusPending = useMemberStore((s) => s.focusPending);
-  const setFocusRoot = useMemberStore((s) => s.setFocusRoot);
   const onTree = useActiveViewStore((s) => s.activeView === TREE_VIEW);
   const isCanvasLocked = useFamilyTreeSettings((s) => s.isLockedScreen);
   const { visible } = useVisibleViews();
@@ -46,7 +51,7 @@ export default function PersonPanel() {
     if (windowed && requestedRef.current !== memberId) {
       requestedRef.current = memberId;
       requestLocationReplace();
-      void setFocusRoot(memberId);
+      void showOnlyBranch(memberId);
       return;
     }
     toast.error(t("hooks.url-location.member-unavailable"));
@@ -58,7 +63,6 @@ export default function PersonPanel() {
     isReady,
     member,
     memberId,
-    setFocusRoot,
     t,
     windowed,
     workspaceId,
@@ -74,6 +78,11 @@ export default function PersonPanel() {
       onShowInTree={
         member && !onTree && visible.includes(TREE_VIEW)
           ? () => showMemberInTree(member.id)
+          : undefined
+      }
+      onShowBranch={
+        member && branchRootId !== member.id && visible.includes(TREE_VIEW)
+          ? () => showBranchInTree(member.id)
           : undefined
       }
     />

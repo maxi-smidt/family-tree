@@ -15,6 +15,7 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { useJobStore } from "@/hooks/useJobStore";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useFriendStore } from "@/hooks/useFriendStore";
+import { useIdentityLinkStore } from "@/hooks/useIdentityLinkStore";
 import { useGalleryStore } from "@/hooks/useGalleryStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
@@ -236,6 +237,15 @@ async function connect(): Promise<void> {
   eventSource.addEventListener("notification.created", (e) => {
     const data = JSON.parse((e as MessageEvent).data) as NotificationDB;
     useNotificationStore.getState().addFromEvent(data);
+    // A first request or link makes "Identity links" show up in the menu.
+    if (data.type.startsWith("identity_link_")) {
+      const identityLinks = useIdentityLinkStore.getState();
+      void identityLinks.loadClaimInbox();
+      const workspace = useWorkspaceStore.getState().selectedTree;
+      if (workspace?.role === "owner") {
+        void identityLinks.loadWorkspaceLinks(workspace.id);
+      }
+    }
   });
 
   eventSource.addEventListener("presence.updated", (e) => {

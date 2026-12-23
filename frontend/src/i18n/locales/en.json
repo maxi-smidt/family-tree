@@ -275,12 +275,12 @@
       "toast-error-name": "Please provide a name for the new workspace."
     },
     "tab-settings": {
-      "title": "Customize tabs",
-      "description": "Reorder tabs by dragging and toggle their visibility.",
+      "title": "Customize the sidebar",
+      "description": "Drag pages to reorder them, and hide the ones you don't need.",
       "reset": "Reset to defaults",
       "toggle-visibility": "Toggle visibility",
       "drag-handle": "Drag to reorder",
-      "last-tab-hint": "At least one tab must stay visible."
+      "last-tab-hint": "At least one page must stay visible."
     }
   },
   "gallery-view": {
@@ -528,7 +528,7 @@
       "open": "Search people, places and events",
       "placeholder": "Search people, places, events",
       "title": "Search",
-      "description": "Find a person, place, event, section, saved view or document (also by the text of its files) in this workspace, switch to another workspace, or jump to a page.",
+      "description": "Find a person, place, event, section, saved view or document (also by the text of its files) in this workspace, find people in your other workspaces, switch to another workspace, or jump to a page.",
       "empty": "Nothing found.",
       "people": "People",
       "places": "Places",
@@ -550,7 +550,13 @@
       "documents-similar": "Documents (similar spellings)",
       "document-file-page": "{{file}} · p. {{page}}",
       "document-matches_one": "{{count}} match",
-      "document-matches_other": "{{count}} matches"
+      "document-matches_other": "{{count}} matches",
+      "searching": "Searching…",
+      "people-in": "People in {{name}}",
+      "unnamed": "Unnamed person",
+      "nee": "née {{name}}",
+      "nee_male": "né {{name}}",
+      "nee_female": "née {{name}}"
     }
   },
   "list-view": {
@@ -1048,7 +1054,8 @@
         "timeline": "Timeline",
         "media": "Sources & media",
         "research": "Research"
-      }
+      },
+      "show-branch": "Show only this branch"
     },
     "markdown-editor": {
       "toolbar-label": "Markdown formatting toolbar",
@@ -1305,14 +1312,10 @@
     "canvas-label": "Family tree canvas",
     "access-revoked": "\"{{name}}\" is no longer available — it may have been unshared or deleted.",
     "search": {
-      "placeholder": "Search members…",
-      "no-results": "No members found",
-      "current-tree": "Current workspace",
-      "other-workspaces": "Other accessible workspaces",
-      "other-workspaces-searching": "Searching other workspaces…",
-      "open-other-tree": "Open {{tree}} and locate {{member}}",
+      "placeholder": "Search people…",
+      "no-results": "No one found",
       "open-error": "That workspace could not be opened — it may no longer be shared with you.",
-      "unnamed": "Unnamed member",
+      "unnamed": "Unnamed person",
       "nee": "née {{name}}",
       "nee_male": "né {{name}}",
       "nee_female": "née {{name}}",
@@ -1327,38 +1330,28 @@
       "fit-view": "Fit view",
       "keyboard-navigation-hint": "Arrow keys to pan · Shift for larger steps",
       "minimap": "Minimap",
-      "show-minimap": "Show minimap",
-      "hide-minimap": "Hide minimap",
       "lock-canvas": "Lock canvas",
-      "unlock-canvas": "Unlock canvas",
-      "arrange-members": "Arrange members",
+      "arrange-members": "Arrange the tree…",
       "arrange-confirm-title": "Arrange the tree?",
       "arrange-confirm-description": "Auto layout will move member cards on the canvas. Continue?",
       "arrange-confirm-cancel": "Cancel",
       "arrange-confirm-confirm": "Arrange",
-      "collapse-children": "Collapse children",
-      "expand-children": "Expand children",
       "expand-all-children": "Expand all children",
       "add-person": "Add person",
-      "remove-person": "Remove selected person",
-      "select-relation": "Visible Relations",
-      "disable-disease-mode": "Disable disease mode",
-      "enable-disease-mode": "Enable disease mode",
       "enable-connection-mode": "Find connection",
       "disable-connection-mode": "Exit connection finder",
       "connection-path-not-found": "No connection path found between the selected members.",
       "connection-path-partial": "Some selected members are not connected.",
       "enable-selection-mode": "Select multiple",
-      "disable-selection-mode": "Exit selection",
       "export-image": "Export tree as image",
-      "focus-here": "Focus neighborhood on this person",
-      "depth-increase": "Expand neighborhood depth",
-      "depth-decrease": "Reduce neighborhood depth",
-      "enable-task-indicators": "Show open research tasks",
-      "disable-task-indicators": "Hide open research tasks",
-      "more-actions": "More actions",
-      "create-section-here": "Create section from here",
-      "toolbar": "Canvas tools"
+      "toolbar": "Canvas tools",
+      "view": "View",
+      "show": "Show on the tree",
+      "conditions": "Genetic conditions",
+      "open-tasks": "Open research tasks",
+      "relations": "Relationship lines",
+      "more-generations": "More generations",
+      "fewer-generations": "Fewer generations"
     },
     "persistence": {
       "collapse-error": "Could not save collapsed members. The tree was restored.",
@@ -1385,8 +1378,15 @@
     },
     "selection": {
       "selected-count": "{{count}} selected",
-      "clear": "Clear",
-      "hint": "Click a person to add or remove them"
+      "clear": "Clear selection",
+      "hint": "Click people, or drag across them, to select several",
+      "actions": "Selected people",
+      "show-branch": "Show only this branch",
+      "collapse-children": "Collapse children",
+      "expand-children": "Expand children",
+      "create-section": "Create section",
+      "remove": "Remove",
+      "done": "Done"
     },
     "connection": {
       "kinship": {
@@ -2074,7 +2074,9 @@
       "logout": "Log out",
       "settings": "Settings",
       "role-admin": "Administrator",
-      "role-member": "Member"
+      "role-member": "Member",
+      "waiting_one": "{{count}} request waiting",
+      "waiting_other": "{{count}} requests waiting"
     },
     "friends": {
       "title": "Friends",
@@ -2525,7 +2527,7 @@
       "both": "Both (display + original)"
     },
     "tabs": {
-      "section": "Tab layout"
+      "section": "Sidebar"
     },
     "two-factor": {
       "section": "Two-factor authentication"
@@ -2598,41 +2600,22 @@
   },
   "workspace-nav": {
     "aria-label": "Workspace navigation",
-    "expand": "Expand navigation",
-    "collapse": "Collapse navigation",
-    "explore": "Explore",
     "sections": "Sections",
-    "no-sections": "No sections yet",
     "section-actions": "Actions for {{name}}",
     "share-section": "Share section",
     "rename": "Rename",
     "delete": "Delete",
     "saved-views": "Saved views",
-    "no-saved-views": "No saved views yet",
     "saved-view-actions": "Actions for {{name}}",
     "edit": "Edit",
     "duplicate": "Duplicate",
     "duplicate-name": "{{name}} (copy)",
     "duplicate-error": "The saved view could not be duplicated.",
-    "search": {
-      "placeholder": "Search this workspace…",
-      "clear": "Clear search",
-      "searching": "Searching…",
-      "error": "Search failed — try again.",
-      "no-results": "No members found",
-      "unnamed": "Unnamed member",
-      "nee": "née {{name}}",
-      "nee_male": "né {{name}}",
-      "nee_female": "née {{name}}",
-      "unassigned": "Unassigned",
-      "show-more": "Show more",
-      "loading-more": "Loading…"
-    },
     "create-section": {
       "title": "Create section",
-      "description": "Sections organize the workspace only — creating one never copies, moves, or deletes people, relationships, media, or documents.",
+      "description": "A section is a group of people you can share on its own, for example with one side of the family. Everyone stays in the tree; nothing is copied or moved.",
       "name-label": "Name",
-      "seed-label": "Seed from a person (optional)",
+      "seed-label": "Start from a person (optional)",
       "seed-placeholder": "Choose a person…",
       "seed-no-results": "No matching members",
       "direction-label": "Include",
@@ -2680,30 +2663,31 @@
       "deleting": "Deleting…"
     },
     "saved-view-form": {
-      "title-create": "Create saved view",
+      "title-create": "Save a view",
       "title-edit": "Edit saved view",
-      "description": "A saved view stores a focus person, included sections, and traversal depth — it's just a stored way of looking at this workspace's canonical data, not a copy of it.",
+      "description": "A saved view remembers which part of the tree to show, so you can come back to it. It is not a copy: changes to people show up everywhere.",
       "name-label": "Name",
-      "focus-label": "Focus person",
+      "focus-label": "Whose branch",
       "focus-placeholder": "Choose a person…",
       "focus-no-results": "No matching members",
-      "sections-label": "Included sections",
+      "sections-label": "Sections to show",
       "no-sections": "No sections yet — this view will cover the whole workspace.",
-      "ancestor-depth-label": "Ancestor depth",
-      "descendant-depth-label": "Descendant depth",
+      "ancestor-depth-label": "Generations up",
+      "descendant-depth-label": "Generations down",
       "include-partners-label": "Include partners",
       "stale-conflict": "This view changed elsewhere since you opened it. Close and reopen it to see the latest version before saving.",
       "create-error": "The saved view could not be created.",
       "edit-error": "The saved view could not be saved.",
       "cancel": "Cancel",
-      "create": "Create",
       "save": "Save",
-      "scope-label": "Show",
+      "scope-label": "From",
       "scope-workspace": "Whole workspace",
       "scope-sections": "Chosen sections",
       "sections-required": "Choose at least one section, or show the whole workspace.",
-      "all-ancestors": "All the way up",
-      "all-descendants": "All the way down"
+      "all-ancestors": "All ancestors",
+      "all-descendants": "All descendants",
+      "branch-of": "Branch of {{name}}",
+      "options": "What to include"
     },
     "delete-saved-view": {
       "title": "Delete \"{{name}}\"?",
@@ -2741,7 +2725,22 @@
       "added": "Added"
     },
     "whole-family": "Whole family",
-    "open-menu": "Showing: {{name}} — sections and saved views"
+    "open-menu": "Showing: {{name}} — sections and saved views",
+    "branch-of": "Branch of {{name}}",
+    "save-this-view": "Save this view",
+    "show-whole-family": "Show whole family",
+    "sections-hint": "Groups of people you can share on their own.",
+    "saved-views-hint": "Parts of the tree you want to come back to. Only you see them.",
+    "saved-views-how": "Parts of the tree you want to come back to. Select a person, choose “Show only this branch”, then “Save this view”.",
+    "search": {
+      "clear": "Clear search",
+      "searching": "Searching…",
+      "no-results": "No members found",
+      "unnamed": "Unnamed member",
+      "nee": "née {{name}}",
+      "nee_male": "né {{name}}",
+      "nee_female": "née {{name}}"
+    }
   },
   "identity-links-view": {
     "title": "Identity links",

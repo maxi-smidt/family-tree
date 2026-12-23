@@ -8,6 +8,7 @@ import { SavedViewDB } from "@/types/savedView";
 import { WorkspaceNavigationPanel } from "./WorkspaceNavigationPanel";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useWorkspaceSharingStore } from "@/hooks/useWorkspaceSharingStore";
+import { createMember, type Member } from "@/types/member";
 import { SectionDB } from "@/types/section";
 
 // jsdom doesn't implement matchMedia; useIsMobile needs it to mount.
@@ -27,6 +28,13 @@ const SECTION: SectionDB = {
   created_at: "2026-01-01T00:00:00Z",
   member_count: 3,
   can_write: true,
+};
+
+const ANNA: Member = {
+  ...createMember({ x: 0, y: 0 }),
+  id: "new-focus",
+  firstName: "Anna",
+  lastName: "Hofer",
 };
 
 function makeView(overrides: Partial<SavedViewDB> = {}): SavedViewDB {
@@ -71,6 +79,7 @@ describe("WorkspaceNavigationPanel — saved view create/edit focus", () => {
     useMemberStore.setState({
       members: [],
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: null,
       setFocusRoot: vi.fn().mockResolvedValue(undefined),
       applySavedView: vi.fn().mockResolvedValue(undefined),
@@ -136,17 +145,14 @@ describe("WorkspaceNavigationPanel — saved view create/edit focus", () => {
       createSavedView: vi.fn().mockResolvedValue(created),
     });
 
+    useMemberStore.setState({ members: [ANNA], branchRootId: ANNA.id });
     render(<WorkspaceNavigationPanel workspaceId="tree-1" canWrite />);
 
-    // The panel now lives in a canvas menu — open it first.
-    fireEvent.click(screen.getByRole("button", { name: /saved views/i }));
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Create saved view" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Save this view" }));
     fireEvent.change(await screen.findByLabelText("Name"), {
       target: { value: "New view" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(useMemberStore.getState().applySavedView).toHaveBeenCalledWith(
@@ -154,6 +160,28 @@ describe("WorkspaceNavigationPanel — saved view create/edit focus", () => {
       ),
     );
     expect(useWorkspaceNavStore.getState().selectedSavedViewId).toBe("v2");
+  });
+
+  it("names the branch on the canvas and leads back to the whole family", () => {
+    useMemberStore.setState({ members: [ANNA], branchRootId: ANNA.id });
+    render(<WorkspaceNavigationPanel workspaceId="tree-1" canWrite={false} />);
+
+    expect(
+      screen.getByRole("button", { name: /Showing: Branch of Anna Hofer/ }),
+    ).toBeInTheDocument();
+    // Only people who can edit can save views.
+    expect(
+      screen.queryByRole("button", { name: "Save this view" }),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show whole family" }));
+    expect(useMemberStore.getState().exitFocus).toHaveBeenCalled();
+  });
+
+  it("offers no way back while the whole family is shown", () => {
+    render(<WorkspaceNavigationPanel workspaceId="tree-1" canWrite />);
+    expect(
+      screen.queryByRole("button", { name: "Show whole family" }),
+    ).not.toBeInTheDocument();
   });
 
   async function deleteSectionFromMenu(name: string) {

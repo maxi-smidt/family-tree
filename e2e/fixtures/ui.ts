@@ -51,30 +51,23 @@ export async function selectTree(page: Page, name: string): Promise<void> {
 }
 
 /**
- * Search the workspace nav panel for `query` and click the hit matching
- * `name`, focusing the canvas on it. Scoped to the search dropdown's `<li>`
- * rows (not `.getByRole("button", { name })` alone) — a member already
- * resident on the canvas renders its own `role="button"` node with a
- * same-named accessible label, which would otherwise make the click
- * ambiguous whenever the workspace isn't freshly empty.
+ * Find `query` with the header's search and pick the person matching `name`.
+ * On the tree this centres them on the canvas; on any other page it opens
+ * their panel.
  */
-export async function searchWorkspaceAndSelect(
+export async function searchPerson(
   page: Page,
   query: string,
   name: string | RegExp,
 ): Promise<void> {
-  await openWorkspaceMenu(page);
-  await page.getByPlaceholder("Search this workspace…").fill(query);
-  await page
-    .locator("li")
-    .filter({ hasText: name })
-    .getByRole("button")
-    .click();
+  await page.getByRole("button", { name: /^Search people/ }).click();
+  await page.getByPlaceholder("Search people, places, events").fill(query);
+  await page.getByRole("option", { name }).first().click();
 }
 
 /**
- * Open the canvas's "Whole family ▾" menu — sections, saved views and the
- * workspace search — unless it is already open. Selecting an entry (or
+ * Open the canvas's "Whole family ▾" menu — sections and saved views —
+ * unless it is already open. Selecting an entry (or
  * opening one of its dialogs) closes it again, so call this before each
  * interaction with its contents.
  */

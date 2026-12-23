@@ -60,6 +60,7 @@ type Props = {
   onOpenMember?: (memberId: string) => void;
   /** Leave the current page for this person's place in the tree. */
   onShowInTree?: () => void;
+  onShowBranch?: () => void;
 };
 
 /**
@@ -80,6 +81,7 @@ export const MemberSheet = ({
   canAddAnother = true,
   onOpenMember,
   onShowInTree,
+  onShowBranch,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet",
@@ -260,6 +262,11 @@ export const MemberSheet = ({
     onShowInTree?.();
   };
 
+  const handleShowBranch = async () => {
+    await flushAutosaveRef.current();
+    onShowBranch?.();
+  };
+
   const handleModeChange = async (mode: MemberSheetMode) => {
     if (isViewingEditMode) await flushAutosaveRef.current();
     updateSheet({ mode });
@@ -412,6 +419,7 @@ export const MemberSheet = ({
               showName={nameHidden}
               onModeChange={(mode) => void handleModeChange(mode)}
               onShowInTree={onShowInTree && (() => void handleShowInTree())}
+              onShowBranch={onShowBranch && (() => void handleShowBranch())}
               onShowOnMap={
                 mapLocation
                   ? () => void handleShowLocationOnMap(mapLocation)

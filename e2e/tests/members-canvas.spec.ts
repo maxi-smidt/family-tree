@@ -14,7 +14,7 @@ import {
   createTree,
   deleteTree,
 } from "../fixtures/seed";
-import { loginAs } from "../fixtures/ui";
+import { loginAs, searchPerson } from "../fixtures/ui";
 
 interface MemberDetails {
   id: string;
@@ -570,7 +570,8 @@ canvasTest(
     await expect(edge(page, `e:${parent.id}:${child.id}`)).toHaveCount(1);
     await parentNode.click();
     const remove = page.getByRole("button", {
-      name: "Remove selected person",
+      name: "Remove",
+      exact: true,
     });
     await expect(remove).toBeEnabled();
     await remove.click();
@@ -632,7 +633,7 @@ canvasTest(
     await page.reload();
     await expect(childNode).toBeHidden();
     await parentNode.click();
-    const expand = page.getByRole("button", { name: "Expand all children" });
+    const expand = page.getByRole("button", { name: "Expand children" });
     await expect(expand).toBeEnabled();
     const expandResponse = page.waitForResponse(
       (response) =>
@@ -746,7 +747,6 @@ canvasTest(
 
     const childNode = memberNode(page, child.id);
     await expect(childNode).toBeHidden();
-    await page.getByPlaceholder("Search members…").fill("Target");
     const expandAncestorResponse = page.waitForResponse(
       (response) =>
         response.request().method() === "PATCH" &&
@@ -754,11 +754,13 @@ canvasTest(
           .url()
           .endsWith(`/api/workspaces/${ownedTree.id}/members/${parent.id}`),
     );
-    await page.getByPlaceholder("Search members…").press("Enter");
+    await searchPerson(page, "Target", /Target Person/);
     await expandAncestorResponse;
 
     await expect(childNode).toBeVisible();
     await expect(childNode.locator(".ring-4")).toBeVisible();
+    // Found on the canvas, so nothing opens on top of it.
+    await expect(page.locator('[data-slot="sheet-content"]')).toHaveCount(0);
     expect(
       (await getMembers(secondApi, ownedTree.id)).find(
         (candidate) => candidate.id === parent.id,
