@@ -1408,6 +1408,10 @@
       "reset": "Ansicht zurücksetzen",
       "stale-error": "Diese Ansicht hat sich geändert. Setzen Sie sie zurück, um weiter zu erkunden."
     },
+    "placement": {
+      "hint": "Klicke, um {{name}} zu platzieren",
+      "keep-hint": "Esc behält den vorgeschlagenen Platz"
+    },
     "selection": {
       "selected-count": "{{count}} ausgewählt",
       "clear": "Zurücksetzen",

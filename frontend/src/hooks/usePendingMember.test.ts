@@ -256,6 +256,75 @@ describe("usePendingMember — new relatives", () => {
     expect(result.current.pendingNewMember?.id).not.toBe(firstId);
   });
 
+  describe("placed by the user", () => {
+    const placeNewMember = vi.fn();
+
+    beforeEach(() => {
+      placeNewMember.mockReset().mockResolvedValue(undefined);
+      addMember.mockImplementation((person: Member) => {
+        useMemberStore.setState((s) => ({ members: [...s.members, person] }));
+        return Promise.resolve();
+      });
+      useMemberStore.setState({ placeNewMember });
+    });
+
+    const saveChild = async (addAnother = false) => {
+      const hook = renderHook(() => usePendingMember({ canPlace: true }));
+      act(() => hook.result.current.addRelative("child", "parent-1"));
+      await act(() =>
+        hook.result.current.saveNewMember({ firstName: "Lea" }, { addAnother }),
+      );
+      return hook.result;
+    };
+
+    it("closes the form and waits for a spot", async () => {
+      const result = await saveChild();
+
+      expect(result.current.editingMember).toBeNull();
+      expect(result.current.placement?.memberName).toBe("Lea Adams");
+      const memberId = result.current.placement?.memberId;
+
+      act(() => result.current.finishPlacement({ x: 40, y: 80 }));
+
+      expect(placeNewMember.mock.calls[0][0]).toEqual({
+        id: memberId,
+        x: 40,
+        y: 80,
+      });
+      expect(result.current.placement).toBeNull();
+    });
+
+    it("leaves the person at the suggested spot without a choice", async () => {
+      const result = await saveChild();
+
+      act(() => result.current.finishPlacement());
+
+      expect(placeNewMember).not.toHaveBeenCalled();
+      expect(result.current.placement).toBeNull();
+    });
+
+    it("opens the next form once the person has their place", async () => {
+      const result = await saveChild(true);
+      expect(result.current.editingMember).toBeNull();
+
+      act(() => result.current.finishPlacement({ x: 40, y: 80 }));
+
+      expect(result.current.newRelative?.kind).toBe("child");
+      expect(result.current.isNewMemberSession).toBe(true);
+    });
+
+    it("doesn't ask where to put the first person of a tree", async () => {
+      useMemberStore.setState({ members: [] });
+      const { result } = renderHook(() => usePendingMember({ canPlace: true }));
+
+      act(() => result.current.addFirstMember({ x: 0, y: 0 }));
+      await act(() => result.current.saveNewMember({ firstName: "Lea" }));
+
+      expect(result.current.placement).toBeNull();
+      expect(result.current.editingMember).toBeNull();
+    });
+  });
+
   it("keeps the form when saving fails", async () => {
     addMember.mockRejectedValue(new Error("offline"));
     const { result } = renderHook(() => usePendingMember());

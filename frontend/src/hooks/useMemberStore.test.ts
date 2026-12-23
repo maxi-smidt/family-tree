@@ -1343,4 +1343,34 @@ describe("useMemberStore — runHistoryGroup", () => {
     await useMemberStore.getState().undoEntry(first);
     expect(log).toEqual(["undo second", "undo first"]);
   });
+
+  it("places a new person within the step that created them", async () => {
+    selectTree();
+    vi.mocked(WorkspaceService.updateMemberPositions).mockResolvedValue(undefined);
+    const log: string[] = [];
+    const creation = entry(log, "create");
+    const person = { ...createMember({ x: 0, y: 0 }), id: "new" };
+    useMemberStore.setState({
+      members: [person],
+      undoStack: [creation],
+      redoStack: [],
+    });
+
+    await useMemberStore
+      .getState()
+      .placeNewMember({ id: "new", x: 100, y: 200 }, creation);
+    expect(useMemberStore.getState().members[0].position).toEqual({
+      x: 100,
+      y: 200,
+    });
+    expect(useMemberStore.getState().undoStack).toHaveLength(1);
+
+    await useMemberStore.getState().undo();
+    expect(log).toEqual(["undo create"]);
+    expect(WorkspaceService.updateMemberPositions).toHaveBeenCalledTimes(1);
+
+    await useMemberStore.getState().redo();
+    expect(log).toEqual(["undo create", "redo create"]);
+    expect(WorkspaceService.updateMemberPositions).toHaveBeenCalledTimes(2);
+  });
 });

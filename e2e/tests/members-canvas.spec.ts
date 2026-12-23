@@ -113,7 +113,7 @@ canvasTest(
 );
 
 canvasTest(
-  "adds a relative with its relationship as one undo step",
+  "adds a relative, places them with a click and undoes it as one step",
   async ({ page, secondUser, secondApi, ownedTree }) => {
     const karl = await createMember(secondApi, ownedTree.id, {
       firstName: "Karl",
@@ -143,6 +143,24 @@ canvasTest(
     expect(lea).toBeDefined();
     await expect(memberNode(page, lea!.id)).toBeVisible();
     await expect(edge(page, `e:${karl.id}:${lea!.id}`)).toHaveCount(1);
+
+    // The card hangs on the pointer until a click places it.
+    await expect(page.getByText("Click to place Lea Berger")).toBeVisible();
+    const canvas = (await page.getByLabel("Family tree canvas").boundingBox())!;
+    const spot = {
+      x: canvas.x + canvas.width * 0.3,
+      y: canvas.y + canvas.height * 0.7,
+    };
+    await page.mouse.move(spot.x, spot.y, { steps: 5 });
+    const placed = page.waitForResponse((response) =>
+      response.url().endsWith("/members/positions"),
+    );
+    await page.mouse.click(spot.x, spot.y);
+    expect((await placed).ok()).toBe(true);
+    await expect(page.getByText("Click to place Lea Berger")).toHaveCount(0);
+    const card = (await memberNode(page, lea!.id).boundingBox())!;
+    expect(Math.abs(card.x + card.width / 2 - spot.x)).toBeLessThan(60);
+    expect(Math.abs(card.y + card.height / 2 - spot.y)).toBeLessThan(60);
 
     await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
     await expect(memberNode(page, lea!.id)).toHaveCount(0);

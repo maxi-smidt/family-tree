@@ -376,14 +376,13 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
               <Button
                 type="button"
                 variant="ghost"
-                size={selected ? "sm" : "icon-sm"}
+                size="icon-sm"
                 aria-label={t("add-relative")}
                 title={t("add-relative")}
-                className="nodrag nopan h-7 rounded-full px-2"
+                className="nodrag nopan size-7 rounded-full"
                 onClick={stopCanvasGesture}
               >
                 <UserPlus />
-                {selected && t("add-relative")}
               </Button>
             </AddRelativeMenu>
           )}

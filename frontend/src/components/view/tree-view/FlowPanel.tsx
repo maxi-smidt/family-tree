@@ -64,6 +64,7 @@ import { useSelectionMode } from "@/hooks/useSelectionMode";
 import { SelectionModeController } from "@/components/view/tree-view/SelectionModeController";
 import { useRelationCreation } from "@/hooks/useRelationCreation";
 import { usePendingMember } from "@/hooks/usePendingMember";
+import { useMemberPlacement } from "@/hooks/useMemberPlacement";
 import { useTranslation } from "react-i18next";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
@@ -299,7 +300,11 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
 
   const relation = useRelationCreation();
 
-  const pending = usePendingMember();
+  const pending = usePendingMember({
+    canPlace: canDragLayout && !isLockedScreen,
+  });
+  const placingMemberId = pending.placement?.memberId ?? null;
+  const isPlacing = placingMemberId !== null;
   // The sheet follows the sheet store, which the URL drives (#1128). React
   // only when the store names a different member than the one on screen —
   // a link or Back/forward — never when the sheet itself just wrote its own
@@ -546,22 +551,28 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   );
   // On phones a tap opens the pull-up card instead of the name link or the
   // hover actions, and the tapped person keeps the selection ring.
-  const displayNodes = useMemo(
-    () =>
-      isMobile && !publicView
-        ? viewNodes.map((node) => ({
-            ...node,
-            selected: node.id === peekMemberId,
-            data: {
-              ...node.data,
-              disableNameLink: true,
-              onView: undefined,
-              onEdit: undefined,
-            },
-          }))
-        : viewNodes,
-    [isMobile, publicView, viewNodes, peekMemberId],
-  );
+  const displayNodes = useMemo(() => {
+    if (placingMemberId) {
+      // The card under the pointer must not react to it.
+      return viewNodes.map((node) =>
+        node.id === placingMemberId
+          ? { ...node, zIndex: 1000, style: { pointerEvents: "none" as const } }
+          : node,
+      );
+    }
+    return isMobile && !publicView
+      ? viewNodes.map((node) => ({
+          ...node,
+          selected: node.id === peekMemberId,
+          data: {
+            ...node.data,
+            disableNameLink: true,
+            onView: undefined,
+            onEdit: undefined,
+          },
+        }))
+      : viewNodes;
+  }, [isMobile, publicView, viewNodes, peekMemberId, placingMemberId]);
   const peekMember =
     isMobile && peekMemberId
       ? (members.find((m) => m.id === peekMemberId) ?? null)
@@ -616,6 +627,16 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     setSelectedNodes,
     relation.setNewRelation,
   );
+
+  const placementHandlers = useMemberPlacement({
+    memberId: placingMemberId,
+    members,
+    hiddenNodeIds,
+    rfInstance,
+    setNodes,
+    onFinish: pending.finishPlacement,
+    onGone: pending.dropPlacement,
+  });
 
   useEffect(() => {
     setEdges(viewEdges);
@@ -807,9 +828,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
         className="relative min-h-0 w-full flex-1 bg-canvas"
         aria-label={t("tree-view.canvas-label")}
         aria-description={t("tree-view.controls.keyboard-navigation-hint")}
+        {...placementHandlers}
       >
         <ReactFlow
-          className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}`}
+          className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}${isPlacing ? " ft-placing" : ""}`}
           nodes={[...displayNodes, ...unionNodes]}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -857,17 +879,22 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           snapToGrid={true}
           snapGrid={SNAP_GRID}
           nodesDraggable={
-            !connection.isConnectionMode && !isLockedScreen && canDragLayout
+            !connection.isConnectionMode &&
+            !isLockedScreen &&
+            canDragLayout &&
+            !isPlacing
           }
           nodesConnectable={
             !connection.isConnectionMode &&
             !isLockedScreen &&
             !isCanvasReadOnly &&
-            !inSelectionMode
+            !inSelectionMode &&
+            !isPlacing
           }
           elementsSelectable={
-            connection.isConnectionMode ||
-            (!isLockedScreen && !isCanvasReadOnly)
+            !isPlacing &&
+            (connection.isConnectionMode ||
+              (!isLockedScreen && !isCanvasReadOnly))
           }
           nodesFocusable={true}
           autoPanOnNodeFocus={true}
@@ -978,7 +1005,25 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 </div>
               </Panel>
             )}
-          {inSelectionMode && (
+          {pending.placement && (
+            // Below the search box, which reaches the middle on small screens.
+            <Panel position="top-center" className="!top-14">
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md"
+              >
+                <span>
+                  {t("tree-view.placement.hint", {
+                    name: pending.placement.memberName,
+                  })}
+                </span>
+                <span className="text-muted-foreground">
+                  {t("tree-view.placement.keep-hint")}
+                </span>
+              </div>
+            </Panel>
+          )}
+          {inSelectionMode && !isPlacing && (
             <Panel position="top-center" className="!top-2">
               <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md">
                 <span>

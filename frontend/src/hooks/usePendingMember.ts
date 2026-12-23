@@ -15,7 +15,7 @@ import {
 } from "@/utils/relatives";
 import { getMemberFullName } from "@/utils/memberUtils";
 import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
-import { useMemberStore } from "@/hooks/useMemberStore";
+import { type HistoryEntry, useMemberStore } from "@/hooks/useMemberStore";
 import { useRetainedMember } from "@/hooks/useRetainedMember";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { SectionSuggestionDB } from "@/types/section";
@@ -28,12 +28,30 @@ interface MemberSectionSuggestions {
   suggestions: SectionSuggestionDB[];
 }
 
+/** Someone just created who hasn't been given their place on the canvas yet. */
+interface NewMemberPlacement {
+  memberId: string;
+  memberName: string;
+  /** The undo step that created them. */
+  creation?: HistoryEntry;
+  /** Opens the form for the next person, after "Save and add another". */
+  openNext?: () => void;
+}
+
+interface UsePendingMemberOptions {
+  /** Whether new people are placed by the user instead of automatically. */
+  canPlace?: boolean;
+}
+
 /** The people on the canvas right now, also right after a save. */
 const currentMembers = () => useMemberStore.getState().members;
 
-export const usePendingMember = () => {
+export const usePendingMember = ({
+  canPlace = false,
+}: UsePendingMemberOptions = {}) => {
   const addMember = useMemberStore((s) => s.addMember);
   const addRelations = useMemberStore((s) => s.addRelations);
+  const placeNewMember = useMemberStore((s) => s.placeNewMember);
   const getSectionSuggestions = useSectionStore((s) => s.getSectionSuggestions);
   const addMemberToSections = useSectionStore((s) => s.addMemberToSections);
 
@@ -45,12 +63,13 @@ export const usePendingMember = () => {
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [newRelative, setNewRelative] = useState<NewRelative | null>(null);
+  const [placement, setPlacement] = useState<NewMemberPlacement | null>(null);
 
   const isNewMemberSession =
     pendingNewMember !== null && pendingNewMember.id === editingMemberId;
   const existingMember = useRetainedMember(editingMemberId);
   const editingMember = isNewMemberSession ? pendingNewMember : existingMember;
-  const sectionSuggestions = suggestionQueue[0] ?? null;
+  const sectionSuggestions = placement ? null : (suggestionQueue[0] ?? null);
 
   const openNew = (member: Member, relative: NewRelative | null) => {
     setPendingNewMember(member);
@@ -167,14 +186,50 @@ export const usePendingMember = () => {
       showRelationType(newRelative);
       void checkSectionSuggestions(person.id, getMemberFullName(person));
     }
-    if (!addAnother) {
+
+    const openNext = addAnother
+      ? () =>
+          newRelative
+            ? openRelative(newRelative)
+            : createNew(createMember(person.position))
+      : undefined;
+    // They already have a suggested spot, so nothing is lost if the user
+    // leaves without choosing one. The very first person has nobody to be
+    // placed next to.
+    const { undoStack } = useMemberStore.getState();
+    if (
+      canPlace &&
+      members.length > 0 &&
+      currentMembers().some((m) => m.id === person.id)
+    ) {
       closeSheet();
-    } else if (newRelative) {
-      openRelative(newRelative);
+      setPlacement({
+        memberId: person.id,
+        memberName: getMemberFullName(person),
+        creation: undoStack[undoStack.length - 1],
+        openNext,
+      });
+    } else if (openNext) {
+      openNext();
     } else {
-      createNew(createMember(person.position));
+      closeSheet();
     }
   };
+
+  /** Put the new person at `position`, or leave them at the suggested spot. */
+  const finishPlacement = (position?: { x: number; y: number }) => {
+    if (!placement) return;
+    const { memberId, creation, openNext } = placement;
+    if (position) {
+      // The store reports a failed save and puts the card back.
+      placeNewMember({ id: memberId, ...position }, creation).catch(() => {});
+    }
+    setPlacement(null);
+    openNext?.();
+  };
+
+  /** The person is gone, for example after an undo or a workspace switch. */
+  const dropPlacement = () => setPlacement(null);
 
   /** Make someone who is already in the tree the relative being added. */
   const connectExisting = async (personId: string) => {
@@ -214,6 +269,7 @@ export const usePendingMember = () => {
     isNewMemberSession,
     newRelative,
     canAddAnother,
+    placement,
     editingMember,
     sectionSuggestions,
     // Setters (for useFlowNodes compatibility)
@@ -229,6 +285,8 @@ export const usePendingMember = () => {
     discardNewMember,
     saveNewMember,
     connectExisting,
+    finishPlacement,
+    dropPlacement,
     addToSuggestedSection,
     dismissSectionSuggestions,
   };

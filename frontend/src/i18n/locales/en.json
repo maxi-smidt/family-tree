@@ -1408,6 +1408,10 @@
       "reset": "Reset view",
       "stale-error": "This view has changed. Reset it to keep exploring."
     },
+    "placement": {
+      "hint": "Click to place {{name}}",
+      "keep-hint": "Esc keeps the suggested spot"
+    },
     "selection": {
       "selected-count": "{{count}} selected",
       "clear": "Clear",

@@ -134,7 +134,7 @@ async function syncVitalEventAfterCreate(
   }
 }
 
-interface HistoryEntry {
+export interface HistoryEntry {
   undo: () => Promise<void>;
   redo: () => Promise<void>;
 }
@@ -426,6 +426,12 @@ interface MemberState {
   undoStack: HistoryEntry[];
   redoStack: HistoryEntry[];
   _pushHistory: (entry: HistoryEntry) => void;
+  // Move a person who was just created with the undo step `creation`, keeping
+  // both as that one step.
+  placeNewMember: (
+    position: { id: string; x: number; y: number },
+    creation?: HistoryEntry,
+  ) => Promise<void>;
   // Run several history-recording actions as one undo step; resolves to the
   // combined entry, or null when nothing was recorded.
   runHistoryGroup: (fn: () => Promise<void>) => Promise<HistoryEntry | null>;
@@ -573,6 +579,28 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     const { undoStack } = get();
     const last = undoStack[undoStack.length - 1];
     return last && !before.has(last) ? last : null;
+  },
+
+  placeNewMember: async (position, creation) => {
+    const move = await get().runHistoryGroup(() =>
+      get().persistPositions([position]),
+    );
+    const { undoStack } = get();
+    if (!move || !creation || undoStack[undoStack.length - 2] !== creation)
+      return;
+    set({
+      undoStack: [
+        ...undoStack.slice(0, -2),
+        {
+          // Undoing removes the person, so there is nothing to move back.
+          undo: creation.undo,
+          redo: async () => {
+            await creation.redo();
+            await move.redo();
+          },
+        },
+      ],
+    });
   },
 
   undoEntry: async (entry) => {
