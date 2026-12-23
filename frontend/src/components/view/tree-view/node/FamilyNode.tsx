@@ -331,7 +331,11 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
 
       <FamilyNodeContent
         member={data}
-        disableNameLink={data.disableNameLink === true}
+        onOpen={
+          !isSelectionMode && typeof data.onView === "function"
+            ? (data.onView as () => void)
+            : undefined
+        }
       />
 
       {showActions && (

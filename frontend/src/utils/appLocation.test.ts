@@ -55,7 +55,7 @@ describe("formatLocation", () => {
         scope: { kind: "section", id: "s1" },
         member: { id: "m1", tab: "life" },
       }),
-    ).toBe("/w/ws-1/timeline");
+    ).toBe("/w/ws-1/timeline?member=m1&tab=life");
   });
 });
 
@@ -64,6 +64,7 @@ describe("parseLocation", () => {
     const locations: AppLocation[] = [
       BASE,
       { ...BASE, view: "map-view" },
+      { ...BASE, view: "list-view", member: { id: "m1", tab: "life" } },
       { ...BASE, view: "media-view", mediaSection: "documents" },
       {
         ...BASE,
@@ -118,13 +119,13 @@ describe("parseLocation", () => {
     expect(parseLocation("/w/%E0%A4%A/tree", "").workspaceId).toBe(null);
   });
 
-  it("ignores canvas params on other pages", () => {
+  it("opens a person on any page but ignores canvas params there", () => {
     expect(
       parseLocation("/w/ws-1/list", "?section=s1&member=m1"),
     ).toMatchObject({
       view: "list-view",
       scope: { kind: "explore", focusId: null },
-      member: null,
+      member: { id: "m1", tab: "identity" },
     });
   });
 });

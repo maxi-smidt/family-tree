@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { toast } from "sonner";
 import i18n from "@/i18n/i18n";
-import { MEDIA_VIEW } from "@/lib/tabs";
+import { MEDIA_VIEW, TREE_VIEW } from "@/lib/tabs";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -216,17 +216,23 @@ async function applyLocation(location: ParsedLocation) {
   const workspaceId = useWorkspaceStore.getState().selectedTree?.id;
   if (!workspaceId) return;
   const activeView = useActiveViewStore.getState();
-  if (location.view) activeView.setActiveView(location.view);
+  if (location.view && location.view !== activeView.activeView) {
+    activeView.setActiveView(location.view, { keepPerson: true });
+  }
   if (location.view === MEDIA_VIEW && location.mediaSection) {
     activeView.setMediaSection(location.mediaSection);
   }
-  await applyScope(location.scope);
+  // Other pages don't name a canvas scope, so they leave it as it is: going
+  // back from a person must not swap the people in the list behind them.
+  if (!location.view || location.view === TREE_VIEW) {
+    await applyScope(location.scope);
+  }
 
   const sheets = useMemberSheetStore.getState();
   const open = sheets.openSheets[workspaceId];
   if (location.member) {
-    // The canvas opens the sheet once the member is loaded, or drops it
-    // (with a toast) when the viewer can't reach that member.
+    // The person panel shows them once they are loaded, or drops them (with
+    // a toast) when the viewer can't reach that person.
     sheets.setOpenSheet(workspaceId, {
       memberId: location.member.id,
       tab: location.member.tab,

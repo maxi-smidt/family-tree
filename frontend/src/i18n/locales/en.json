@@ -120,29 +120,6 @@
       "cancel": "Cancel",
       "delete": "Delete"
     },
-    "member-detail": {
-      "firstname": "First Name",
-      "lastname": "Last Name",
-      "maiden": "Maiden Name",
-      "gender": "Gender",
-      "dob": "Date of Birth",
-      "dod": "Date of Death",
-      "alive": "Alive",
-      "notes": "Notes / Biography",
-      "locations": "Locations",
-      "birthplace": "Birthplace",
-      "hometown": "Hometown",
-      "cemetery": "Cemetery",
-      "family-relations": "Family Relationships",
-      "paternal-parent": "Father",
-      "maternal-parent": "Mother",
-      "children": "Children",
-      "siblings": "Siblings",
-      "life-events": "Life Events",
-      "stories": "Stories",
-      "diseases": "Genetic Conditions",
-      "images": "Linked Images"
-    },
     "hidden-areas": {
       "label": "Hidden areas",
       "note": "Areas of “{{name}}” you can't see are left out: {{areas}}."
@@ -1122,10 +1099,11 @@
           "error-save": "Failed to save research task"
         }
       },
+      "show-in-tree": "Show in tree",
       "toggle-edit": "Edit",
       "toggle-view": "Done",
       "close": "Close",
-      "back": "Back to tree"
+      "back": "Back"
     },
     "markdown-editor": {
       "toolbar-label": "Markdown formatting toolbar",
@@ -2464,7 +2442,6 @@
       "no-location-types-visible": "All location types are hidden",
       "enable-location-type-hint": "Enable a location type above to show its markers",
       "fit-to-markers": "Fit to markers",
-      "show-in-tree": "Show in tree",
       "from": "from",
       "until": "until",
       "clear-filters": "Clear filters",

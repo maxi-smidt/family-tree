@@ -258,7 +258,7 @@ test("phones navigate from the tab bar and open a person from the tree", async (
   await expect(
     profile.getByRole("heading", { name: "Phone Person" }),
   ).toBeVisible();
-  await profile.getByRole("button", { name: "Back to tree" }).click();
+  await profile.getByRole("button", { name: "Back", exact: true }).click();
   await expect(profile).toBeHidden();
   await expect(card).toBeVisible();
 

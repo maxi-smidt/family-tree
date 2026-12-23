@@ -16,7 +16,6 @@ import {
 import { getMemberFullName } from "@/utils/memberUtils";
 import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
 import { type HistoryEntry, useMemberStore } from "@/hooks/useMemberStore";
-import { useRetainedMember } from "@/hooks/useRetainedMember";
 import { useSectionStore } from "@/hooks/useSectionStore";
 import { SectionSuggestionDB } from "@/types/section";
 import i18n from "@/i18n/i18n";
@@ -55,27 +54,19 @@ export const usePendingMember = ({
   const getSectionSuggestions = useSectionStore((s) => s.getSectionSuggestions);
   const addMemberToSections = useSectionStore((s) => s.addMemberToSections);
 
-  const [pendingNewMember, setPendingNewMember] = useState<Member | null>(null);
+  const [newMember, setNewMember] = useState<Member | null>(null);
   // One entry per person: several can be added before the first is answered.
   const [suggestionQueue, setSuggestionQueue] = useState<
     MemberSectionSuggestions[]
   >([]);
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [isEditMode, setIsEditMode] = useState(false);
   const [newRelative, setNewRelative] = useState<NewRelative | null>(null);
   const [placement, setPlacement] = useState<NewMemberPlacement | null>(null);
 
-  const isNewMemberSession =
-    pendingNewMember !== null && pendingNewMember.id === editingMemberId;
-  const existingMember = useRetainedMember(editingMemberId);
-  const editingMember = isNewMemberSession ? pendingNewMember : existingMember;
   const sectionSuggestions = placement ? null : (suggestionQueue[0] ?? null);
 
   const openNew = (member: Member, relative: NewRelative | null) => {
-    setPendingNewMember(member);
+    setNewMember(member);
     setNewRelative(relative);
-    setEditingMemberId(member.id);
-    setIsEditMode(true);
   };
 
   /** Open the form for a new relative of `anchorId`. */
@@ -95,14 +86,6 @@ export const usePendingMember = ({
       relative,
     );
 
-  /** Open the sheet for an existing member in edit mode. */
-  const editExisting = (member: Member) => {
-    setPendingNewMember(null);
-    setNewRelative(null);
-    setEditingMemberId(member.id);
-    setIsEditMode(true);
-  };
-
   /** Create a brand-new member from an externally-built Member object (e.g. MemberControls). */
   const createNew = (member: Member) =>
     openNew(
@@ -120,16 +103,10 @@ export const usePendingMember = ({
   const addFirstMember = (position: { x: number; y: number }) =>
     openNew(createMember(position), null);
 
-  /** Discard the pending new member without saving. */
-  const discardNewMember = () => {
-    setPendingNewMember(null);
-    setNewRelative(null);
-  };
-
-  /** Called when the sheet closes. */
+  /** Close the form. Whoever wasn't saved is gone. */
   const closeSheet = () => {
-    setEditingMemberId(null);
-    discardNewMember();
+    setNewMember(null);
+    setNewRelative(null);
   };
 
   /** Suggested sections for a member who just gained a relative — surfaced as
@@ -166,9 +143,9 @@ export const usePendingMember = ({
     data: Partial<Member>,
     { addAnother = false }: { addAnother?: boolean } = {},
   ) => {
-    if (!pendingNewMember) return;
+    if (!newMember) return;
     const members = currentMembers();
-    const person = { ...pendingNewMember, ...data };
+    const person = { ...newMember, ...data };
     const place = newRelative && relativePlacement(newRelative, members);
     if (place) {
       person.position = freeMemberPosition(
@@ -263,26 +240,18 @@ export const usePendingMember = ({
 
   return {
     // State
-    pendingNewMember,
-    editingMemberId,
-    isEditMode,
-    isNewMemberSession,
+    newMember,
     newRelative,
     canAddAnother,
     placement,
-    editingMember,
     sectionSuggestions,
-    // Setters (for useFlowNodes compatibility)
-    setEditingMemberId,
-    setIsEditMode,
+    // Setters
     setNewRelative,
     // Handlers
     addRelative,
-    editExisting,
     createNew,
     addFirstMember,
     closeSheet,
-    discardNewMember,
     saveNewMember,
     connectExisting,
     finishPlacement,

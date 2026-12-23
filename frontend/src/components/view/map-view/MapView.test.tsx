@@ -4,7 +4,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useGeocodeStore } from "@/hooks/useGeocodeStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import type { Event } from "@/types/event";
 import type { GeocodeResult } from "@/types/geocode";
 import type { Member } from "@/types/member";
@@ -140,6 +142,10 @@ describe("MapView location type filters", () => {
       resolveLocations: vi.fn(async () => undefined),
     });
     useNavigationStore.setState({ pendingView: null });
+    useMemberSheetStore.setState({ openSheets: {} });
+    useWorkspaceStore.setState({
+      selectedTree: { id: "tree-1", name: "Family", role: "owner" },
+    });
     fitBoundsMock.mockClear();
   });
 
@@ -199,7 +205,7 @@ describe("MapView location type filters", () => {
     expect(scoped.getByText("Jamie Sample")).toBeInTheDocument();
   });
 
-  it("navigates to the tree view centered on the clicked member name in a member-based popup item", () => {
+  it("opens the clicked member on top of the map from a member-based popup item", () => {
     render(<MapView />);
 
     // Vienna is Alex's birthplace-only marker: exactly one clickable name.
@@ -210,11 +216,13 @@ describe("MapView location type filters", () => {
 
     fireEvent.click(within(viennaMarker!).getByText("Alex Example"));
 
-    expect(useMemberStore.getState().pendingLocateMemberId).toBe(member.id);
-    expect(useNavigationStore.getState().pendingView).toBe("tree-view");
+    expect(useMemberSheetStore.getState().openSheets["tree-1"]?.memberId).toBe(
+      member.id,
+    );
+    expect(useNavigationStore.getState().pendingView).toBeNull();
   });
 
-  it("navigates to the tree view for a linked member name inside an event popup", () => {
+  it("opens a linked member on top of the map from an event popup", () => {
     render(<MapView />);
 
     // Paris only carries the education event, whose sole linked member is Alex.
@@ -225,8 +233,10 @@ describe("MapView location type filters", () => {
 
     fireEvent.click(within(parisMarker!).getByText("Alex Example"));
 
-    expect(useMemberStore.getState().pendingLocateMemberId).toBe(member.id);
-    expect(useNavigationStore.getState().pendingView).toBe("tree-view");
+    expect(useMemberSheetStore.getState().openSheets["tree-1"]?.memberId).toBe(
+      member.id,
+    );
+    expect(useNavigationStore.getState().pendingView).toBeNull();
   });
 
   it("filters dated markers by date range using each location's own date", () => {

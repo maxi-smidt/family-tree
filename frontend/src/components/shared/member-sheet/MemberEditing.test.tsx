@@ -22,7 +22,8 @@ import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { WorkspaceService } from "@/services/WorkspaceService";
 import { ListView } from "@/components/view/list-view/ListView";
 import type { MemberDB, MemberUpdate, RelationDB } from "@/types/member";
-import { MemberSheet } from "./MemberSheet";
+import { openMember } from "@/utils/openMember";
+import PersonPanel from "./PersonPanel";
 
 vi.mock("@/services/WorkspaceService");
 vi.mock("sonner", () => ({
@@ -160,16 +161,13 @@ beforeEach(async () => {
   await useMemberStore.getState().refreshMembers();
 });
 
-const Sheet = ({ onClose = () => {} }: { onClose?: () => void }) => {
-  const members = useMemberStore((s) => s.members);
-  return (
-    <MemberSheet
-      isOpen
-      onClose={onClose}
-      member={members.find((m) => m.id === "anna") ?? null}
-      initialEditMode
-    />
-  );
+/** The panel as MainPanel mounts it: on top of a page while someone is open. */
+const Panel = () =>
+  useMemberSheetStore((s) => !!s.openSheets[TREE_ID]) ? <PersonPanel /> : null;
+
+const editAnna = () => {
+  openMember("anna", { mode: "edit" });
+  render(<Panel />);
 };
 
 const type = (label: RegExp, value: string) =>
@@ -186,7 +184,12 @@ const done = async () => {
 const formReady = () => screen.findByLabelText(/first name/i);
 
 async function editAnnaFromList() {
-  render(<ListView />);
+  render(
+    <>
+      <ListView />
+      <Panel />
+    </>,
+  );
   const table = within(screen.getByRole("table"));
   const annaRow = table.getByRole("button", { name: /^anna/ }).closest("tr")!;
   fireEvent.pointerDown(
@@ -228,7 +231,7 @@ describe("editing a person", () => {
   });
 
   it("keeps the notes when editing resumes after a save", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     await done();
@@ -252,7 +255,7 @@ describe("editing a person", () => {
   });
 
   it("undoes only what a save changed", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     await done();
@@ -282,7 +285,7 @@ describe("editing a person", () => {
         return applyUpdate(id, changes);
       },
     );
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Anne");
     await waitFor(() => expect(updates).toHaveLength(1), { timeout: 3000 });
@@ -310,7 +313,7 @@ describe("editing a person", () => {
     vi.mocked(WorkspaceService.getMember).mockRejectedValueOnce(
       new Error("offline"),
     );
-    render(<Sheet />);
+    editAnna();
     await formReady();
     expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/);
     openTab("Life");
@@ -333,7 +336,7 @@ describe("editing a person", () => {
   });
 
   it("uploads a new portrait once", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     fireEvent.click(screen.getByText("crop portrait"));
     await waitFor(() => expect(updates).toHaveLength(1), { timeout: 3000 });
@@ -359,7 +362,7 @@ describe("editing a person", () => {
   });
 
   it("does not revert parents somebody else changed meanwhile", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     relations = [child("josef")];
     type(/first name/i, "Annemarie");
@@ -375,7 +378,7 @@ describe("editing a person", () => {
   });
 
   it("follows other people's edits without touching a field being edited", async () => {
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     applyUpdate("anna", {
@@ -404,7 +407,7 @@ describe("editing a person", () => {
       imageData: null,
     }));
     db.set("anna", { ...anna(), imageData: "/api/media/tree-1/old.webp" });
-    render(<Sheet />);
+    editAnna();
     await formReady();
     type(/first name/i, "Annemarie");
     await done();

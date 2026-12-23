@@ -17,10 +17,6 @@ vi.mock("@/components/shared/member-sheet/MemberSheet", () => ({
   MemberSheet: () => null,
 }));
 
-vi.mock("@/components/shared/dialog/MemberDetailDialog", () => ({
-  MemberDetailDialog: () => null,
-}));
-
 vi.mock("@/components/shared/dialog/RemoveMemberDialog", () => ({
   RemoveMemberDialog: () => null,
 }));

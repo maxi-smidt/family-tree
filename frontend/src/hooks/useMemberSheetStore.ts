@@ -11,6 +11,7 @@ interface MemberSheetStoreState {
   openSheets: Record<string, MemberSheetState>;
   setOpenSheet: (workspaceId: string, state: MemberSheetState) => void;
   clearOpenSheet: (workspaceId: string) => void;
+  closeAll: () => void;
 }
 
 // Before #1128 the open sheets were persisted under this key; drop the
@@ -32,4 +33,5 @@ export const useMemberSheetStore = create<MemberSheetStoreState>()((set) => ({
       const { [workspaceId]: _, ...openSheets } = current.openSheets;
       return { openSheets };
     }),
+  closeAll: () => set({ openSheets: {} }),
 }));

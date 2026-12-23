@@ -52,6 +52,7 @@ import { useFlowInteractions } from "@/hooks/useFlowInteractions";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { useDerivedFlowView } from "@/hooks/useDerivedFlowView";
 import { useIsMobile } from "@/hooks/useMobile";
+import { openMember } from "@/utils/openMember";
 import { memberPairKey } from "@/utils/graphUtils";
 import {
   resolveRelationStyle,
@@ -72,8 +73,6 @@ import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { NoDatabasePlaceholder } from "@/components/layout/NoDatabasePlaceholder";
 import { PresenceChips } from "@/components/layout/PresenceChips";
 import { PageHeader } from "@/components/layout/PageHeader";
-import { requestLocationReplace } from "@/hooks/useUrlLocation";
-import { toast } from "sonner";
 import { shortcutLabel } from "@/lib/keyboardShortcuts";
 import { getGenerationLineGap } from "@/utils/generationLineSpacing";
 import { buildMemberNodes } from "@/utils/memberNodes";
@@ -112,10 +111,9 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   const openTreeAndLocateMember = useWorkspaceStore(
     (s) => s.openTreeAndLocateMember,
   );
-  const savedMemberSheetState = useMemberSheetStore((s) =>
-    activeTree?.id ? s.openSheets[activeTree.id] : undefined,
+  const openMemberId = useMemberSheetStore((s) =>
+    activeTree?.id ? s.openSheets[activeTree.id]?.memberId : undefined,
   );
-  const clearOpenSheet = useMemberSheetStore((s) => s.clearOpenSheet);
   const availableTreeCount = useWorkspaceStore((s) => s.workspaces.length);
   const isMobile = useIsMobile();
   const {
@@ -305,77 +303,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   });
   const placingMemberId = pending.placement?.memberId ?? null;
   const isPlacing = placingMemberId !== null;
-  // The sheet follows the sheet store, which the URL drives (#1128). React
-  // only when the store names a different member than the one on screen —
-  // a link or Back/forward — never when the sheet itself just wrote its own
-  // member there: open it once loaded (re-focusing a windowed canvas on it
-  // first), close it when the URL drops it, and drop a member the viewer
-  // can't reach with a toast instead of leaving a broken URL behind.
-  const requestedSheetMemberId = savedMemberSheetState?.memberId ?? null;
-  const lastRequestedSheetRef = useRef<string | null | undefined>(undefined);
-  const sheetRequestRef = useRef<{ memberId: string | null } | null>(null);
-  const attemptedMemberSheetRestoreRef = useRef<string | null>(null);
-
+  // On a phone, whoever was open in the panel stays in the pull-up card.
   useEffect(() => {
-    const workspaceId = activeTree?.id;
-    if (publicView || !workspaceId) return;
-    if (lastRequestedSheetRef.current !== requestedSheetMemberId) {
-      lastRequestedSheetRef.current = requestedSheetMemberId;
-      attemptedMemberSheetRestoreRef.current = null;
-      sheetRequestRef.current =
-        requestedSheetMemberId === pending.editingMemberId
-          ? null
-          : { memberId: requestedSheetMemberId };
-    }
-    const request = sheetRequestRef.current;
-    if (!request) return;
-    // A member still being created is client-only; leave its sheet alone.
-    if (pending.isNewMemberSession) {
-      sheetRequestRef.current = null;
-      return;
-    }
-    if (request.memberId === null) {
-      sheetRequestRef.current = null;
-      if (pending.editingMemberId) pending.closeSheet();
-      return;
-    }
-    if (focusPending) return;
-
-    const target = members.find((member) => member.id === request.memberId);
-    if (target) {
-      sheetRequestRef.current = null;
-      attemptedMemberSheetRestoreRef.current = null;
-      pending.setEditingMemberId(target.id);
-      pending.setIsEditMode(savedMemberSheetState?.mode === "edit");
-    } else if (
-      isReady &&
-      windowed &&
-      attemptedMemberSheetRestoreRef.current !== request.memberId
-    ) {
-      attemptedMemberSheetRestoreRef.current = request.memberId;
-      requestLocationReplace();
-      void setFocusRoot(request.memberId);
-    } else if (isReady) {
-      sheetRequestRef.current = null;
-      attemptedMemberSheetRestoreRef.current = null;
-      toast.error(t("hooks.url-location.member-unavailable"));
-      requestLocationReplace();
-      clearOpenSheet(workspaceId);
-    }
-  }, [
-    activeTree?.id,
-    clearOpenSheet,
-    focusPending,
-    isReady,
-    members,
-    pending,
-    publicView,
-    requestedSheetMemberId,
-    savedMemberSheetState?.mode,
-    setFocusRoot,
-    t,
-    windowed,
-  ]);
+    if (isMobile && openMemberId) setPeekMemberId(openMemberId);
+  }, [isMobile, openMemberId]);
 
   // --- Unions, edges & visibility — computed off the main thread ---
   const { unions, baseEdges, hiddenNodeIds } = useDerivedFlowView(
@@ -536,8 +467,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
 
   const viewNodes = useFlowNodes(
     nodes,
-    pending.setEditingMemberId,
-    pending.setIsEditMode,
     pending.addRelative,
     locator.highlightedNodeId,
     isEditReadOnly,
@@ -566,7 +495,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           selected: node.id === peekMemberId,
           data: {
             ...node.data,
-            disableNameLink: true,
             onView: undefined,
             onEdit: undefined,
           },
@@ -1080,7 +1008,9 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                       nodes={nodes}
                       selectedNodes={selectedNodes}
                       setMembersToDelete={setMembersToDelete}
-                      onEditMember={(member) => pending.editExisting(member)}
+                      onEditMember={(member) =>
+                        openMember(member.id, { mode: "edit" })
+                      }
                       onCreateNewMember={(member) => pending.createNew(member)}
                       onRearrange={rearrangeNodes}
                       leadingMenuItems={<CanvasMenuItems />}
@@ -1130,11 +1060,8 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 <MemberPeekCard
                   member={peekMember}
                   canEdit={canEditMembers}
-                  onView={() => {
-                    pending.setEditingMemberId(peekMember.id);
-                    pending.setIsEditMode(false);
-                  }}
-                  onEdit={() => pending.editExisting(peekMember)}
+                  onView={() => openMember(peekMember.id)}
+                  onEdit={() => openMember(peekMember.id, { mode: "edit" })}
                   onAddRelative={(kind) =>
                     pending.addRelative(kind, peekMember.id)
                   }
@@ -1155,25 +1082,15 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
               onCancel={() => setMembersToDelete([])}
             />
             <MemberSheet
-              isOpen={!!pending.editingMember}
+              isOpen={!!pending.newMember}
               onClose={pending.closeSheet}
-              member={pending.editingMember}
-              initialEditMode={pending.isEditMode}
-              canEdit={canEditMembers}
-              isNewMember={pending.isNewMemberSession}
-              onDiscardNewMember={pending.discardNewMember}
+              member={pending.newMember}
+              isNewMember
               onSaveNewMember={pending.saveNewMember}
               relative={pending.newRelative}
               onRelativeChange={pending.setNewRelative}
               onConnectExisting={pending.connectExisting}
               canAddAnother={pending.canAddAnother}
-              onOpenMember={(memberId) => {
-                if (isMobile) setPeekMemberId(memberId);
-                pending.setEditingMemberId(memberId);
-                pending.setIsEditMode(false);
-                const target = members.find((m) => m.id === memberId);
-                if (target) locator.locateMember(target);
-              }}
             />
             <AddRelationDialog
               isOpen={relation.isDialogOpen}

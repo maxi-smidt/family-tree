@@ -57,9 +57,7 @@ describe("QualityReportView research tasks", () => {
       "tree-1",
       { memberId: "member-1", tab: "records", mode: "view" },
     );
-    expect(useNavigationStore.getState().navigateTo).toHaveBeenCalledWith(
-      "tree-view",
-    );
+    expect(useNavigationStore.getState().navigateTo).not.toHaveBeenCalled();
   });
 
   it("offers a tree-wide task without selecting a person", () => {

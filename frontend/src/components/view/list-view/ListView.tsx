@@ -1,6 +1,6 @@
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { canEditArea } from "@/utils/accessLevels";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { Member, isDeceased } from "@/types/member";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -16,8 +16,8 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Separator } from "@/components/ui/separator";
 import { SearchInput } from "@/components/shared/SearchInput";
+import { openMember } from "@/utils/openMember";
 import { usePendingMember } from "@/hooks/usePendingMember";
-import { useRetainedMember } from "@/hooks/useRetainedMember";
 import { createMember } from "@/types/member";
 import { NODE_WIDTH } from "@/constants";
 import {
@@ -39,7 +39,6 @@ import {
 import { EditableCell } from "./EditableCell";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { MemberSheet } from "@/components/shared/member-sheet/MemberSheet";
-import { MemberDetailDialog } from "@/components/shared/dialog/MemberDetailDialog";
 import { RemoveMemberDialog } from "@/components/shared/dialog/RemoveMemberDialog";
 import { useTranslation } from "react-i18next";
 import { ViewLayout } from "@/components/layout/ViewLayout";
@@ -86,13 +85,6 @@ export const ListView = () => {
     direction: "asc",
   });
   const [page, setPage] = useState(0);
-  // Keep ids, not row objects: a row object is a snapshot without the details
-  // that load once the profile opens, and saving from it would drop them.
-  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [viewingMemberId, setViewingMemberId] = useState<string | null>(null);
-  const editingMember = useRetainedMember(editingMemberId);
-  const viewingMember = useRetainedMember(viewingMemberId);
-  const [isEditMode, setIsEditMode] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
   const [inlineEdit, setInlineEdit] = useState(false);
   const pending = usePendingMember();
@@ -116,11 +108,6 @@ export const ListView = () => {
   useEffect(() => {
     if (!canInlineEdit) setInlineEdit(false);
   }, [canInlineEdit]);
-
-  useEffect(() => {
-    setEditingMemberId(null);
-    setViewingMemberId(null);
-  }, [activeTree?.id]);
 
   // Reset to first page whenever filters, search, or sort change.
   useEffect(() => {
@@ -330,7 +317,7 @@ export const ListView = () => {
               <button
                 type="button"
                 className="truncate text-left font-semibold hover:underline focus-visible:underline focus-visible:outline-none"
-                onClick={() => setViewingMemberId(member.id)}
+                onClick={() => openMember(member.id)}
               >
                 {fullName}
               </button>
@@ -449,11 +436,8 @@ export const ListView = () => {
   // +1 for the actions column
   const colCount = visibleColumns.length + 1;
 
-  const openEditor = (member: Member) => {
-    setEditingMemberId(member.id);
-    setIsEditMode(true);
-  };
-
+  // The menu holds the focus while it closes, so the panel opens after that.
+  const chosenMode = useRef<"view" | "edit" | null>(null);
   const rowActions = (member: Member) => (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -462,15 +446,30 @@ export const ListView = () => {
           <MoreHorizontal />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={() => {
+          if (chosenMode.current)
+            openMember(member.id, { mode: chosenMode.current });
+          chosenMode.current = null;
+        }}
+      >
         <DropdownMenuLabel>{t("menu.actions")}</DropdownMenuLabel>
-        <DropdownMenuItem onClick={() => setViewingMemberId(member.id)}>
+        <DropdownMenuItem
+          onSelect={() => {
+            chosenMode.current = "view";
+          }}
+        >
           <Eye />
           {t("menu.details")}
         </DropdownMenuItem>
         {canWrite && (
           <>
-            <DropdownMenuItem onClick={() => openEditor(member)}>
+            <DropdownMenuItem
+              onSelect={() => {
+                chosenMode.current = "edit";
+              }}
+            >
               <Pencil />
               {t("menu.edit")}
             </DropdownMenuItem>
@@ -609,7 +608,7 @@ export const ListView = () => {
                 <button
                   type="button"
                   className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
-                  onClick={() => setViewingMemberId(member.id)}
+                  onClick={() => openMember(member.id)}
                 >
                   <MemberAvatar member={member} size="sm" />
                   <span className="min-w-0 flex-1">
@@ -763,38 +762,12 @@ export const ListView = () => {
       )}
 
       <MemberSheet
-        isOpen={!!editingMember}
-        onClose={() => setEditingMemberId(null)}
-        member={editingMember}
-        initialEditMode={isEditMode}
-        canEdit={canWrite}
-      />
-
-      <MemberSheet
-        isOpen={!!pending.editingMember}
+        isOpen={!!pending.newMember}
         onClose={pending.closeSheet}
-        member={pending.editingMember}
-        initialEditMode
-        canEdit={canWrite}
-        isNewMember={pending.isNewMemberSession}
-        onDiscardNewMember={pending.discardNewMember}
+        member={pending.newMember}
+        isNewMember
         onSaveNewMember={pending.saveNewMember}
       />
-
-      {isMobile ? (
-        <MemberSheet
-          isOpen={!!viewingMember}
-          onClose={() => setViewingMemberId(null)}
-          member={viewingMember}
-          canEdit={canWrite}
-        />
-      ) : (
-        <MemberDetailDialog
-          member={viewingMember}
-          open={!!viewingMember}
-          onOpenChange={(open) => !open && setViewingMemberId(null)}
-        />
-      )}
 
       <RemoveMemberDialog
         isOpen={!!memberToDelete}

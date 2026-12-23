@@ -41,7 +41,6 @@ import { useCitationStore, useLoadCitations } from "@/hooks/useCitationStore";
 import { type DocumentFocus, useDocumentStore } from "@/hooks/useDocumentStore";
 import { useDocumentSearch } from "@/hooks/useDocumentSearch";
 import { useEventStore } from "@/hooks/useEventStore";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
@@ -52,6 +51,7 @@ import {
   type DocumentSearchHit,
 } from "@/types/document";
 import { formatDate } from "@/utils/dateUtils";
+import { openMember } from "@/utils/openMember";
 
 type DocumentFilter = "all" | "unlinked" | "without-transcription";
 
@@ -425,8 +425,6 @@ function DocumentRow({
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: "documents-view",
   });
-  const workspaceId = useWorkspaceStore((state) => state.selectedTree?.id);
-  const setOpenSheet = useMemberSheetStore((state) => state.setOpenSheet);
   const navigateTo = useNavigationStore((state) => state.navigateTo);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [fileFocus, setFileFocus] = useState<{
@@ -469,13 +467,8 @@ function DocumentRow({
     }));
   }, [allCitations, document.id, membersById]);
 
-  const openMember = (
-    memberId: string,
-    tab: "records" | "identity" = "records",
-  ) => {
-    if (!workspaceId) return;
-    setOpenSheet(workspaceId, { memberId, tab, mode: "view" });
-  };
+  const openRecords = (memberId: string) =>
+    openMember(memberId, { tab: "records" });
 
   const renderAttachment = (file: DocumentFile) => {
     const button = (
@@ -572,7 +565,7 @@ function DocumentRow({
               key={member.id}
               member={member}
               hideLife
-              onOpen={openMember}
+              onOpen={openRecords}
             />
           ))}
           {people.length > MAX_ROW_PEOPLE && (
@@ -670,7 +663,7 @@ function DocumentRow({
                     member={member}
                     fullName
                     hideLife
-                    onOpen={openMember}
+                    onOpen={openRecords}
                   />
                 ))}
               </div>
@@ -687,7 +680,7 @@ function DocumentRow({
                     key={entry.memberId}
                     type="button"
                     className="rounded-full bg-primary-soft px-2.5 py-1 text-xs text-primary transition-colors hover:bg-primary-soft/70"
-                    onClick={() => openMember(entry.memberId, "identity")}
+                    onClick={() => openMember(entry.memberId)}
                   >
                     {entry.member
                       ? `${entry.member.firstName} ${entry.member.lastName}`

@@ -100,6 +100,13 @@ const MEMBER: Member = {
 
 const NEW_MEMBER: Member = { ...MEMBER, id: "temp-new-1", firstName: "" };
 
+const openInEditMode = () =>
+  useMemberSheetStore.getState().setOpenSheet(TREE.id, {
+    memberId: MEMBER.id,
+    tab: "identity",
+    mode: "edit",
+  });
+
 describe("MemberSheet tab switching", () => {
   beforeEach(() => {
     useMemberSheetStore.setState({ openSheets: {} });
@@ -108,13 +115,7 @@ describe("MemberSheet tab switching", () => {
 
   it("offers no way out of a new member's form that drops the input", () => {
     render(
-      <MemberSheet
-        isOpen
-        onClose={() => {}}
-        member={NEW_MEMBER}
-        initialEditMode
-        isNewMember
-      />,
+      <MemberSheet isOpen onClose={() => {}} member={NEW_MEMBER} isNewMember />,
     );
 
     expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
@@ -124,15 +125,8 @@ describe("MemberSheet tab switching", () => {
   });
 
   it("persists a saved member's tab to the sheet store", async () => {
-    render(
-      <MemberSheet
-        isOpen
-        onClose={() => {}}
-        member={MEMBER}
-        initialEditMode
-        canEdit
-      />,
-    );
+    openInEditMode();
+    render(<MemberSheet isOpen onClose={() => {}} member={MEMBER} canEdit />);
 
     // Saved members show a brief spinner while detail loads; wait it out.
     fireEvent.click(await screen.findByText("edit-go-life"));
@@ -140,19 +134,15 @@ describe("MemberSheet tab switching", () => {
     expect(useMemberSheetStore.getState().openSheets[TREE.id]).toMatchObject({
       memberId: MEMBER.id,
       tab: "life",
+      mode: "edit",
     });
     expect(screen.getByTestId("edit-active-tab")).toHaveTextContent("life");
   });
 
   it("forces view mode and hides the edit toggle when canEdit is false", async () => {
+    openInEditMode();
     render(
-      <MemberSheet
-        isOpen
-        onClose={() => {}}
-        member={MEMBER}
-        initialEditMode
-        canEdit={false}
-      />,
+      <MemberSheet isOpen onClose={() => {}} member={MEMBER} canEdit={false} />,
     );
 
     expect(await screen.findByTestId("view-active-tab")).toBeInTheDocument();

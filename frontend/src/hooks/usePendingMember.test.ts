@@ -201,7 +201,7 @@ describe("usePendingMember — new relatives", () => {
 
     act(() => result.current.createNew(createMember({ x: 0, y: 0 })));
 
-    expect(result.current.pendingNewMember?.position).toEqual({ x: 300, y: 0 });
+    expect(result.current.newMember?.position).toEqual({ x: 300, y: 0 });
   });
 
   it("saves a partner and the relationship in one step, and shows it", async () => {
@@ -229,14 +229,14 @@ describe("usePendingMember — new relatives", () => {
     expect(useFamilyTreeSettings.getState().visibleRelationTypes).toContain(
       "married",
     );
-    expect(result.current.editingMember).toBeNull();
+    expect(result.current.newMember).toBeNull();
   });
 
   it("starts the next child of the same parent with an empty form", async () => {
     const { result } = renderHook(() => usePendingMember());
 
     act(() => result.current.addRelative("child", "parent-1"));
-    const firstId = result.current.pendingNewMember?.id;
+    const firstId = result.current.newMember?.id;
     await act(() =>
       result.current.saveNewMember(
         { firstName: "Lea", gender: "f" },
@@ -248,12 +248,12 @@ describe("usePendingMember — new relatives", () => {
       kind: "child",
       anchorId: "parent-1",
     });
-    expect(result.current.pendingNewMember).toMatchObject({
+    expect(result.current.newMember).toMatchObject({
       firstName: "",
       lastName: "Adams",
       gender: null,
     });
-    expect(result.current.pendingNewMember?.id).not.toBe(firstId);
+    expect(result.current.newMember?.id).not.toBe(firstId);
   });
 
   describe("placed by the user", () => {
@@ -280,7 +280,7 @@ describe("usePendingMember — new relatives", () => {
     it("closes the form and waits for a spot", async () => {
       const result = await saveChild();
 
-      expect(result.current.editingMember).toBeNull();
+      expect(result.current.newMember).toBeNull();
       expect(result.current.placement?.memberName).toBe("Lea Adams");
       const memberId = result.current.placement?.memberId;
 
@@ -305,12 +305,12 @@ describe("usePendingMember — new relatives", () => {
 
     it("opens the next form once the person has their place", async () => {
       const result = await saveChild(true);
-      expect(result.current.editingMember).toBeNull();
+      expect(result.current.newMember).toBeNull();
 
       act(() => result.current.finishPlacement({ x: 40, y: 80 }));
 
       expect(result.current.newRelative?.kind).toBe("child");
-      expect(result.current.isNewMemberSession).toBe(true);
+      expect(result.current.newMember).not.toBeNull();
     });
 
     it("doesn't ask where to put the first person of a tree", async () => {
@@ -321,7 +321,7 @@ describe("usePendingMember — new relatives", () => {
       await act(() => result.current.saveNewMember({ firstName: "Lea" }));
 
       expect(result.current.placement).toBeNull();
-      expect(result.current.editingMember).toBeNull();
+      expect(result.current.newMember).toBeNull();
     });
   });
 
@@ -334,7 +334,7 @@ describe("usePendingMember — new relatives", () => {
       await expect(result.current.saveNewMember({})).rejects.toThrow("offline");
     });
 
-    expect(result.current.isNewMemberSession).toBe(true);
+    expect(result.current.newMember).not.toBeNull();
   });
 
   it("connects someone already in the tree without creating a person", async () => {
@@ -353,6 +353,6 @@ describe("usePendingMember — new relatives", () => {
         relationType: "parent",
       },
     ]);
-    expect(result.current.editingMember).toBeNull();
+    expect(result.current.newMember).toBeNull();
   });
 });
