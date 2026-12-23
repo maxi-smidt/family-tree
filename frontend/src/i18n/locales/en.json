@@ -713,7 +713,8 @@
       "photos-add": "Add photo",
       "photos-empty": "No photos linked to this person yet.",
       "toast-success-photo-upload": "Photo uploaded and linked.",
-      "toast-error-photo-upload": "Failed to upload photo."
+      "toast-error-photo-upload": "Failed to upload photo.",
+      "more-details": "More details"
     },
     "view-mode": {
       "firstname-item": "First Name",
@@ -790,7 +791,6 @@
       "saving": "Saving…",
       "saved": "Saved",
       "save-error": "Not saved",
-      "create": "Create member",
       "delete": "Delete",
       "delete-confirm-title": "Delete Member",
       "delete-confirm-description": "Are you sure you want to delete this member? You can undo this for a few seconds afterward.",
@@ -1283,6 +1283,34 @@
         "undo": "Undo change",
         "error-remove": "Could not remove the evidence."
       }
+    },
+    "new-relative": {
+      "title": {
+        "person": "New person",
+        "parent": "New parent of {{name}}",
+        "partner": "New partner of {{name}}",
+        "child": "New child of {{name}}",
+        "sibling": "New sibling of {{name}}"
+      },
+      "description": "Enter what you know. You can add the rest later.",
+      "relationship-field": "Relationship",
+      "other-parent-field": "Other parent",
+      "other-parent-unknown": "Not known",
+      "existing-field": "Already in the tree?",
+      "existing-placeholder": "Pick a person…",
+      "existing-no-results": "No matching person",
+      "connect-hint": {
+        "parent": "{{person}} will be connected as a parent of {{name}}.",
+        "partner": "{{person}} will be connected as the partner of {{name}}.",
+        "child": "{{person}} will be connected as a child of {{name}}.",
+        "sibling": "{{person}} will be connected as a sibling of {{name}}."
+      },
+      "connect": "Connect",
+      "connect-error": "The two people could not be connected.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "save-and-add-another": "Save and add another",
+      "added": "{{name}} added"
     }
   },
   "tree-view": {
@@ -1298,14 +1326,10 @@
       "risk-indicator": "Potential genetic risk from parents · Not medical advice",
       "view-details": "View member details",
       "edit-member": "Edit member",
-      "aria-node-label": "{{name}}, {{gender}}, {{dates}}",
-      "add-parent": "Add parent",
-      "add-child": "Add child",
-      "add-left": "Add relative on the left",
-      "add-right": "Add relative on the right",
       "life-deceased-unknown": "Deceased, date of death unknown",
       "task-indicator": "Has open research tasks",
-      "born-short": "b. {{date}}"
+      "born-short": "b. {{date}}",
+      "add-relative": "Add relative"
     },
     "canvas-label": "Family tree canvas",
     "access-revoked": "\"{{name}}\" is no longer available — it may have been unshared or deleted.",
@@ -1347,8 +1371,6 @@
       "add-person": "Add person",
       "remove-person": "Remove selected person",
       "select-relation": "Visible Relations",
-      "disable-quick-add": "Disable quick add",
-      "enable-quick-add": "Enable quick add",
       "disable-disease-mode": "Disable disease mode",
       "enable-disease-mode": "Enable disease mode",
       "enable-connection-mode": "Find connection",
@@ -1502,13 +1524,18 @@
       "close": "Close",
       "view-profile": "View profile",
       "edit": "Edit",
-      "add-relative": "Add relative",
-      "add-parent": "Add parent",
-      "add-partner": "Add partner",
-      "add-child": "Add child"
+      "add-relative": "Add relative"
     },
     "mobile": {
       "add-person": "Add person"
+    },
+    "add-relative": {
+      "parent": "Parent",
+      "partner": "Partner",
+      "child": "Child",
+      "sibling": "Sibling",
+      "parents-complete": "Both parents are already known",
+      "parents-missing": "Add a parent first"
     }
   },
   "activity-view": {
@@ -1941,7 +1968,8 @@
     "gender": {
       "m": "male",
       "f": "female",
-      "o": "other"
+      "o": "other",
+      "unset": "not set"
     },
     "date-unknown": "unknown",
     "clear-date": "Clear date",

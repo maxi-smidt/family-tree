@@ -17,7 +17,7 @@ import { type KinshipRelation } from "@/utils/graphUtils";
 const NAMED_GREATS_MAX = 2;
 
 /** Gender suffix used in i18n key names: "m" | "f" | "n" (neutral). */
-function genderSuffix(gender: Gender): "m" | "f" | "n" {
+function genderSuffix(gender: Gender | null): "m" | "f" | "n" {
   if (gender === "m") return "m";
   if (gender === "f") return "f";
   return "n";
@@ -49,7 +49,7 @@ function removalLabel(removal: number, t: TFunction): string {
  */
 export function formatKinship(
   relation: KinshipRelation,
-  gender: Gender,
+  gender: Gender | null,
   t: TFunction,
 ): string | null {
   const g = genderSuffix(gender);

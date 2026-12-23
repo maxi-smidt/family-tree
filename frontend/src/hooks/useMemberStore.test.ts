@@ -5,7 +5,7 @@ import { useEventStore } from "./useEventStore";
 import { WorkspaceService } from "@/services/WorkspaceService";
 import { ApiError } from "@/services/api";
 import { treeProcessorClient } from "@/workers/treeProcessorClient";
-import { MemberDB } from "@/types/member";
+import { createMember, MemberDB } from "@/types/member";
 import { ALL_GENERATIONS } from "@/types/savedView";
 import { Workspace } from "@/types/workspace";
 import { toast } from "sonner";
@@ -464,6 +464,66 @@ describe("useMemberStore — inline expansion (#989)", () => {
     const state = useMemberStore.getState();
     expect(state.neighborhoodMemberRows).toEqual([MEMBER_DB_ROW]);
     expect(state.continuations).toEqual([]);
+  });
+});
+
+describe("useMemberStore — people and relations as one step", () => {
+  const LEA = { ...createMember({ x: 0, y: 0 }), id: "lea", firstName: "Lea" };
+  const LINKS = ["father", "mother"].map((toMemberId) => ({
+    fromMemberId: "lea",
+    toMemberId,
+    relationType: "parent",
+  }));
+
+  beforeEach(() => {
+    selectTree();
+    mockServiceEmpty();
+    vi.mocked(WorkspaceService.addMember).mockResolvedValue(undefined);
+    vi.mocked(WorkspaceService.addRelation)
+      .mockReset()
+      .mockResolvedValue(undefined);
+    vi.mocked(WorkspaceService.removeMember).mockResolvedValue(undefined);
+    vi.mocked(WorkspaceService.removeRelation).mockResolvedValue(undefined);
+    useMemberStore.setState({ undoStack: [], redoStack: [] });
+  });
+
+  it("undoes a new person and their relations together", async () => {
+    await useMemberStore.getState().addMember(LEA, LINKS);
+
+    expect(WorkspaceService.addRelation).toHaveBeenCalledTimes(2);
+    expect(useMemberStore.getState().undoStack).toHaveLength(1);
+    await useMemberStore.getState().undo();
+    expect(WorkspaceService.removeMember).toHaveBeenCalledWith(TREE_ID, "lea");
+    await useMemberStore.getState().redo();
+    expect(WorkspaceService.addRelation).toHaveBeenCalledTimes(4);
+  });
+
+  it("takes the new person back when a relation can't be saved", async () => {
+    vi.mocked(WorkspaceService.addRelation)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("offline"));
+
+    await expect(
+      useMemberStore.getState().addMember(LEA, LINKS),
+    ).rejects.toThrow("offline");
+
+    expect(WorkspaceService.removeMember).toHaveBeenCalledWith(TREE_ID, "lea");
+    expect(useMemberStore.getState().undoStack).toHaveLength(0);
+  });
+
+  it("undoes several relations between existing people together", async () => {
+    await useMemberStore.getState().addRelations(LINKS);
+    expect(useMemberStore.getState().undoStack).toHaveLength(1);
+
+    await useMemberStore.getState().undo();
+    for (const { toMemberId } of LINKS) {
+      expect(WorkspaceService.removeRelation).toHaveBeenCalledWith(
+        TREE_ID,
+        "lea",
+        toMemberId,
+        "parent",
+      );
+    }
   });
 });
 

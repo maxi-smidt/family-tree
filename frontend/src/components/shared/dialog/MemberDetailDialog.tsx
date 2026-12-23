@@ -203,7 +203,9 @@ export const MemberDetailDialog = ({ member, open, onOpenChange }: Props) => {
                     <ItemContent>
                       <ItemTitle>{t("gender")}</ItemTitle>
                       <ItemDescription className="capitalize text-foreground">
-                        {i18n.t(`common.gender.${currentMember.gender}`)}
+                        {i18n.t(
+                          `common.gender.${currentMember.gender ?? "unset"}`,
+                        )}
                       </ItemDescription>
                     </ItemContent>
                   </Item>

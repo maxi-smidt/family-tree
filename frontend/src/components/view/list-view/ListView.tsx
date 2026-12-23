@@ -95,7 +95,7 @@ export const ListView = () => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
   const [inlineEdit, setInlineEdit] = useState(false);
-  const pending = usePendingMember({ onHorizontalRelationReady: () => {} });
+  const pending = usePendingMember();
 
   const canInlineEdit = canWrite && !isMobile;
   const inlineEditActive = inlineEdit && canInlineEdit;
@@ -173,7 +173,8 @@ export const ListView = () => {
         !(m.maidenName && m.maidenName.toLowerCase().includes(query))
       )
         return false;
-      if (filters.gender !== "all" && m.gender !== filters.gender) return false;
+      if (filters.gender !== "all" && (m.gender ?? "o") !== filters.gender)
+        return false;
       if (filters.status === "alive" && isDeceased(m)) return false;
       if (filters.status === "deceased" && !isDeceased(m)) return false;
       if (filters.hasPhoto && !m.imageData) return false;
@@ -281,7 +282,7 @@ export const ListView = () => {
           case "maidenName":
             return m.maidenName ?? "";
           case "gender":
-            return tCommon(`gender.${m.gender}`);
+            return tCommon(`gender.${m.gender ?? "unset"}`);
           case "birth":
             return m.date.birth || "";
           case "death":
@@ -408,7 +409,7 @@ export const ListView = () => {
                     : "bg-gender-o"
               }`}
             />
-            {tCommon(`gender.${member.gender}`)}
+            {tCommon(`gender.${member.gender ?? "unset"}`)}
           </span>
         );
       case "birth":

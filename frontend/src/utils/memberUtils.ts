@@ -97,7 +97,7 @@ export function formatMemberSubLabel(
 
 export function getMemberOptions(
   members: Member[],
-  formatMaiden: (name: string, gender: Gender) => string,
+  formatMaiden: (name: string, gender: Gender | null) => string,
 ): MemberOption[] {
   return members.map((m) => ({
     label: getMemberFullName(m),

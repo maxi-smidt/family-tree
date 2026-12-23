@@ -166,7 +166,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     [savedRelationTypes, visibleRelationTypes],
   );
   // Locking the canvas also disables per-node edit affordances (pencil,
-  // quick-add, connect handles) and the member sheet's edit toggle, on top of
+  // add relative, connect handles) and the member sheet's edit toggle, on top of
   // the role/mobile read-only gating. Drag/select/connect are gated
   // separately at the ReactFlow level below.
   const isEditReadOnly = isCanvasReadOnly || isLockedScreen;
@@ -299,9 +299,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
 
   const relation = useRelationCreation();
 
-  const pending = usePendingMember({
-    onHorizontalRelationReady: relation.startHorizontalRelation,
-  });
+  const pending = usePendingMember();
   // The sheet follows the sheet store, which the URL drives (#1128). React
   // only when the store names a different member than the one on screen —
   // a link or Back/forward — never when the sheet itself just wrote its own
@@ -464,8 +462,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 connection.isConnectionMode &&
                 connection.hasConnectionPath &&
                 !isUnionConnectionPath,
-              onAddChildToUnion: pending.onAddChildToUnion,
-              isReadOnly: isEditReadOnly,
             },
             draggable: false,
             selectable: false,
@@ -516,8 +512,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       connection.hasConnectionPath,
       connection.isConnectionMode,
       hiddenNodeIds,
-      pending.onAddChildToUnion,
-      isEditReadOnly,
     ],
   );
 
@@ -539,10 +533,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     nodes,
     pending.setEditingMemberId,
     pending.setIsEditMode,
-    pending.onAddChild,
-    pending.onAddParent,
-    (id) => pending.onAddHorizontal(id, "left"),
-    (id) => pending.onAddHorizontal(id, "right"),
+    pending.addRelative,
     locator.highlightedNodeId,
     isEditReadOnly,
     connection.connectionSelectedIds,
@@ -1099,11 +1090,9 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                     pending.setIsEditMode(false);
                   }}
                   onEdit={() => pending.editExisting(peekMember)}
-                  onAddParent={() => pending.onAddParent(peekMember.id)}
-                  onAddPartner={() =>
-                    pending.onAddHorizontal(peekMember.id, "right")
+                  onAddRelative={(kind) =>
+                    pending.addRelative(kind, peekMember.id)
                   }
-                  onAddChild={() => pending.onAddChild(peekMember.id)}
                   onClose={() => setPeekMemberId(null)}
                 />
               </div>
@@ -1129,6 +1118,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
               isNewMember={pending.isNewMemberSession}
               onDiscardNewMember={pending.discardNewMember}
               onSaveNewMember={pending.saveNewMember}
+              relative={pending.newRelative}
+              onRelativeChange={pending.setNewRelative}
+              onConnectExisting={pending.connectExisting}
+              canAddAnother={pending.canAddAnother}
               onOpenMember={(memberId) => {
                 if (isMobile) setPeekMemberId(memberId);
                 pending.setEditingMemberId(memberId);
@@ -1140,18 +1133,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
             <AddRelationDialog
               isOpen={relation.isDialogOpen}
               onClose={relation.closeDialog}
-              onConfirm={(type) => {
-                // A horizontal add's relation is confirmed here, one step
-                // after the new member itself was saved — check suggestions
-                // for that member now rather than in saveNewMember, which
-                // hasn't created this relation yet (#990).
-                const newMemberId =
-                  relation.pendingHorizontalRelation?.targetId;
-                relation.confirmRelation(type);
-                if (newMemberId) {
-                  void pending.checkSectionSuggestions(newMemberId);
-                }
-              }}
+              onConfirm={relation.confirmRelation}
             />
             <NewMemberSectionPrompt
               memberName={pending.sectionSuggestions?.memberName ?? ""}

@@ -9,7 +9,8 @@ import {
 import { Member } from "@/types/member";
 import { useEffect, useId, useRef, useState } from "react";
 import { ViewMode } from "./ViewMode";
-import { EditMode, SaveStatus } from "./EditMode";
+import { ADD_ANOTHER, EditMode, SaveStatus, SUBMIT_INTENT } from "./EditMode";
+import { RelativeFields } from "./RelativeFields";
 import { Button } from "@/components/ui/button";
 import { Check, ChevronLeft, CircleAlert, Eye, Pencil, X } from "lucide-react";
 import { useIsMobile } from "@/hooks/useMobile";
@@ -30,6 +31,9 @@ import { useMemberEditors } from "@/hooks/usePresenceStore";
 import { UnsavedChangesDialog } from "@/components/shared/dialog/UnsavedChangesDialog";
 import { Spinner } from "@/components/ui/spinner";
 import { MemberSheetTab } from "@/utils/memberSheetState";
+import { getMemberFullName } from "@/utils/memberUtils";
+import type { NewRelative } from "@/utils/relatives";
+import { toast } from "sonner";
 
 type Props = {
   isOpen: boolean;
@@ -39,7 +43,16 @@ type Props = {
   canEdit?: boolean;
   isNewMember?: boolean;
   onDiscardNewMember?: () => Promise<void> | void;
-  onSaveNewMember?: (data: Member) => Promise<void> | void;
+  onSaveNewMember?: (
+    data: Member,
+    options: { addAnother: boolean },
+  ) => Promise<void> | void;
+  /** Whom a new person is related to, and how. */
+  relative?: NewRelative | null;
+  onRelativeChange?: (relative: NewRelative) => void;
+  /** Make someone already in the tree the relative instead. */
+  onConnectExisting?: (memberId: string) => Promise<void>;
+  canAddAnother?: boolean;
   /** Switch the panel to another member (family chips in view mode). */
   onOpenMember?: (memberId: string) => void;
   /** Standalone creation panels leave the background profile's URL alone. */
@@ -55,11 +68,18 @@ export const MemberSheet = ({
   isNewMember = false,
   onDiscardNewMember,
   onSaveNewMember,
+  relative = null,
+  onRelativeChange,
+  onConnectExisting,
+  canAddAnother = true,
   onOpenMember,
   syncNavigation = true,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet",
+  });
+  const { t: tRelative } = useTranslation(undefined, {
+    keyPrefix: "sheet.new-relative",
   });
   const { removeMember } = useMemberStore();
   const { refreshEvents, initialized: eventsInitialized } = useEventStore();
@@ -85,16 +105,21 @@ export const MemberSheet = ({
   const [isUnsavedDialogOpen, setIsUnsavedDialogOpen] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
-  // New members have no persisted, member-id-keyed sheet state yet (their temp
-  // id is client-only), so their active tab lives in local component state.
-  const [newMemberTab, setNewMemberTab] = useState<MemberSheetTab>("identity");
+  const [existingId, setExistingId] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const anchor = useMemberStore((s) =>
+    s.members.find((m) => m.id === relative?.anchorId),
+  );
+  const existing = useMemberStore((s) =>
+    s.members.find((m) => m.id === existingId),
+  );
   const flushAutosaveRef = useRef<() => Promise<void>>(async () => {});
   // A new person only exists in this form until "Create", so there is no view
   // mode to switch to: leaving the form would throw the typed input away.
   const isViewingEditMode = isNewMember || (canEdit && isEditMode);
-  const activeTab: MemberSheetTab = isNewMember
-    ? newMemberTab
-    : savedSheetState && savedSheetState.memberId === member?.id
+  // A new person's form has no tabs.
+  const activeTab: MemberSheetTab =
+    !isNewMember && savedSheetState && savedSheetState.memberId === member?.id
       ? savedSheetState.tab
       : "identity";
   const editors = useMemberEditors(member?.id);
@@ -104,11 +129,8 @@ export const MemberSheet = ({
     setIsEditMode(canEdit ? initialEditMode : false);
   }, [canEdit, initialEditMode, isOpen]);
 
-  // Each new member starts on Identity; reset the local tab when a different
-  // new member is opened so state never carries over between sessions.
-  useEffect(() => {
-    if (isNewMember) setNewMemberTab("identity");
-  }, [isNewMember, member?.id]);
+  // Each new person starts with an empty form.
+  useEffect(() => setExistingId(null), [member?.id]);
 
   // Record the member on screen (and view/edit mode) in the sheet store, which
   // the URL mirrors. Only this sheet's own transitions write: when the store
@@ -174,11 +196,7 @@ export const MemberSheet = ({
   if (!member) return null;
 
   const handleTabChange = (tab: MemberSheetTab) => {
-    if (isNewMember) {
-      setNewMemberTab(tab);
-      return;
-    }
-    if (!workspaceId) return;
+    if (isNewMember || !workspaceId) return;
     setOpenSheet(workspaceId, {
       memberId: member.id,
       tab,
@@ -193,12 +211,8 @@ export const MemberSheet = ({
   };
 
   const handleDelete = async () => {
-    if (isNewMember) {
-      await onDiscardNewMember?.();
-    } else {
-      await flushAutosaveRef.current();
-      await removeMember(member.id);
-    }
+    await flushAutosaveRef.current();
+    await removeMember(member.id);
     setIsDeleteDialogOpen(false);
     await closeSheet();
   };
@@ -206,7 +220,7 @@ export const MemberSheet = ({
   const handleCloseRequest = async () => {
     // Existing members autosave (and flush on EditMode unmount), so there's
     // never an unsaved change to warn about there — only new members, which
-    // are purely client-side until an explicit "Create member", need the
+    // are purely client-side until an explicit "Save", need the
     // discard/save/stay prompt.
     if (isNewMember && isDirty) {
       setIsUnsavedDialogOpen(true);
@@ -224,6 +238,19 @@ export const MemberSheet = ({
     }
     setIsUnsavedDialogOpen(false);
     await closeSheet();
+  };
+
+  const handleConnectExisting = async () => {
+    if (!existingId || !onConnectExisting) return;
+    setIsConnecting(true);
+    try {
+      await onConnectExisting(existingId);
+      await closeSheet();
+    } catch {
+      toast.error(tRelative("connect-error"));
+    } finally {
+      setIsConnecting(false);
+    }
   };
 
   const handleSaveAndClose = () => {
@@ -249,6 +276,20 @@ export const MemberSheet = ({
     }
     setIsEditMode((value) => !value);
   };
+
+  const anchorName = anchor ? getMemberFullName(anchor) : "";
+  const title = !isViewingEditMode
+    ? t("detail-title")
+    : !isNewMember
+      ? t("edit-title")
+      : relative
+        ? tRelative(`title.${relative.kind}`, { name: anchorName })
+        : tRelative("title.person");
+  const description = !isViewingEditMode
+    ? t("detail-description")
+    : isNewMember
+      ? tRelative("description")
+      : t("edit-description");
 
   return (
     <Sheet
@@ -286,12 +327,10 @@ export const MemberSheet = ({
             </Button>
             <div className="min-w-0 flex-1 text-center">
               <SheetTitle className="truncate text-[15px] font-semibold">
-                {isViewingEditMode ? t("edit-title") : t("detail-title")}
+                {title}
               </SheetTitle>
               <SheetDescription className="sr-only">
-                {isViewingEditMode
-                  ? t("edit-description")
-                  : t("detail-description")}
+                {description}
               </SheetDescription>
               {editors.length > 0 && (
                 <div className="mt-0.5 flex items-center justify-center gap-1.5 text-xs font-medium text-warning">
@@ -324,12 +363,10 @@ export const MemberSheet = ({
           <SheetHeader className="flex-row items-center gap-2 border-b px-5 py-3">
             <div className="min-w-0 flex-1">
               <SheetTitle className="truncate text-sm font-semibold text-muted-foreground">
-                {isViewingEditMode ? t("edit-title") : t("detail-title")}
+                {title}
               </SheetTitle>
               <SheetDescription className="sr-only">
-                {isViewingEditMode
-                  ? t("edit-description")
-                  : t("detail-description")}
+                {description}
               </SheetDescription>
               {editors.length > 0 && (
                 <div className="mt-1 flex items-center gap-1.5 text-xs font-medium text-warning">
@@ -389,26 +426,54 @@ export const MemberSheet = ({
                 <span className="text-sm">{t("loading-detail")}</span>
               </div>
             ) : isViewingEditMode ? (
-              <EditMode
-                key={`${workspaceId ?? "no-tree"}:${member.id}`}
-                member={member}
-                formId={editFormId}
-                isNew={isNewMember}
-                onSaved={async (data) => {
-                  if (isNewMember && onSaveNewMember) {
-                    await onSaveNewMember(data);
-                  }
-                  await closeSheet();
-                }}
-                onDirtyChange={setIsDirty}
-                onSaveStatusChange={setSaveStatus}
-                onAutosaveFlush={(flush) => {
-                  flushAutosaveRef.current = flush;
-                }}
-                activeTab={activeTab}
-                onTabChange={handleTabChange}
-                detailReady={detail.status === "ready"}
-              />
+              <>
+                {isNewMember && relative && onRelativeChange && (
+                  <RelativeFields
+                    relative={relative}
+                    onRelativeChange={onRelativeChange}
+                    existingId={existingId}
+                    onExistingChange={setExistingId}
+                  />
+                )}
+                {relative && existing && (
+                  <p className="mt-4 text-sm text-muted-foreground">
+                    {tRelative(`connect-hint.${relative.kind}`, {
+                      person: getMemberFullName(existing),
+                      name: anchorName,
+                    })}
+                  </p>
+                )}
+                {/* Kept while someone else is picked, so clearing the pick
+                    brings back what was typed. */}
+                <div hidden={!!existing}>
+                  <EditMode
+                    key={`${workspaceId ?? "no-tree"}:${member.id}`}
+                    member={member}
+                    formId={editFormId}
+                    isNew={isNewMember}
+                    onSaved={async (data, options) => {
+                      if (isNewMember && onSaveNewMember) {
+                        await onSaveNewMember(data, options);
+                      }
+                      if (options.addAnother) {
+                        toast.success(
+                          tRelative("added", { name: getMemberFullName(data) }),
+                        );
+                      } else {
+                        await closeSheet();
+                      }
+                    }}
+                    onDirtyChange={setIsDirty}
+                    onSaveStatusChange={setSaveStatus}
+                    onAutosaveFlush={(flush) => {
+                      flushAutosaveRef.current = flush;
+                    }}
+                    activeTab={activeTab}
+                    onTabChange={handleTabChange}
+                    detailReady={detail.status === "ready"}
+                  />
+                </div>
+              </>
             ) : (
               <ViewMode
                 member={member}
@@ -426,26 +491,57 @@ export const MemberSheet = ({
         {isViewingEditMode && (
           <SheetFooter className="mt-auto p-4 border-t bg-background gap-2">
             {isNewMember ? (
-              <div className="grid grid-cols-2 gap-4">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => setIsDeleteDialogOpen(true)}
-                >
-                  {t("delete")}
-                </Button>
-                <Button
-                  type="submit"
-                  form={editFormId}
-                  shortcut="save"
-                  disabled={saveStatus === "saving"}
-                  className="flex-1"
-                  size="sm"
-                >
-                  {t("create")}
-                </Button>
+              <div className="flex flex-wrap justify-end gap-2">
+                {/* On a phone the back button in the header cancels. */}
+                {!isMobile && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="mr-auto"
+                    onClick={() => void handleCloseRequest()}
+                  >
+                    {tRelative("cancel")}
+                  </Button>
+                )}
+                {existing ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    shortcut="save"
+                    disabled={isConnecting}
+                    onClick={() => void handleConnectExisting()}
+                  >
+                    {tRelative("connect")}
+                  </Button>
+                ) : (
+                  <>
+                    {/* First in the DOM, so Enter in a field saves. */}
+                    <Button
+                      type="submit"
+                      form={editFormId}
+                      shortcut="save"
+                      disabled={saveStatus === "saving"}
+                      size="sm"
+                      className="order-last"
+                    >
+                      {tRelative("save")}
+                    </Button>
+                    {canAddAnother && (
+                      <Button
+                        type="submit"
+                        form={editFormId}
+                        name={SUBMIT_INTENT}
+                        value={ADD_ANOTHER}
+                        variant="outline"
+                        size="sm"
+                        disabled={saveStatus === "saving"}
+                      >
+                        {tRelative("save-and-add-another")}
+                      </Button>
+                    )}
+                  </>
+                )}
               </div>
             ) : (
               <div className="flex items-center justify-between">

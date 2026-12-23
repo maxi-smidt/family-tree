@@ -713,7 +713,8 @@
       "photos-add": "Foto hinzufügen",
       "photos-empty": "Noch keine Fotos mit dieser Person verknüpft.",
       "toast-success-photo-upload": "Foto hochgeladen und verknüpft.",
-      "toast-error-photo-upload": "Hochladen des Fotos fehlgeschlagen."
+      "toast-error-photo-upload": "Hochladen des Fotos fehlgeschlagen.",
+      "more-details": "Mehr Angaben"
     },
     "view-mode": {
       "firstname-item": "Vorname",
@@ -790,7 +791,6 @@
       "saving": "Speichern…",
       "saved": "Gespeichert",
       "save-error": "Nicht gespeichert",
-      "create": "Mitglied erstellen",
       "delete": "Löschen",
       "delete-confirm-title": "Person löschen",
       "delete-confirm-description": "Bist du sicher, dass diese Person gelöscht werden soll? Dies kann anschließend einige Sekunden lang rückgängig gemacht werden.",
@@ -1283,6 +1283,34 @@
         "undo": "Änderung rückgängig",
         "error-remove": "Der Beleg konnte nicht entfernt werden."
       }
+    },
+    "new-relative": {
+      "title": {
+        "person": "Neue Person",
+        "parent": "Neuer Elternteil von {{name}}",
+        "partner": "Neue/r Partner/in von {{name}}",
+        "child": "Neues Kind von {{name}}",
+        "sibling": "Neues Geschwister von {{name}}"
+      },
+      "description": "Gib ein, was du weißt. Den Rest kannst du später ergänzen.",
+      "relationship-field": "Beziehung",
+      "other-parent-field": "Anderer Elternteil",
+      "other-parent-unknown": "Nicht bekannt",
+      "existing-field": "Schon im Stammbaum?",
+      "existing-placeholder": "Person auswählen…",
+      "existing-no-results": "Keine passende Person",
+      "connect-hint": {
+        "parent": "{{person}} wird als Elternteil von {{name}} verbunden.",
+        "partner": "{{person}} wird als Partner/in von {{name}} verbunden.",
+        "child": "{{person}} wird als Kind von {{name}} verbunden.",
+        "sibling": "{{person}} wird als Geschwister von {{name}} verbunden."
+      },
+      "connect": "Verbinden",
+      "connect-error": "Die beiden Personen konnten nicht verbunden werden.",
+      "cancel": "Abbrechen",
+      "save": "Speichern",
+      "save-and-add-another": "Speichern und weitere",
+      "added": "{{name}} hinzugefügt"
     }
   },
   "tree-view": {
@@ -1298,14 +1326,10 @@
       "risk-indicator": "Mögliches genetisches Risiko von Eltern · Kein medizinischer Rat",
       "view-details": "Personendetails anzeigen",
       "edit-member": "Person bearbeiten",
-      "aria-node-label": "{{name}}, {{gender}}, {{dates}}",
-      "add-parent": "Elternteil hinzufügen",
-      "add-child": "Kind hinzufügen",
-      "add-left": "Verwandte Person links hinzufügen",
-      "add-right": "Verwandte Person rechts hinzufügen",
       "life-deceased-unknown": "Verstorben, Sterbedatum unbekannt",
       "task-indicator": "Hat offene Recherche-Aufgaben",
-      "born-short": "geb. {{date}}"
+      "born-short": "geb. {{date}}",
+      "add-relative": "Verwandte hinzufügen"
     },
     "canvas-label": "Stammbaum-Leinwand",
     "access-revoked": "\"{{name}}\" ist nicht mehr verfügbar – die Freigabe wurde möglicherweise aufgehoben oder der Arbeitsbereich gelöscht.",
@@ -1347,8 +1371,6 @@
       "add-person": "Person hinzufügen",
       "remove-person": "Ausgewählte Person entfernen",
       "select-relation": "Sichtbare Beziehungen",
-      "disable-quick-add": "Schnellhinzufügen deaktivieren",
-      "enable-quick-add": "Schnellhinzufügen aktivieren",
       "disable-disease-mode": "Krankheitsmodus deaktivieren",
       "enable-disease-mode": "Krankheitsmodus aktivieren",
       "enable-connection-mode": "Verbindung finden",
@@ -1502,13 +1524,18 @@
       "close": "Schließen",
       "view-profile": "Profil ansehen",
       "edit": "Bearbeiten",
-      "add-relative": "Angehörige hinzufügen",
-      "add-parent": "Elternteil hinzufügen",
-      "add-partner": "Partner:in hinzufügen",
-      "add-child": "Kind hinzufügen"
+      "add-relative": "Angehörige hinzufügen"
     },
     "mobile": {
       "add-person": "Person hinzufügen"
+    },
+    "add-relative": {
+      "parent": "Elternteil",
+      "partner": "Partner/in",
+      "child": "Kind",
+      "sibling": "Geschwister",
+      "parents-complete": "Beide Elternteile sind schon bekannt",
+      "parents-missing": "Füge zuerst einen Elternteil hinzu"
     }
   },
   "activity-view": {
@@ -1941,7 +1968,8 @@
     "gender": {
       "m": "männlich",
       "f": "weiblich",
-      "o": "anderes"
+      "o": "anderes",
+      "unset": "nicht angegeben"
     },
     "date-unknown": "unknown",
     "clear-date": "Datum löschen",

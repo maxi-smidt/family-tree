@@ -1,9 +1,6 @@
 import { Handle, Node, NodeProps, Position } from "@xyflow/react";
 import type { WorkerUnionInfo } from "@/workers/treeProcessor.types";
 import { useTranslation } from "react-i18next";
-import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
-import { Button } from "@/components/ui/button";
-import { PlusIcon } from "lucide-react";
 
 export const UNION_NODE_SIZE = 10;
 
@@ -12,14 +9,11 @@ type UnionNodeData = WorkerUnionInfo & {
   color?: string;
   isConnectionPath?: boolean;
   isConnectionDimmed?: boolean;
-  isReadOnly?: boolean;
-  onAddChildToUnion?: (parent1Id: string, parent2Id: string) => void;
 };
 
 export const UnionNode = ({ data }: NodeProps<Node<UnionNodeData>>) => {
   const { t } = useTranslation(undefined, { keyPrefix: "tree-view.node" });
   const { t: tRoot } = useTranslation();
-  const { isFastMode } = useFamilyTreeSettings();
   const isConnectionPath = data.isConnectionPath === true;
   const isConnectionDimmed = data.isConnectionDimmed === true;
   // Colour is resolved upstream (relation-type default merged with the admin
@@ -66,19 +60,6 @@ export const UnionNode = ({ data }: NodeProps<Node<UnionNodeData>>) => {
         id="bottom"
         style={{ opacity: 0 }}
       />
-      {isFastMode && !data.isReadOnly && (
-        <Button
-          variant="ghost"
-          aria-label={t("add-child")}
-          data-export-hide="true"
-          className="nodrag nopan absolute left-1/2 -translate-x-1/2 top-3 w-6 h-6 rounded-full p-0 bg-muted-foreground hover:bg-muted-foreground/80 z-10"
-          onClick={() =>
-            data.onAddChildToUnion?.(data.partner1Id, data.partner2Id)
-          }
-        >
-          <PlusIcon className="text-card" aria-hidden="true" />
-        </Button>
-      )}
     </div>
   );
 };

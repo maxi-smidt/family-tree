@@ -11,6 +11,8 @@ import {
   MemberDB,
   MemberSearchHitDB,
   MemberUpdate,
+  PARENT_RELATION_TYPE,
+  Relation,
   RelationDB,
   RelationType,
   mapMemberFromDB,
@@ -147,6 +149,59 @@ const groupHistoryEntries = (entries: HistoryEntry[]): HistoryEntry => ({
     for (const e of entries) await e.redo();
   },
 });
+
+/** The relations a person object carries itself, parents first. */
+function ownRelations(member: Member): Relation[] {
+  const parents = [
+    member.parents.paternalParent,
+    member.parents.maternalParent,
+  ].filter((id): id is string => Boolean(id));
+  return [
+    ...parents.map((toMemberId) => ({
+      fromMemberId: member.id,
+      toMemberId,
+      relationType: PARENT_RELATION_TYPE,
+    })),
+    ...(member.relations ?? [])
+      .filter(
+        (r) =>
+          r.relationType !== PARENT_RELATION_TYPE ||
+          !parents.includes(r.toMemberId),
+      )
+      .map((r) => ({ ...r, fromMemberId: member.id })),
+  ];
+}
+
+async function deleteRelations(workspaceId: string, relations: Relation[]) {
+  for (const r of relations) {
+    await WorkspaceService.removeRelation(
+      workspaceId,
+      r.fromMemberId,
+      r.toMemberId,
+      r.relationType,
+    );
+  }
+}
+
+/** Create all of `relations`, or none of them when one fails. */
+async function createRelations(workspaceId: string, relations: Relation[]) {
+  const created: Relation[] = [];
+  try {
+    for (const r of relations) {
+      await WorkspaceService.addRelation(
+        workspaceId,
+        r.fromMemberId,
+        r.toMemberId,
+        r.relationType,
+      );
+      created.push(r);
+    }
+  } catch (error) {
+    await deleteRelations(workspaceId, created).catch(() => {});
+    throw error;
+  }
+}
+
 const MEMBER_DELETE_GRACE_MS = 8000;
 
 interface PendingMemberDeletion {
@@ -420,7 +475,8 @@ interface MemberState {
     force?: boolean,
   ) => Promise<Member | undefined>;
   clear: () => void;
-  addMember: (member: Member) => Promise<void>;
+  /** Create a person together with their relations, as one undo step. */
+  addMember: (member: Member, links?: Relation[]) => Promise<void>;
   removeMember: (id: string) => Promise<void>;
   updateMemberPartial: (
     id: string,
@@ -440,6 +496,8 @@ interface MemberState {
     toId: string,
     type: RelationType,
   ) => Promise<void>;
+  /** Add several relations at once, as one undo step. */
+  addRelations: (relations: Relation[]) => Promise<void>;
   removeRelation: (
     fromId: string,
     toId: string,
@@ -1014,48 +1072,31 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       redoStack: [],
     }),
 
-  addMember: async (newMember: Member) => {
+  addMember: async (newMember, links = []) => {
     const workspaceId = activeTreeId();
     if (!workspaceId) return;
     const originArgs = contentOriginArgs(workspaceId);
 
-    await WorkspaceService.addMember(workspaceId, newMember, ...originArgs);
-
-    if (newMember.parents.paternalParent) {
-      await WorkspaceService.addRelation(
+    const relations = [...ownRelations(newMember), ...links];
+    const create = async () => {
+      await WorkspaceService.addMember(
         workspaceId,
-        newMember.id,
-        newMember.parents.paternalParent,
-        "parent",
+        newMember,
+        ...contentOriginArgs(workspaceId),
       );
-    }
-    if (newMember.parents.maternalParent) {
-      await WorkspaceService.addRelation(
-        workspaceId,
-        newMember.id,
-        newMember.parents.maternalParent,
-        "parent",
-      );
-    }
-
-    if (newMember.relations) {
-      for (const rel of newMember.relations) {
-        if (
-          rel.relationType === "parent" &&
-          (rel.toMemberId === newMember.parents.paternalParent ||
-            rel.toMemberId === newMember.parents.maternalParent)
-        ) {
-          continue;
-        }
-        await WorkspaceService.addRelation(
-          workspaceId,
-          newMember.id,
-          rel.toMemberId,
-          rel.relationType,
+      try {
+        await createRelations(workspaceId, relations);
+      } catch (error) {
+        // Without their relations the person would be left loose in the tree,
+        // and trying again would add them a second time.
+        await WorkspaceService.removeMember(workspaceId, newMember.id).catch(
+          () => {},
         );
+        throw error;
       }
-    }
+    };
 
+    await create();
     await get().refreshMembers(workspaceId);
     invalidateDerivedViews();
 
@@ -1078,51 +1119,13 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       );
     }
 
-    const captured = newMember;
     get()._pushHistory({
       undo: async () => {
-        await WorkspaceService.removeMember(workspaceId, captured.id);
+        await WorkspaceService.removeMember(workspaceId, newMember.id);
         await get().refreshMembers(workspaceId);
       },
       redo: async () => {
-        await WorkspaceService.addMember(
-          workspaceId,
-          captured,
-          ...contentOriginArgs(workspaceId),
-        );
-        if (captured.parents.paternalParent) {
-          await WorkspaceService.addRelation(
-            workspaceId,
-            captured.id,
-            captured.parents.paternalParent,
-            "parent",
-          );
-        }
-        if (captured.parents.maternalParent) {
-          await WorkspaceService.addRelation(
-            workspaceId,
-            captured.id,
-            captured.parents.maternalParent,
-            "parent",
-          );
-        }
-        if (captured.relations) {
-          for (const rel of captured.relations) {
-            if (
-              rel.relationType === "parent" &&
-              (rel.toMemberId === captured.parents.paternalParent ||
-                rel.toMemberId === captured.parents.maternalParent)
-            ) {
-              continue;
-            }
-            await WorkspaceService.addRelation(
-              workspaceId,
-              captured.id,
-              rel.toMemberId,
-              rel.relationType,
-            );
-          }
-        }
+        await create();
         await get().refreshMembers(workspaceId);
       },
     });
@@ -1372,20 +1375,23 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     }
   },
 
-  addRelation: async (fromId: string, toId: string, type: RelationType) => {
+  addRelation: (fromMemberId, toMemberId, relationType) =>
+    get().addRelations([{ fromMemberId, toMemberId, relationType }]),
+
+  addRelations: async (relations) => {
     const workspaceId = activeTreeId();
     if (!workspaceId) return;
-    await WorkspaceService.addRelation(workspaceId, fromId, toId, type);
+    await createRelations(workspaceId, relations);
     await get().refreshMembers(workspaceId);
     invalidateDerivedViews();
 
     get()._pushHistory({
       undo: async () => {
-        await WorkspaceService.removeRelation(workspaceId, fromId, toId, type);
+        await deleteRelations(workspaceId, relations);
         await get().refreshMembers(workspaceId);
       },
       redo: async () => {
-        await WorkspaceService.addRelation(workspaceId, fromId, toId, type);
+        await createRelations(workspaceId, relations);
         await get().refreshMembers(workspaceId);
       },
     });

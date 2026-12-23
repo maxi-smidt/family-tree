@@ -18,8 +18,6 @@ interface FamilyTreeSettingsState {
   setSidebarOpen: (val: boolean) => void;
   isLockedScreen: boolean;
   setIsLockedScreen: (val: boolean) => void;
-  isFastMode: boolean;
-  setIsFastMode: (val: boolean) => void;
   isDiseaseMode: boolean;
   setIsDiseaseMode: (val: boolean) => void;
   showTaskIndicators: boolean;
@@ -39,7 +37,6 @@ export const useFamilyTreeSettings = create<FamilyTreeSettingsState>()(
     (set) => ({
       edgeType: "step",
       isLockedScreen: false,
-      isFastMode: false,
       isDiseaseMode: false,
       showTaskIndicators: false,
       showMinimap: true,
@@ -50,7 +47,6 @@ export const useFamilyTreeSettings = create<FamilyTreeSettingsState>()(
       setEdgeType: (type) => set({ edgeType: type }),
       setSidebarOpen: (val: boolean) => set({ sidebarOpen: val }),
       setIsLockedScreen: (val: boolean) => set({ isLockedScreen: val }),
-      setIsFastMode: (val: boolean) => set({ isFastMode: val }),
       setIsDiseaseMode: (val: boolean) => set({ isDiseaseMode: val }),
       setShowTaskIndicators: (val: boolean) => set({ showTaskIndicators: val }),
       setShowMinimap: (val: boolean) => set({ showMinimap: val }),

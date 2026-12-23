@@ -28,7 +28,6 @@ describe("MemberControls", () => {
   beforeEach(() => {
     useFamilyTreeSettings.setState({
       isLockedScreen: false,
-      isFastMode: false,
       isDiseaseMode: false,
     });
     useMemberStore.setState({

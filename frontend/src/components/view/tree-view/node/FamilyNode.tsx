@@ -3,11 +3,11 @@ import {
   ClipboardList,
   EyeIcon,
   PencilIcon,
-  PlusIcon,
   Activity,
   AlertTriangle,
   ShieldAlert,
   Dna,
+  UserPlus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Handle, Node, NodeProps, Position } from "@xyflow/react";
@@ -15,6 +15,7 @@ import { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from "react";
 import { Member } from "@/types/member";
 import { Disease } from "@/types/disease";
 import { NODE_HEIGHT, NODE_WIDTH } from "@/constants";
+import { AddRelativeMenu } from "@/components/view/tree-view/AddRelativeMenu";
 import { FamilyNodeContent } from "@/components/view/tree-view/node/FamilyNodeContent";
 import { useFamilyTreeSettings } from "@/hooks/useFamilyTreeSettings";
 import { useTranslation } from "react-i18next";
@@ -46,7 +47,7 @@ function diseaseImpliesRisk(
       if (!fromPaternal) {
         // Carrier/affected mother: male children always at risk; female children
         // need an affected father too (to receive a second X^a allele)
-        return childGender === "m" || childGender === "o" || bothParentsHave;
+        return childGender !== "f" || bothParentsHave;
       }
       // Affected father: daughters get his X^a but are only at risk if the
       // mother also carries the allele; sons receive Y from father — no risk
@@ -98,8 +99,7 @@ function calculateDiseaseRisk(member: Member, allMembers: Member[]): boolean {
 }
 
 export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
-  const { isFastMode, isDiseaseMode, showTaskIndicators } =
-    useFamilyTreeSettings();
+  const { isDiseaseMode, showTaskIndicators } = useFamilyTreeSettings();
   const { members } = useMemberStore();
   const { t } = useTranslation(undefined, {
     keyPrefix: "tree-view.node",
@@ -120,30 +120,6 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
     stopCanvasGesture(event);
     if (data.onView && typeof data.onView === "function") {
       data.onView();
-    }
-  };
-
-  const onAddChildClick = () => {
-    if (data.onAddChild && typeof data.onAddChild === "function") {
-      data.onAddChild();
-    }
-  };
-
-  const onAddParentClick = () => {
-    if (data.onAddParent && typeof data.onAddParent === "function") {
-      data.onAddParent();
-    }
-  };
-
-  const onAddLeftClick = () => {
-    if (data.onAddLeft && typeof data.onAddLeft === "function") {
-      data.onAddLeft();
-    }
-  };
-
-  const onAddRightClick = () => {
-    if (data.onAddRight && typeof data.onAddRight === "function") {
-      data.onAddRight();
     }
   };
 
@@ -203,11 +179,11 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
     (s) => showTaskIndicators && s.openTaskMemberIds.has(data.id),
   );
   // Connection handles: slim pills on the card edge, shown on hover/selection
-  // (always in quick-add mode) so they don't clutter a resting tree.
+  // so they don't clutter a resting tree.
   const handleVisibility =
     data.isReadOnly || isSelectionMode
       ? "pointer-events-none opacity-0!"
-      : isFastMode || selected
+      : selected
         ? "opacity-100"
         : "opacity-0 group-hover:opacity-100";
   const handleClassName = `!h-1.5 !min-h-0 !w-10 !rounded-full !border-0 !bg-edge transition-opacity ${handleVisibility}`;
@@ -302,9 +278,6 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
     );
   }
 
-  const quickAddClass =
-    "absolute z-10 grid size-6 place-items-center rounded-full border-2 border-card bg-primary p-0 text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground";
-
   return (
     <div
       onKeyDown={onNodeKeyDown}
@@ -363,10 +336,10 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
 
       {showActions && (
         <div
-          className={`absolute -top-4 right-3 z-10 flex items-center gap-0.5 rounded-full border bg-card p-0.5 shadow-sm transition-opacity ${
+          className={`absolute -top-6 right-3 z-10 flex items-center gap-0.5 rounded-full border bg-card p-0.5 shadow-sm transition-opacity ${
             selected
               ? "opacity-100"
-              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+              : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 has-[[data-state=open]]:opacity-100"
           }`}
           data-export-hide="true"
         >
@@ -398,53 +371,28 @@ export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
               <PencilIcon />
             </Button>
           )}
+          {!data.isReadOnly && data.onAddRelative && (
+            <AddRelativeMenu member={data} onAdd={data.onAddRelative}>
+              <Button
+                type="button"
+                variant="ghost"
+                size={selected ? "sm" : "icon-sm"}
+                aria-label={t("add-relative")}
+                title={t("add-relative")}
+                className="nodrag nopan h-7 rounded-full px-2"
+                onClick={stopCanvasGesture}
+              >
+                <UserPlus />
+                {selected && t("add-relative")}
+              </Button>
+            </AddRelativeMenu>
+          )}
         </div>
       )}
 
       {indicators.length > 0 && (
         <div className="absolute -bottom-2.5 right-3 flex gap-1">
           {indicators}
-        </div>
-      )}
-
-      {isFastMode && !data.isReadOnly && !isSelectionMode && (
-        <div data-export-hide="true">
-          <Button
-            variant="ghost"
-            aria-label={t("add-parent")}
-            title={t("add-parent")}
-            className={`${quickAddClass} -top-3 left-1/2 -translate-x-1/2`}
-            onClick={onAddParentClick}
-          >
-            <PlusIcon className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label={t("add-child")}
-            title={t("add-child")}
-            className={`${quickAddClass} -bottom-3 left-1/2 -translate-x-1/2`}
-            onClick={onAddChildClick}
-          >
-            <PlusIcon className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label={t("add-left")}
-            title={t("add-left")}
-            className={`${quickAddClass} -left-3 top-1/2 -translate-y-1/2`}
-            onClick={onAddLeftClick}
-          >
-            <PlusIcon className="size-3.5" aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            aria-label={t("add-right")}
-            title={t("add-right")}
-            className={`${quickAddClass} -right-3 top-1/2 -translate-y-1/2`}
-            onClick={onAddRightClick}
-          >
-            <PlusIcon className="size-3.5" aria-hidden="true" />
-          </Button>
         </div>
       )}
 

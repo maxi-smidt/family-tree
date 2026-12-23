@@ -82,7 +82,7 @@ canvasTest(
 
     await page.getByRole("button", { name: "Add first person" }).click();
     const sheet = page.locator('[data-slot="sheet-content"]');
-    await expect(sheet.getByText("Edit Member")).toBeVisible();
+    await expect(sheet.getByText("New person")).toBeVisible();
     await sheet.getByLabel("First Name", { exact: true }).fill("Ada");
     await sheet.getByLabel("Last Name", { exact: true }).fill("Lovelace");
     await sheet.getByLabel("Female").click();
@@ -92,7 +92,7 @@ canvasTest(
         response.request().method() === "POST" &&
         response.url().endsWith(`/api/workspaces/${ownedTree.id}/members`),
     );
-    await sheet.getByRole("button", { name: "Create member" }).click();
+    await sheet.getByRole("button", { name: /^Save(?! and)/ }).click();
     const created = (await (await createResponse).json()) as { id: string };
 
     await expect(memberNode(page, created.id)).toContainText("Ada");
@@ -109,6 +109,46 @@ canvasTest(
     await redo.click();
     await expect(memberNode(page, created.id)).toBeVisible();
     await expect(await getMembers(secondApi, ownedTree.id)).toHaveLength(1);
+  },
+);
+
+canvasTest(
+  "adds a relative with its relationship as one undo step",
+  async ({ page, secondUser, secondApi, ownedTree }) => {
+    const karl = await createMember(secondApi, ownedTree.id, {
+      firstName: "Karl",
+      lastName: "Berger",
+      positionX: 400,
+      positionY: 250,
+    });
+    await login(page, secondUser);
+
+    const karlNode = memberNode(page, karl.id);
+    await karlNode.click();
+    await karlNode.getByRole("button", { name: "Add relative" }).click();
+    await page.getByRole("menuitem", { name: "Child" }).click();
+
+    const sheet = page.locator('[data-slot="sheet-content"]');
+    await expect(sheet.getByText("New child of Karl Berger")).toBeVisible();
+    await expect(sheet.getByLabel("First Name", { exact: true })).toBeFocused();
+    await expect(sheet.getByLabel("Last Name", { exact: true })).toHaveValue(
+      "Berger",
+    );
+    await page.keyboard.type("Lea");
+    await page.keyboard.press("Enter");
+    await expect(sheet).toHaveCount(0);
+
+    const members = await getMembers(secondApi, ownedTree.id);
+    const lea = members.find((member) => member.firstName === "Lea");
+    expect(lea).toBeDefined();
+    await expect(memberNode(page, lea!.id)).toBeVisible();
+    await expect(edge(page, `e:${karl.id}:${lea!.id}`)).toHaveCount(1);
+
+    await page.getByRole("button", { name: "Undo (Ctrl+Z)" }).click();
+    await expect(memberNode(page, lea!.id)).toHaveCount(0);
+    await expect
+      .poll(async () => (await getMembers(secondApi, ownedTree.id)).length)
+      .toBe(1);
   },
 );
 
