@@ -1,16 +1,15 @@
-import { useState } from "react";
 import { Member, isDeceased } from "@/types/member";
 import { useTranslation } from "react-i18next";
-import { MemberDetailDialog } from "@/components/shared/dialog/MemberDetailDialog";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { formatDate as formatLocaleDate } from "@/utils/dateUtils";
 import { cn } from "@/lib/utils";
 
 type Props = {
   member: Member;
-  /** The large, centred presentation used in the person panel and dialog. */
+  /** The large, centred presentation used in the person panel. */
   largeImage?: boolean;
-  disableNameLink?: boolean;
+  /** Makes the name a button that opens the person. */
+  onOpen?: () => void;
 };
 
 // A canvas card shows just the years ("1921 – 1994"); the full dates are in
@@ -20,12 +19,11 @@ const yearOf = (value: string) => /^\d{4}/.exec(value)?.[0] ?? null;
 export const FamilyNodeContent = ({
   member,
   largeImage = false,
-  disableNameLink = false,
+  onOpen,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "tree-view.node",
   });
-  const [detailDialogOpen, setDetailDialogOpen] = useState(false);
   const fullName = `${member.firstName} ${member.lastName}`.trim();
   const compact = !largeImage;
 
@@ -33,11 +31,7 @@ export const FamilyNodeContent = ({
     ? "block min-w-0 max-w-full truncate text-left text-[14px] font-semibold leading-tight"
     : "block w-full text-center text-xl font-bold leading-tight tracking-tight line-clamp-2";
 
-  const nameEl = disableNameLink ? (
-    <span className={nameClass} title={fullName}>
-      {fullName}
-    </span>
-  ) : (
+  const nameEl = onOpen ? (
     <button
       type="button"
       className={cn(
@@ -45,10 +39,14 @@ export const FamilyNodeContent = ({
         "nodrag cursor-pointer rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-ring",
       )}
       title={fullName}
-      onClick={() => setDetailDialogOpen(true)}
+      onClick={onOpen}
     >
       {fullName}
     </button>
+  ) : (
+    <span className={nameClass} title={fullName}>
+      {fullName}
+    </span>
   );
 
   const sources =
@@ -92,14 +90,6 @@ export const FamilyNodeContent = ({
     </div>
   );
 
-  const dialog = !disableNameLink && (
-    <MemberDetailDialog
-      member={member}
-      open={detailDialogOpen}
-      onOpenChange={setDetailDialogOpen}
-    />
-  );
-
   if (compact) {
     return (
       <div className="flex w-full min-w-0 items-center gap-3">
@@ -114,7 +104,6 @@ export const FamilyNodeContent = ({
           </div>
           {sourceBadges}
         </div>
-        {dialog}
       </div>
     );
   }
@@ -127,7 +116,6 @@ export const FamilyNodeContent = ({
         {formatLifeDates(member.date, false)}
       </div>
       {sourceBadges}
-      {dialog}
     </div>
   );
 

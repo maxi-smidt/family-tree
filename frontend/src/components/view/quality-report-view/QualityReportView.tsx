@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { canEditArea } from "@/utils/accessLevels";
 import { useTranslation } from "react-i18next";
 import { Check, CheckCircle2, GitMerge, Plus, RefreshCw } from "lucide-react";
@@ -22,14 +22,13 @@ import { useQualityReportStore } from "@/hooks/useQualityReportStore";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { useMemberStore } from "@/hooks/useMemberStore";
-import { useNavigationStore } from "@/hooks/useNavigationStore";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { TaskDialog } from "@/components/shared/member-sheet/TaskDialog";
 import { MergeMembersDialog } from "@/components/view/quality-report-view/MergeMembersDialog";
 import type { QualityIssue } from "@/types/quality";
 import { EvidenceCoverageCard } from "@/components/view/quality-report-view/EvidenceCoverageCard";
 import { useCitationsEnabled } from "@/hooks/useCitationStore";
+import { openMember } from "@/utils/openMember";
 
 const ISSUE_TYPE_KEY: Record<string, string> = {
   birth_after_death: "issue-birth-after-death",
@@ -46,7 +45,6 @@ const ISSUE_TYPE_KEY: Record<string, string> = {
 /** Linked people as clickable chips; ids that no longer resolve are skipped. */
 function PeopleChips({ ids }: { ids: string[] }) {
   const members = useMemberStore((s) => s.members);
-  const openMember = useOpenMember();
   const people = ids
     .map((id) => members.find((m) => m.id === id))
     .filter((m): m is Member => !!m);
@@ -58,27 +56,16 @@ function PeopleChips({ ids }: { ids: string[] }) {
           key={member.id}
           member={member}
           fullName
-          onOpen={openMember}
+          onOpen={openRecords}
         />
       ))}
     </div>
   );
 }
 
-function useOpenMember(): (memberId: string) => void {
-  const workspaceId = useWorkspaceStore((state) => state.selectedTree?.id);
-  const setOpenSheet = useMemberSheetStore((state) => state.setOpenSheet);
-  const navigateTo = useNavigationStore((state) => state.navigateTo);
-
-  return useCallback(
-    (memberId: string) => {
-      if (!workspaceId) return;
-      setOpenSheet(workspaceId, { memberId, tab: "records", mode: "view" });
-      navigateTo("tree-view");
-    },
-    [navigateTo, setOpenSheet, workspaceId],
-  );
-}
+/** Quality findings are fixed with sources and documents. */
+const openRecords = (memberId: string) =>
+  openMember(memberId, { tab: "records" });
 
 function IssueCard({
   issue,

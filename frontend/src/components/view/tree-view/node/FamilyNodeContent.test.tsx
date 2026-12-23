@@ -49,7 +49,7 @@ describe("FamilyNodeContent – life dates display", () => {
     "$name",
     ({ date, deceased, expectVisible, expectAbsent, crossVisible }) => {
       const member = makeMember({ date, deceased });
-      render(<FamilyNodeContent member={member} disableNameLink />);
+      render(<FamilyNodeContent member={member} />);
 
       for (const pattern of expectVisible) {
         expect(screen.getByText(pattern)).toBeInTheDocument();

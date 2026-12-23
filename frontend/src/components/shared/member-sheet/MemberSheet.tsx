@@ -12,7 +12,15 @@ import { ViewMode } from "./ViewMode";
 import { ADD_ANOTHER, EditMode, SaveStatus, SUBMIT_INTENT } from "./EditMode";
 import { RelativeFields } from "./RelativeFields";
 import { Button } from "@/components/ui/button";
-import { Check, ChevronLeft, CircleAlert, Eye, Pencil, X } from "lucide-react";
+import {
+  Check,
+  ChevronLeft,
+  CircleAlert,
+  Eye,
+  Network,
+  Pencil,
+  X,
+} from "lucide-react";
 import { useIsMobile } from "@/hooks/useMobile";
 import { useTranslation } from "react-i18next";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
@@ -30,19 +38,17 @@ import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberEditors } from "@/hooks/usePresenceStore";
 import { UnsavedChangesDialog } from "@/components/shared/dialog/UnsavedChangesDialog";
 import { Spinner } from "@/components/ui/spinner";
-import { MemberSheetTab } from "@/utils/memberSheetState";
+import { MemberSheetState, MemberSheetTab } from "@/utils/memberSheetState";
 import { getMemberFullName } from "@/utils/memberUtils";
 import type { NewRelative } from "@/utils/relatives";
 import { toast } from "sonner";
 
 type Props = {
   isOpen: boolean;
-  onClose: () => void;
+  onClose?: () => void;
   member: Member | null;
-  initialEditMode?: boolean;
   canEdit?: boolean;
   isNewMember?: boolean;
-  onDiscardNewMember?: () => Promise<void> | void;
   onSaveNewMember?: (
     data: Member,
     options: { addAnother: boolean },
@@ -55,25 +61,28 @@ type Props = {
   canAddAnother?: boolean;
   /** Switch the panel to another member (family chips in view mode). */
   onOpenMember?: (memberId: string) => void;
-  /** Standalone creation panels leave the background profile's URL alone. */
-  syncNavigation?: boolean;
+  /** Leave the current page for this person's place in the tree. */
+  onShowInTree?: () => void;
 };
 
+/**
+ * The panel for one person. For someone in the tree, the sheet store (and so
+ * the URL) holds the tab and whether they are being edited. A new person only
+ * exists in this form, so it leaves the store alone.
+ */
 export const MemberSheet = ({
   isOpen,
   onClose,
   member,
-  initialEditMode = false,
   canEdit = true,
   isNewMember = false,
-  onDiscardNewMember,
   onSaveNewMember,
   relative = null,
   onRelativeChange,
   onConnectExisting,
   canAddAnother = true,
   onOpenMember,
-  syncNavigation = true,
+  onShowInTree,
 }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet",
@@ -99,7 +108,6 @@ export const MemberSheet = ({
   );
   const setOpenSheet = useMemberSheetStore((s) => s.setOpenSheet);
   const clearOpenSheet = useMemberSheetStore((s) => s.clearOpenSheet);
-  const [isEditMode, setIsEditMode] = useState(initialEditMode);
   const editFormId = useId();
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isUnsavedDialogOpen, setIsUnsavedDialogOpen] = useState(false);
@@ -114,53 +122,21 @@ export const MemberSheet = ({
     s.members.find((m) => m.id === existingId),
   );
   const flushAutosaveRef = useRef<() => Promise<void>>(async () => {});
+  const sheetState =
+    !isNewMember && savedSheetState?.memberId === member?.id
+      ? savedSheetState
+      : undefined;
   // A new person only exists in this form until "Create", so there is no view
   // mode to switch to: leaving the form would throw the typed input away.
-  const isViewingEditMode = isNewMember || (canEdit && isEditMode);
+  const isViewingEditMode =
+    isNewMember || (canEdit && sheetState?.mode === "edit");
   // A new person's form has no tabs.
-  const activeTab: MemberSheetTab =
-    !isNewMember && savedSheetState && savedSheetState.memberId === member?.id
-      ? savedSheetState.tab
-      : "identity";
+  const activeTab: MemberSheetTab = sheetState?.tab ?? "identity";
   const editors = useMemberEditors(member?.id);
   const isMobile = useIsMobile();
 
-  useEffect(() => {
-    setIsEditMode(canEdit ? initialEditMode : false);
-  }, [canEdit, initialEditMode, isOpen]);
-
   // Each new person starts with an empty form.
   useEffect(() => setExistingId(null), [member?.id]);
-
-  // Record the member on screen (and view/edit mode) in the sheet store, which
-  // the URL mirrors. Only this sheet's own transitions write: when the store
-  // changes from outside (Back/forward naming another member), the canvas
-  // switches the sheet first and this then records it — reacting to the
-  // store here too would fight that switch.
-  const recordedSheetRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!isOpen || !member || isNewMember || !workspaceId) {
-      recordedSheetRef.current = null;
-      return;
-    }
-    const mode = isViewingEditMode ? "edit" : "view";
-    const key = `${workspaceId}:${member.id}:${mode}`;
-    if (recordedSheetRef.current === key) return;
-    recordedSheetRef.current = key;
-    const saved = useMemberSheetStore.getState().openSheets[workspaceId];
-    setOpenSheet(workspaceId, {
-      memberId: member.id,
-      tab: saved?.memberId === member.id ? saved.tab : "identity",
-      mode,
-    });
-  }, [
-    isNewMember,
-    isOpen,
-    isViewingEditMode,
-    member?.id,
-    setOpenSheet,
-    workspaceId,
-  ]);
 
   // Fetch full member detail when the sheet opens for an existing member. The
   // spinner is skipped when it is already up to date.
@@ -168,6 +144,20 @@ export const MemberSheet = ({
     member?.id,
     isOpen && !!member && !isNewMember,
   );
+
+  const focusFirstName = () =>
+    requestAnimationFrame(() =>
+      document.getElementById(`${editFormId}-firstName`)?.focus(),
+    );
+  // Opened for editing while the form was still loading.
+  const [focusFormWhenLoaded, setFocusFormWhenLoaded] = useState(false);
+  useEffect(() => {
+    if (detail.status === "loading" || !focusFormWhenLoaded) return;
+    setFocusFormWhenLoaded(false);
+    focusFirstName();
+  }, [detail.status, focusFormWhenLoaded]);
+  // What had the focus before, usually the person that was clicked.
+  const openedFromRef = useRef<Element | null>(null);
 
   // Defer secondary-domain stores until the sheet opens for an existing member.
   // Passing `|| !isOpen || isNewMember` makes the shared hook a no-op while the
@@ -195,19 +185,23 @@ export const MemberSheet = ({
 
   if (!member) return null;
 
-  const handleTabChange = (tab: MemberSheetTab) => {
+  const updateSheet = (
+    changes: Partial<Pick<MemberSheetState, "tab" | "mode">>,
+  ) => {
     if (isNewMember || !workspaceId) return;
     setOpenSheet(workspaceId, {
       memberId: member.id,
-      tab,
+      tab: activeTab,
       mode: isViewingEditMode ? "edit" : "view",
+      ...changes,
     });
   };
+  const handleTabChange = (tab: MemberSheetTab) => updateSheet({ tab });
 
   const closeSheet = async () => {
     if (!isNewMember) await flushAutosaveRef.current();
-    if (workspaceId && syncNavigation) clearOpenSheet(workspaceId);
-    onClose();
+    if (!isNewMember && workspaceId) clearOpenSheet(workspaceId);
+    onClose?.();
   };
 
   const handleDelete = async () => {
@@ -226,16 +220,10 @@ export const MemberSheet = ({
       setIsUnsavedDialogOpen(true);
       return;
     }
-    if (isNewMember && onDiscardNewMember) {
-      await onDiscardNewMember();
-    }
     await closeSheet();
   };
 
   const handleDiscard = async () => {
-    if (isNewMember && onDiscardNewMember) {
-      await onDiscardNewMember();
-    }
     setIsUnsavedDialogOpen(false);
     await closeSheet();
   };
@@ -270,11 +258,16 @@ export const MemberSheet = ({
     navigateTo("map-view");
   };
 
+  const handleShowInTree = async () => {
+    await flushAutosaveRef.current();
+    onShowInTree?.();
+  };
+
   const handleModeToggle = async () => {
     if (isViewingEditMode) {
       await flushAutosaveRef.current();
     }
-    setIsEditMode((value) => !value);
+    updateSheet({ mode: isViewingEditMode ? "view" : "edit" });
   };
 
   const anchorName = anchor ? getMemberFullName(anchor) : "";
@@ -304,12 +297,19 @@ export const MemberSheet = ({
         showCloseButton={false}
         overlayClassName="bg-foreground/5"
         onOpenAutoFocus={(e) => {
-          if (isViewingEditMode) {
-            e.preventDefault();
-            requestAnimationFrame(() => {
-              document.getElementById("firstName")?.focus();
-            });
+          openedFromRef.current = document.activeElement;
+          if (!isViewingEditMode || (isMobile && !isNewMember)) return;
+          if (detail.status === "loading") {
+            setFocusFormWhenLoaded(true);
+            return;
           }
+          e.preventDefault();
+          focusFirstName();
+        }}
+        onCloseAutoFocus={(e) => {
+          e.preventDefault();
+          const openedFrom = openedFromRef.current;
+          if (openedFrom instanceof HTMLElement) openedFrom.focus();
         }}
       >
         {isMobile ? (
@@ -343,6 +343,17 @@ export const MemberSheet = ({
                 </div>
               )}
             </div>
+            {onShowInTree && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-11"
+                aria-label={t("show-in-tree")}
+                onClick={() => void handleShowInTree()}
+              >
+                <Network />
+              </Button>
+            )}
             {canEdit && !isNewMember ? (
               <Button
                 variant="ghost"
@@ -379,6 +390,17 @@ export const MemberSheet = ({
                 </div>
               )}
             </div>
+            {onShowInTree && (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("show-in-tree")}
+                title={t("show-in-tree")}
+                onClick={() => void handleShowInTree()}
+              >
+                <Network />
+              </Button>
+            )}
             {canEdit && !isNewMember && (
               <Button
                 variant="outline"

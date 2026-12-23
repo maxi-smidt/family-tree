@@ -1,10 +1,11 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useEventStore } from "@/hooks/useEventStore";
+import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import { createMember } from "@/types/member";
+import { createMember, type Member } from "@/types/member";
 import type { Event } from "@/types/event";
 import type { Story } from "@/types/story";
 import { TimelineView } from "./TimelineView";
@@ -120,5 +121,60 @@ describe("TimelineView edit controls", () => {
     expect(
       screen.queryByRole("button", { name: "Add event" }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe("TimelineView people", () => {
+  const person = (
+    id: string,
+    firstName: string,
+    death: string | null,
+  ): Member => ({
+    ...createMember({ x: 0, y: 0 }),
+    id,
+    firstName,
+    lastName: "Hofer",
+    date: { birth: "", death },
+  });
+  const openPerson = () =>
+    useMemberSheetStore.getState().openSheets["tree-1"]?.memberId;
+
+  beforeEach(() => {
+    useWorkspaceStore.setState({
+      isReady: true,
+      selectedTree: { id: "tree-1", name: "Tree", role: "owner" },
+    });
+    useMemberSheetStore.setState({ openSheets: {} });
+    useMemberStore.setState({
+      members: [person("hans", "Hans", "1961"), person("maria", "Maria", null)],
+    });
+    useEventStore.setState({
+      events: [
+        {
+          ...event("Wien", "1930"),
+          linkedMemberIds: ["hans", "maria"],
+          description: "In the old church.",
+        },
+      ],
+      initialized: true,
+    });
+    useStoryStore.setState({ stories: [], initialized: true });
+  });
+
+  it("opens the person of a birth or death", () => {
+    render(<TimelineView />);
+    fireEvent.click(screen.getByRole("button", { name: "Hans Hofer died" }));
+    expect(openPerson()).toBe("hans");
+  });
+
+  it("opens each person of an event, and still expands its details", () => {
+    render(<TimelineView />);
+    fireEvent.click(screen.getByRole("button", { name: "Maria" }));
+    expect(openPerson()).toBe("maria");
+
+    const toggle = screen.getByRole("button", { name: /^Hans & Maria · / });
+    const expanded = toggle.getAttribute("aria-expanded");
+    fireEvent.click(toggle);
+    expect(toggle).not.toHaveAttribute("aria-expanded", expanded);
   });
 });

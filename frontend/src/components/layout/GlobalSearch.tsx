@@ -35,7 +35,6 @@ import { useActiveViewStore } from "@/hooks/useActiveViewStore";
 import { useDocumentSearch } from "@/hooks/useDocumentSearch";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useNavEntries } from "@/hooks/useNavEntries";
 import { useSectionStore } from "@/hooks/useSectionStore";
@@ -54,6 +53,7 @@ import { cn } from "@/lib/utils";
 import { canEditArea } from "@/utils/accessLevels";
 import { NEW_PERSON_EVENT } from "@/lib/keyboardShortcuts";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
+import { openMember } from "@/utils/openMember";
 
 const MAX_PEOPLE = 8;
 const MAX_PLACES = 5;
@@ -87,11 +87,7 @@ export function GlobalSearch({ className }: { className?: string }) {
     Boolean(s.isReady && s.selectedTree && canEditArea(s.selectedTree, "tree")),
   );
   const members = useMemberStore((s) => s.members);
-  const setPendingLocateMemberId = useMemberStore(
-    (s) => s.setPendingLocateMemberId,
-  );
   const events = useEventStore((s) => s.events);
-  const setOpenSheet = useMemberSheetStore((s) => s.setOpenSheet);
   const setMapFocus = useNavigationStore((s) => s.setMapFocus);
   const navigateTo = useNavigationStore((s) => s.navigateTo);
   const { groups, open: openEntry } = useNavEntries(() => setOpen(false));
@@ -236,10 +232,7 @@ export function GlobalSearch({ className }: { className?: string }) {
 
   const openPerson = (memberId: string) => {
     setOpen(false);
-    if (!workspaceId) return;
-    // Open their panel and centre the canvas on them once the tree is up.
-    setPendingLocateMemberId(memberId);
-    setOpenSheet(workspaceId, { memberId, tab: "identity", mode: "view" });
+    openMember(memberId, { locate: true });
   };
 
   const openPlace = (location: string) => {

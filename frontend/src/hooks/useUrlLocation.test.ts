@@ -14,6 +14,7 @@ import { useWorkspaceNavStore } from "./useWorkspaceNavStore";
 import { useWorkspaceStore } from "./useWorkspaceStore";
 import { WorkspaceService } from "@/services/WorkspaceService";
 import { MemberDB } from "@/types/member";
+import { openMember } from "@/utils/openMember";
 import { SectionDB } from "@/types/section";
 import { Workspace } from "@/types/workspace";
 
@@ -142,8 +143,9 @@ describe("useUrlLocation", () => {
     expect(replaceSpy).toHaveBeenCalledTimes(1);
     expect(window.location.search).toBe("?focus=m2&member=m2&tab=life");
 
+    // Going to another page closes the person first.
     act(() => useActiveViewStore.getState().setActiveView("list-view"));
-    expect(pushSpy).toHaveBeenCalledTimes(3);
+    expect(pushSpy).toHaveBeenCalledTimes(4);
     expect(window.location.pathname).toBe("/w/tree-abc/list");
     expect(window.location.search).toBe("");
   });
@@ -234,6 +236,37 @@ describe("useUrlLocation", () => {
     });
     expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toBeUndefined();
     expect(pushSpy).not.toHaveBeenCalled();
+  });
+
+  it("opens and closes a person on another page without leaving it", async () => {
+    useActiveViewStore.setState({ activeView: "list-view" });
+    renderHook(() => useUrlLocation());
+
+    act(() => openMember("m2"));
+    expect(window.location.pathname + window.location.search).toBe(
+      "/w/tree-abc/list?member=m2",
+    );
+
+    await act(async () => {
+      popTo("/w/tree-abc/list");
+    });
+    expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toBeUndefined();
+    expect(useActiveViewStore.getState().activeView).toBe("list-view");
+    // The people behind the panel are still the same ones.
+    expect(useMemberStore.getState().focusRootId).toBe("m1");
+    expect(WorkspaceService.getNeighborhood).not.toHaveBeenCalled();
+  });
+
+  it("closes the person when the user goes to another page", () => {
+    renderHook(() => useUrlLocation());
+    act(() => openMember("m2"));
+
+    act(() => useActiveViewStore.getState().setActiveView("list-view"));
+
+    expect(useMemberSheetStore.getState().openSheets).toEqual({});
+    expect(window.location.pathname + window.location.search).toBe(
+      "/w/tree-abc/list",
+    );
   });
 
   it("opens a section only when it is one the viewer can see", async () => {

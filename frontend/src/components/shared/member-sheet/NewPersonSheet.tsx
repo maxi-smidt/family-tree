@@ -24,9 +24,7 @@ export default function NewPersonSheet({ onClose }: { onClose: () => void }) {
     <MemberSheet
       isOpen
       member={member}
-      initialEditMode
       isNewMember
-      syncNavigation={false}
       onClose={onClose}
       onSaveNewMember={async (data, { addAnother }) => {
         await addMember(data);

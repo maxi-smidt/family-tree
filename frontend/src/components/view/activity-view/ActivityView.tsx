@@ -42,6 +42,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { resolveDateLocale } from "@/utils/dateUtils";
 import { ApiError } from "@/services/api";
+import { openMember } from "@/utils/openMember";
 import {
   Activity as ActivityIcon,
   BookOpen,
@@ -93,7 +94,6 @@ const TARGET_KEY: Record<string, string> = {
 };
 
 const TARGET_VIEW: Record<string, ViewId> = {
-  member: "tree-view",
   event: "timeline-view",
   story: "timeline-view",
   gallery_image: "media-view",
@@ -184,14 +184,17 @@ function ActivityItem({ item }: { item: Activity }) {
   const label = item.targetLabel ? `"${item.targetLabel}"` : "";
 
   const destinationView: ViewId | null = TARGET_VIEW[item.targetType] ?? null;
-  const canNavigate = destinationView !== null;
+  const targetMemberId =
+    item.targetType === "member" && item.action !== "delete"
+      ? item.targetId
+      : null;
+  const canNavigate = destinationView !== null || targetMemberId !== null;
   const TargetIcon = TARGET_ICONS[item.targetType] ?? ActivityIcon;
   const showUndo = canUndo && isUndoableDelete(item);
 
   const handleNavigate = () => {
-    if (canNavigate) {
-      navigateTo(destinationView);
-    }
+    if (targetMemberId) openMember(targetMemberId);
+    else if (destinationView) navigateTo(destinationView);
   };
 
   const handleUndo = async () => {

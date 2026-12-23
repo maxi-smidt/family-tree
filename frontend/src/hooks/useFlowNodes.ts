@@ -4,6 +4,7 @@ import { Member } from "@/types/member";
 import { useTranslation } from "react-i18next";
 import { TFunction } from "i18next";
 import { getYear } from "@/utils/dateUtils";
+import { openMember } from "@/utils/openMember";
 import type { RelativeKind } from "@/utils/relatives";
 
 const EMPTY_MEMBER_IDS = new Set<string>();
@@ -23,8 +24,6 @@ function memberAriaLabel(member: Member, t: TFunction): string {
 
 export const useFlowNodes = (
   nodes: Node[],
-  setEditingMemberId: (id: string) => void,
-  setIsEditMode: (isEdit: boolean) => void,
   onAddRelative: (kind: RelativeKind, memberId: string) => void,
   highlightedNodeId: string | null,
   isReadOnly = false,
@@ -64,22 +63,11 @@ export const useFlowNodes = (
             !connectionPathNodeIds.has(node.id),
           isReadOnly,
           isSelectionMode,
-          // Public view: block the name-link detail dialog too (onView/onEdit
-          // are already nulled out above via purelyVisual/isReadOnly).
-          disableNameLink: purelyVisual,
           onEdit: isReadOnly
             ? undefined
-            : () => {
-                setEditingMemberId(node.id);
-                setIsEditMode(true);
-              },
-          // Purely-visual nodes (public view) expose no detail sheet.
-          onView: purelyVisual
-            ? undefined
-            : () => {
-                setEditingMemberId(node.id);
-                setIsEditMode(false);
-              },
+            : () => openMember(node.id, { mode: "edit" }),
+          // Purely-visual nodes (public view) expose no person panel.
+          onView: purelyVisual ? undefined : () => openMember(node.id),
           onAddRelative: isReadOnly
             ? undefined
             : (kind: RelativeKind) => onAddRelative(kind, node.id),
@@ -88,8 +76,6 @@ export const useFlowNodes = (
     });
   }, [
     nodes,
-    setEditingMemberId,
-    setIsEditMode,
     onAddRelative,
     highlightedNodeId,
     isReadOnly,

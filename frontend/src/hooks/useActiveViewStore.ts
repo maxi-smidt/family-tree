@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { isViewId, MEDIA_VIEW, TREE_VIEW, type ViewId } from "@/lib/tabs";
 import { parseLocation, type MediaSection } from "@/utils/appLocation";
 
@@ -52,7 +53,11 @@ function readInitialMediaSection(): MediaSection {
 interface ActiveViewState {
   activeView: ViewId;
   mediaSection: MediaSection;
-  setActiveView: (view: ViewId) => void;
+  /**
+   * Go to a page. An open person belongs to the page they were opened on, so
+   * their panel closes, unless the app itself had to pick another page.
+   */
+  setActiveView: (view: ViewId, options?: { keepPerson?: boolean }) => void;
   setMediaSection: (section: MediaSection) => void;
   /** Re-read the view and media section from the URL, else localStorage. */
   hydrate: () => void;
@@ -67,7 +72,8 @@ interface ActiveViewState {
 export const useActiveViewStore = create<ActiveViewState>((set) => ({
   activeView: readInitialView(),
   mediaSection: readInitialMediaSection(),
-  setActiveView: (view) => {
+  setActiveView: (view, { keepPerson = false } = {}) => {
+    if (!keepPerson) useMemberSheetStore.getState().closeAll();
     safeSet(ACTIVE_VIEW_STORAGE_KEY, view);
     set({ activeView: view });
   },

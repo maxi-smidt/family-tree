@@ -2,7 +2,7 @@ import { useMemberStore } from "@/hooks/useMemberStore";
 import { canEditArea } from "@/utils/accessLevels";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useStoryStore } from "@/hooks/useStoryStore";
-import { useMemo, useRef, useState } from "react";
+import { Fragment, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
   BookOpen,
@@ -51,6 +51,9 @@ import { StoryDialog } from "@/components/shared/member-sheet/StoryDialog";
 import { ContentCard } from "@/components/shared/content/ContentCard";
 import { SearchInput } from "@/components/shared/SearchInput";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
+import { memberFullName } from "@/components/shared/MemberChip";
+import { PersonName } from "@/components/shared/PersonName";
+import { openMember } from "@/utils/openMember";
 import { MemberPicker } from "@/components/shared/member-sheet/MemberPicker";
 
 interface VitalEvent {
@@ -155,17 +158,31 @@ export const TimelineView = () => {
       : t("member-fallback");
   };
 
+  const linkedMembers = (memberIds: string[]) =>
+    memberIds.map((id) => membersById.get(id)).filter((m): m is Member => !!m);
+
   /** "Josef & Maria" for couples, the full name for one, a count for more. */
   const linkedTitle = (memberIds: string[]) => {
-    const linked = memberIds
-      .map((id) => membersById.get(id))
-      .filter((m): m is Member => !!m);
+    const linked = linkedMembers(memberIds);
     if (linked.length === 0) return "";
-    if (linked.length === 1)
-      return `${linked[0].firstName} ${linked[0].lastName}`;
+    if (linked.length === 1) return memberFullName(linked[0]);
     if (linked.length === 2)
       return `${linked[0].firstName} & ${linked[1].firstName}`;
     return t("linked-people", { count: linked.length });
+  };
+
+  /** The same title, with each name opening its person. */
+  const linkedTitleNames = (memberIds: string[]) => {
+    const linked = linkedMembers(memberIds);
+    if (linked.length === 0 || linked.length > 2) return linkedTitle(memberIds);
+    return linked.map((m, i) => (
+      <Fragment key={m.id}>
+        {i > 0 && " & "}
+        <PersonName memberId={m.id} name={memberFullName(m)}>
+          {linked.length === 1 ? undefined : m.firstName}
+        </PersonName>
+      </Fragment>
+    ));
   };
 
   // Member vitals that aren't already recorded as birth/death events.
@@ -364,17 +381,21 @@ export const TimelineView = () => {
 
   const avatars = (ids: string[]) => (
     <span className="flex w-14 shrink-0 justify-end -space-x-1.5 pt-0.5">
-      {ids
-        .map((id) => membersById.get(id))
-        .filter((m): m is Member => !!m)
+      {linkedMembers(ids)
         .slice(0, 3)
         .map((m) => (
-          <MemberAvatar
+          <button
             key={m.id}
-            member={m}
-            size="xs"
-            className="ring-2 ring-background"
-          />
+            type="button"
+            title={i18n.t("common.open-person", { name: memberFullName(m) })}
+            aria-label={i18n.t("common.open-person", {
+              name: memberFullName(m),
+            })}
+            className="cursor-pointer rounded-full ring-2 ring-background hover:z-10 hover:ring-primary/40 focus-visible:z-10 focus-visible:ring-ring focus-visible:outline-none"
+            onClick={() => openMember(m.id)}
+          >
+            <MemberAvatar member={m} size="xs" />
+          </button>
         ))}
     </span>
   );
@@ -408,7 +429,7 @@ export const TimelineView = () => {
   const renderEntry = (item: TimelineItem) => {
     if (item.kind === "vital") {
       const v = item.data;
-      const name = `${v.member.firstName} ${v.member.lastName}`;
+      const name = memberFullName(v.member);
       const birthYear = getYear(v.member.date.birth);
       const deathYear = getYear(v.member.date.death);
       const place =
@@ -417,7 +438,9 @@ export const TimelineView = () => {
         <div className="flex items-start gap-3 py-1">
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">
-              {t(v.type === "birth" ? "vital-born" : "vital-died", { name })}
+              <PersonName memberId={v.member.id} name={name}>
+                {t(v.type === "birth" ? "vital-born" : "vital-died", { name })}
+              </PersonName>
             </p>
             <p className="truncate text-[12.5px] text-muted-foreground">
               {[
@@ -443,7 +466,8 @@ export const TimelineView = () => {
         <div className="group flex items-start gap-3">
           <ContentCard
             icon={getEventTypeInfo(e.eventType).icon}
-            title={who || typeLabel}
+            title={who ? linkedTitleNames(e.linkedMemberIds) : typeLabel}
+            toggleLabel={who ? `${who} · ${typeLabel}` : typeLabel}
             metadata={
               who ? (
                 <span className="truncate text-[12.5px] text-muted-foreground">
@@ -476,10 +500,21 @@ export const TimelineView = () => {
         <ContentCard
           icon={BookOpen}
           title={st.title}
+          toggleLabel={st.title}
           metadata={
             st.linkedMemberIds.length > 0 ? (
               <span className="truncate text-[12.5px] text-muted-foreground">
-                · {st.linkedMemberIds.map(getMemberName).join(", ")}
+                ·{" "}
+                {st.linkedMemberIds.map((id, i) => (
+                  <Fragment key={id}>
+                    {i > 0 && ", "}
+                    {membersById.has(id) ? (
+                      <PersonName memberId={id} name={getMemberName(id)} />
+                    ) : (
+                      getMemberName(id)
+                    )}
+                  </Fragment>
+                ))}
               </span>
             ) : undefined
           }

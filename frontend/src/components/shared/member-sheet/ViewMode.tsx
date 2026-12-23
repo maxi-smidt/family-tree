@@ -151,7 +151,7 @@ export const ViewMode = ({
       {isMobile ? (
         <MemberProfileHero member={member} />
       ) : (
-        <div className="flex justify-center mb-4">
+        <div className="my-4 flex justify-center">
           <FamilyNodeContent member={member} largeImage />
         </div>
       )}

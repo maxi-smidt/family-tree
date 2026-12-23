@@ -37,7 +37,6 @@ function NewRelativeSheet({ initial }: { initial: NewRelative }) {
       isOpen
       onClose={onClose}
       member={NEW}
-      initialEditMode
       isNewMember
       relative={relative}
       onRelativeChange={setRelative}

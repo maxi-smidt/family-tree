@@ -24,10 +24,10 @@ import "./image-lightbox.css";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useUnsavedChangesStore } from "@/hooks/useUnsavedChangesStore";
 import { useTranslation } from "react-i18next";
-import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { cn } from "@/lib/utils";
 import { downloadMedia } from "@/hooks/useMediaUrl";
+import { isMemberPanelOpen, openMember } from "@/utils/openMember";
 import { toast } from "sonner";
 
 const BACKGROUND_CLOSE_MARGIN = 24;
@@ -130,14 +130,11 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
       ? `${member.firstName} ${member.lastName}`.trim()
       : t("unknown-member");
   };
-  const openMember = (memberId: string) => {
-    if (!workspaceId) return;
-    onClose();
-    useMemberSheetStore.getState().setOpenSheet(workspaceId, {
-      memberId,
-      tab: "identity",
-      mode: "view",
-    });
+  const handleOpenMember = (memberId: string) => {
+    // A photo opened from the person panel would cover the next person. On
+    // any other page it stays open behind the panel.
+    if (isMemberPanelOpen()) onClose();
+    openMember(memberId);
   };
   const isDismissibleBackground = (event: MouseEvent<HTMLDivElement>) => {
     if (editing || !(event.target instanceof Element)) return false;
@@ -440,7 +437,9 @@ export const ImageLightbox = ({ images, startIndex, onClose }: Props) => {
                             <MemberChip
                               member={member}
                               fullName
-                              onOpen={workspaceId ? openMember : undefined}
+                              onOpen={
+                                workspaceId ? handleOpenMember : undefined
+                              }
                               className={
                                 hoveredTag === tag
                                   ? "border-primary bg-accent text-foreground"
