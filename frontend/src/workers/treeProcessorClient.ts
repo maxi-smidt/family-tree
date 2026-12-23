@@ -101,9 +101,10 @@ class TreeProcessorClient {
   async computeLayout(
     treeId: string,
     members: Member[],
+    rowGap?: number,
   ): Promise<Record<string, { x: number; y: number }>> {
     if (members.length < SYNC_LAYOUT_THRESHOLD) {
-      return getLayoutedElements(members);
+      return getLayoutedElements(members, rowGap);
     }
     const worker = this.getWorker();
     const reqId = ++this.reqId;
@@ -112,7 +113,13 @@ class TreeProcessorClient {
         resolve: (r) => resolve((r as LayoutResponse).positions),
         reject,
       });
-      const req: LayoutRequest = { kind: "layout", reqId, treeId, members };
+      const req: LayoutRequest = {
+        kind: "layout",
+        reqId,
+        treeId,
+        members,
+        rowGap,
+      };
       worker.postMessage(req);
     });
   }

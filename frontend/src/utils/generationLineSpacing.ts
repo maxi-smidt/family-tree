@@ -29,6 +29,16 @@ export function getGenerationLineGap(gap: unknown): GenerationLineGap {
   return isGenerationLineGap(gap) ? gap : DEFAULT_GENERATION_LINE_GAP;
 }
 
+/**
+ * Distance between two generations when the app places people itself: the
+ * first line at least a default gap away, so everyone lands on a line. Closer
+ * lines are skipped, and without lines the default applies.
+ */
+export function getGenerationRowGap(gap: unknown): number {
+  const lineGap = getGenerationLineGap(gap) ?? DEFAULT_GENERATION_LINE_GAP;
+  return Math.ceil(DEFAULT_GENERATION_LINE_GAP / lineGap) * lineGap;
+}
+
 export function getGenerationLineSpacing(gap: unknown): GenerationLineSpacing {
   const resolvedGap = getGenerationLineGap(gap);
   return (

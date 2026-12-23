@@ -182,7 +182,7 @@ canvasTest(
     await login(page, secondUser);
 
     await memberNode(page, member.id)
-      .getByRole("button", { name: "Edit member" })
+      .getByRole("button", { name: "Edit person" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
     await sheet.getByLabel("First name", { exact: true }).fill("After");
@@ -575,7 +575,7 @@ canvasTest(
     });
     await expect(remove).toBeEnabled();
     await remove.click();
-    const dialog = page.getByRole("dialog", { name: "Delete Member" });
+    const dialog = page.getByRole("dialog", { name: "Delete person" });
     await dialog.getByRole("button", { name: "Delete" }).click();
 
     await expect(parentNode).toHaveCount(0);
@@ -665,7 +665,7 @@ canvasTest(
     await login(page, secondUser);
 
     await memberNode(page, member.id)
-      .getByRole("button", { name: "Edit member" })
+      .getByRole("button", { name: "Edit person" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
     const diseases = sheet.locator('[data-slot="member-health"]');

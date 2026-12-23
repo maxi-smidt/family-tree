@@ -7,7 +7,6 @@ import {
   Minus,
   Network,
   Plus,
-  SquareDashedMousePointer,
   UnfoldVertical,
 } from "lucide-react";
 import {
@@ -49,8 +48,6 @@ const keepOpen = (event: Event) => event.preventDefault();
 interface CanvasViewMenuProps {
   /** Only what changes nothing: the minimap and the image export. */
   readOnly?: boolean;
-  isSelectionMode?: boolean;
-  onToggleSelectionMode?: () => void;
   onRearrange?: () => void;
 }
 
@@ -60,8 +57,6 @@ interface CanvasViewMenuProps {
  */
 export const CanvasViewMenu = ({
   readOnly = false,
-  isSelectionMode = false,
-  onToggleSelectionMode,
   onRearrange,
 }: CanvasViewMenuProps) => {
   const { t } = useTranslation(undefined, { keyPrefix: "tree-view.controls" });
@@ -204,15 +199,6 @@ export const CanvasViewMenu = ({
               >
                 {t("lock-canvas")}
               </DropdownMenuCheckboxItem>
-              <DropdownMenuItem
-                onSelect={onToggleSelectionMode}
-                disabled={
-                  isSelectionMode || isLockedScreen || members.length === 0
-                }
-              >
-                <SquareDashedMousePointer />
-                {t("enable-selection-mode")}
-              </DropdownMenuItem>
               <DropdownMenuItem
                 onSelect={() => setIsArrangeDialogOpen(true)}
                 disabled={isLockedScreen || isLayouting}

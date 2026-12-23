@@ -110,7 +110,7 @@ test("content created from a section keeps that section as its origin", async ({
   await openWorkspaceMenu(page);
   await page.locator("li").filter({ hasText: "Private section" }).click();
   const member = page.locator(`.react-flow__node[data-id="${alice.id}"]`);
-  await member.getByRole("button", { name: "Edit member" }).click();
+  await member.getByRole("button", { name: "Edit person" }).click();
   const sheet = page.locator('[data-slot="sheet-content"]');
   await sheet.getByRole("tab", { name: "Timeline" }).click();
   await sheet.getByRole("button", { name: "Add story" }).click();

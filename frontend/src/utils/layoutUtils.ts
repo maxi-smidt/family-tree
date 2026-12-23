@@ -1,16 +1,23 @@
 import { Member } from "@/types/member";
 import dagre from "@dagrejs/dagre";
 import { GRID_SIZE, NODE_WIDTH, NODE_HEIGHT } from "@/constants";
+import { DEFAULT_GENERATION_LINE_GAP } from "@/utils/generationLineSpacing";
 
-const RANK_SEPARATION = 130;
 const NODE_SEPARATION = 60;
+/** Height of the point between two parents that their children hang from. */
+const UNION_HEIGHT = 1;
 
-export const getLayoutedElements = (members: Member[]) => {
+export const getLayoutedElements = (
+  members: Member[],
+  /** Distance from one generation to the next. */
+  rowGap: number = DEFAULT_GENERATION_LINE_GAP,
+) => {
   const g = new dagre.graphlib.Graph();
   g.setGraph({
     rankdir: "TB",
     nodesep: NODE_SEPARATION,
-    ranksep: RANK_SEPARATION,
+    // A row of unions sits between two generations, so this gap occurs twice.
+    ranksep: (rowGap - NODE_HEIGHT - UNION_HEIGHT) / 2,
     edgesep: 20,
     ranker: "network-simplex",
     acyclicer: "greedy",
@@ -182,7 +189,7 @@ export const getLayoutedElements = (members: Member[]) => {
 
         g.setNode(unionId, {
           width: 1,
-          height: 1,
+          height: UNION_HEIGHT,
         });
 
         if (parentIds) {
@@ -225,7 +232,7 @@ export const getLayoutedElements = (members: Member[]) => {
 
             g.setNode(unionId, {
               width: 1,
-              height: 1,
+              height: UNION_HEIGHT,
             });
           }
 

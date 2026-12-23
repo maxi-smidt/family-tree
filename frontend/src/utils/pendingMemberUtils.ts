@@ -1,4 +1,5 @@
 import { NODE_HEIGHT, NODE_WIDTH } from "@/constants";
+import { DEFAULT_GENERATION_LINE_GAP } from "@/utils/generationLineSpacing";
 
 interface Point {
   x: number;
@@ -11,23 +12,19 @@ const COLUMN_STEP = 300;
 export type MemberPlacement = "child" | "parent" | "left" | "right";
 
 /**
- * Compute the initial position for a new member relative to an anchor node.
- *
- * Offsets match the originals in FlowPanel:
- *   child  → y + 200
- *   parent → y - 200
- *   left   → x - 300
- *   right  → x + 300
+ * Compute the initial position for a new person relative to an anchor card:
+ * a child one generation below, a parent one above, others beside it.
  */
 export function nextMemberPosition(
   anchor: { x: number; y: number },
   placement: MemberPlacement,
+  rowGap: number = DEFAULT_GENERATION_LINE_GAP,
 ): { x: number; y: number } {
   switch (placement) {
     case "child":
-      return { x: anchor.x, y: anchor.y + 200 };
+      return { x: anchor.x, y: anchor.y + rowGap };
     case "parent":
-      return { x: anchor.x, y: anchor.y - 200 };
+      return { x: anchor.x, y: anchor.y - rowGap };
     case "left":
       return { x: anchor.x - COLUMN_STEP, y: anchor.y };
     case "right":

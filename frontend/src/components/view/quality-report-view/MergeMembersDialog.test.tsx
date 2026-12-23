@@ -148,7 +148,9 @@ describe("MergeMembersDialog", () => {
   });
 
   it("swaps keep/remove when the swap control is used", async () => {
-    vi.mocked(WorkspaceService.getMemberMergePreview).mockResolvedValue(preview({}));
+    vi.mocked(WorkspaceService.getMemberMergePreview).mockResolvedValue(
+      preview({}),
+    );
 
     render(
       <MergeMembersDialog
@@ -245,7 +247,7 @@ describe("MergeMembersDialog", () => {
     await screen.findByRole("dialog");
     expect(
       await screen.findByText(
-        "Could not load a preview for these members. Try again.",
+        "Could not load a preview for these people. Try again.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Merge" })).toBeDisabled();
@@ -275,7 +277,9 @@ describe("MergeMembersDialog", () => {
   });
 
   it("shows a picker when more than two members share the finding", async () => {
-    vi.mocked(WorkspaceService.getMemberMergePreview).mockResolvedValue(preview({}));
+    vi.mocked(WorkspaceService.getMemberMergePreview).mockResolvedValue(
+      preview({}),
+    );
     useMemberStore.setState((s) => ({
       members: [...s.members, makeAppMember({ id: "c1" })],
     }));
