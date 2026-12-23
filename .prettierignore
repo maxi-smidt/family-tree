@@ -13,3 +13,6 @@ backend
 
 # Written by release-please
 CHANGELOG.md
+
+# Generated geographic paths
+frontend/public/atlas

@@ -69,7 +69,11 @@ function TooltipLayer({ ref }: { ref: Ref<ChartTooltip> }) {
     const right = window.innerWidth - offsetWidth - EDGE;
     const above = tip.y - offsetHeight - GAP;
     element.style.left = `${Math.max(EDGE, Math.min(right, tip.x + GAP))}px`;
-    element.style.top = `${above < EDGE ? tip.y + GAP + 4 : above}px`;
+    const below = Math.min(
+      window.innerHeight - offsetHeight - EDGE,
+      tip.y + GAP,
+    );
+    element.style.top = `${Math.max(EDGE, above < EDGE ? below : above)}px`;
   }, [tip]);
 
   if (!tip) return null;
@@ -77,7 +81,7 @@ function TooltipLayer({ ref }: { ref: Ref<ChartTooltip> }) {
     <div
       ref={box}
       role="tooltip"
-      className="pointer-events-none fixed z-50 max-w-64 rounded-lg border bg-popover px-3 py-2 text-[13px] text-popover-foreground shadow-md"
+      className="pointer-events-none fixed z-50 max-w-[min(18rem,94vw)] wrap-anywhere rounded-xl border bg-popover px-3 py-2 text-[13px] text-popover-foreground shadow-md"
     >
       {tip.content}
     </div>,

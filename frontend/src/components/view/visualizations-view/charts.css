@@ -1,0 +1,66 @@
+/* A chart fills the remaining panel, even if a toolbar wraps or the selection
+   bar opens. The plot is the only flexible item inside the frame. */
+.ft-chart {
+  container: chart / size;
+}
+.ft-chart > :not(.ft-plot) {
+  flex-shrink: 0;
+}
+.ft-plot {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  position: relative;
+}
+.ft-chart-more {
+  display: none;
+}
+@container chart (height < 355px) or ((width < 620px) and (height < 495px)) {
+  .ft-chart-footer {
+    display: none;
+  }
+  .ft-chart-more {
+    display: inline-flex;
+  }
+}
+/* Keep the player next to the life filters on a wide chart. */
+.ft-chart-controls .ft-year-player {
+  flex: 1 1 270px;
+  min-width: 0;
+}
+@container chart (height < 300px) {
+  .ft-chart-more {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+    padding: 6px;
+  }
+  .ft-chart-more span {
+    display: none;
+  }
+  .ft-chart-controls,
+  .ft-chart > .ft-year-player {
+    margin-right: 28px;
+  }
+  .ft-year-player {
+    gap: 8px;
+    padding: 2px 6px;
+  }
+}
+@media (max-height: 520px) {
+  .ft-chart-toolbar {
+    margin-top: -12px;
+    margin-bottom: 4px;
+  }
+  .ft-chart {
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .ft-chart-selection {
+    margin-top: 4px;
+    padding-block: 2px;
+  }
+  .ft-chart-controls {
+    column-gap: 6px;
+  }
+}

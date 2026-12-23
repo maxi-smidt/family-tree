@@ -1876,8 +1876,11 @@
     "names-description": "Names shared by two or more people"
   },
   "visualizations-view": {
+    "previous-page": "Previous page",
+    "next-page": "Next page",
+    "chart-details": "Chart details",
     "title": "Visualizations",
-    "subtitle": "Experimental ways to look at {{name}}",
+    "subtitle": "{{name}}",
     "empty-title": "Nothing to draw yet",
     "empty-description": "Add people to this workspace to see them here.",
     "choose-chart": "Visualization",
@@ -1908,7 +1911,7 @@
     "fan": {
       "name": "Fan chart",
       "title": "Fan chart",
-      "description": "The ancestors of one person, one ring per generation. Dashed fields are people still to be found.",
+      "description": "Each ring is a generation. Dashed sections show missing ancestors.",
       "by-branch": "Side of the family",
       "by-country": "Birth country",
       "by-age": "Age at death",
@@ -1921,24 +1924,29 @@
       "summary_one": "{{count}} of {{possible}} possible ancestors of {{name}} is known in {{generations}} generations.",
       "summary_other": "{{count}} of {{possible}} possible ancestors of {{name}} are known in {{generations}} generations.",
       "missing-father": "The father of {{name}} isn't recorded yet.",
-      "missing-mother": "The mother of {{name}} isn't recorded yet."
+      "missing-mother": "The mother of {{name}} isn't recorded yet.",
+      "zoom-in": "Zoom in",
+      "zoom-out": "Zoom out",
+      "fit": "Fit fan to view"
     },
     "river": {
       "name": "Family river",
       "title": "Family river",
-      "description": "Every life is a line from birth to death. Lines run together when people marry, and children branch off from there.",
+      "description": "Each line starts at birth. Partners join at marriage or the first recorded child. A ring marks a known death.",
       "scope": "People shown",
       "direct": "Direct line",
       "everyone": "Everyone",
       "wars": "World wars",
-      "hint": "Point at a year to count who was alive.",
+      "hint": "Point to a year to count living relatives.",
       "alive_one": "{{year}}: {{count}} of the {{total}} people shown was alive.",
-      "alive_other": "{{year}}: {{count}} of the {{total}} people shown were alive."
+      "alive_other": "{{year}}: {{count}} of the {{total}} people shown were alive.",
+      "names": "Names",
+      "empty": "Add birth years to draw these lifetimes."
     },
     "life": {
       "name": "One life",
       "title": "{{name}}'s life, and who was in it",
-      "description": "Time runs upwards. Relatives join as they are born or marry in, couples wind around each other, and a line ends when someone dies.",
+      "description": "Read upwards from birth. Partners’ lines intertwine. Select a line to follow one person.",
       "scope": "Relatives shown",
       "close": "Close family",
       "wide": "Wider family",
@@ -1958,7 +1966,7 @@
       "role-in-law": "Married in",
       "summary_one": "{{count}} relative in {{name}}'s life in {{year}}.",
       "summary_other": "{{count}} relatives in {{name}}'s life in {{year}}.",
-      "recent": "Most recent: {{events}}.",
+      "recent": "Recent events",
       "was-born": "{{name}} was born",
       "came-together": "{{name}} and {{partner}} came together",
       "died": "{{name}} died",
@@ -1967,23 +1975,32 @@
     "surnames": {
       "name": "Surnames",
       "title": "Surname streams",
-      "description": "How many people with each birth name were alive over time. Point at a year for numbers, select a band to single it out.",
+      "description": "Follow birth surnames over time. Select a name to highlight it, or move along the chart for exact counts.",
       "other": "Other names",
-      "summary_one": "{{name}} peaked at {{count}} living person around {{year}}.",
-      "summary_other": "{{name}} peaked at {{count}} living people around {{year}}."
+      "coverage": "{{shown}} of {{total}} surnames · {{share}} of people across all years",
+      "summary_one": "{{name}} first peaked at {{count}} living person in {{year}}.",
+      "summary_other": "{{name}} first peaked at {{count}} living people in {{year}}.",
+      "mode": "Display",
+      "stream": "Smoothed streams",
+      "count": "Yearly counts",
+      "living_one": "{{count}} alive",
+      "living_other": "{{count}} alive",
+      "missing_one": "{{count}} person is missing a birth year or surname.",
+      "missing_other": "{{count}} people are missing a birth year or surname.",
+      "empty": "Add a birth year and surname to see changes over time."
     },
     "galaxy": {
       "name": "Galaxy",
       "title": "Relationship galaxy",
-      "description": "Everyone as a star, pulled together by family ties. Drag a star to feel what hangs on it.",
+      "description": "Drag a star to rearrange the family. Select it to see parents, partners and children.",
       "summary_one": "{{count}} person known by {{year}}, {{alive}} alive.",
       "summary_other": "{{count}} people known by {{year}}, {{alive}} alive.",
-      "note": "White links are couples, colored ones run to children. Bigger stars had more children. People without a birth year are always shown."
+      "note": "White lines join partners. Colored lines connect parents and children. Larger stars have more children. Undated births are always visible."
     },
     "generations": {
       "name": "Generations",
       "title": "Generations compared",
-      "description": "One dot per person, one row per generation. The line marks the middle of each generation.",
+      "description": "Each dot represents one person. The vertical line marks the median for that generation.",
       "measure": "Compare",
       "age-at-death": "Age at death",
       "age-at-first-child": "Age at first child",
@@ -1991,12 +2008,15 @@
       "row": "Generation {{number}}",
       "row-short": "Gen. {{number}}",
       "empty": "There are no dates to compare yet.",
-      "summary-death": "Half of the oldest generation lived past {{first}}, half of the latest one shown past {{last}}.",
-      "summary-first-child": "Half of the parents had their first child by the age of {{first}} in the oldest generation, and by {{last}} in the latest one shown.",
-      "summary-children": "A typical parent has {{first}} recorded children in the oldest generation and {{last}} in the latest one shown.",
+      "summary-death": "Median age at death was {{first}} in the oldest generation shown and {{last}} in the youngest.",
+      "summary-first-child": "Median age at first child was {{first}} in the oldest generation shown and {{last}} in the youngest.",
+      "summary-children": "Median number of children was {{first}} in the oldest generation shown and {{last}} in the youngest.",
       "note-death": "Living people are left out, so recent generations look shorter-lived than they are.",
       "note-first-child": "Counts the first child recorded in this workspace.",
-      "note-children": "Counts recorded children of parents who have died. Missing records make families look smaller than they were."
+      "note-children": "Counts recorded children of parents who have died. Missing records make families look smaller than they were.",
+      "median": "Median",
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people"
     }
   },
   "database-management-view": {
@@ -2556,6 +2576,9 @@
       "legend-places-lived": "Place lived",
       "no-location-types-visible": "All location types are hidden",
       "enable-location-type-hint": "Enable a location type above to show its markers",
+      "atlas-borders": "Present-day borders",
+      "show-atlas": "Atlas",
+      "show-streets": "Streets",
       "fit-to-markers": "Fit to markers",
       "show-in-tree": "Show in tree",
       "from": "from",

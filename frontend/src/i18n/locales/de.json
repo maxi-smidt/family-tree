@@ -1876,8 +1876,11 @@
     "names-description": "Namen, die mindestens zwei Personen tragen"
   },
   "visualizations-view": {
+    "previous-page": "Vorherige Seite",
+    "next-page": "Nächste Seite",
+    "chart-details": "Diagrammdetails",
     "title": "Visualisierungen",
-    "subtitle": "Experimentelle Blicke auf {{name}}",
+    "subtitle": "{{name}}",
     "empty-title": "Noch nichts zu zeichnen",
     "empty-description": "Füge Personen zu diesem Arbeitsbereich hinzu, um sie hier zu sehen.",
     "choose-chart": "Visualisierung",
@@ -1908,7 +1911,7 @@
     "fan": {
       "name": "Fächer",
       "title": "Ahnenfächer",
-      "description": "Die Vorfahren einer Person, ein Ring pro Generation. Gestrichelte Felder sind Personen, die noch gefunden werden wollen.",
+      "description": "Jeder Ring steht für eine Generation. Gestrichelte Felder zeigen fehlende Vorfahren.",
       "by-branch": "Familienseite",
       "by-country": "Geburtsland",
       "by-age": "Sterbealter",
@@ -1921,24 +1924,29 @@
       "summary_one": "{{count}} von {{possible}} möglichen Vorfahren von {{name}} ist über {{generations}} Generationen bekannt.",
       "summary_other": "{{count}} von {{possible}} möglichen Vorfahren von {{name}} sind über {{generations}} Generationen bekannt.",
       "missing-father": "Der Vater von {{name}} ist noch nicht erfasst.",
-      "missing-mother": "Die Mutter von {{name}} ist noch nicht erfasst."
+      "missing-mother": "Die Mutter von {{name}} ist noch nicht erfasst.",
+      "zoom-in": "Vergrößern",
+      "zoom-out": "Verkleinern",
+      "fit": "Fächer einpassen"
     },
     "river": {
       "name": "Familienfluss",
       "title": "Familienfluss",
-      "description": "Jedes Leben ist eine Linie von der Geburt bis zum Tod. Bei einer Heirat laufen Linien zusammen, und Kinder zweigen dort ab.",
+      "description": "Jede Linie beginnt bei der Geburt. Paare treffen sich bei der Heirat oder beim ersten erfassten Kind. Ein Ring markiert einen bekannten Todeszeitpunkt.",
       "scope": "Gezeigte Personen",
       "direct": "Direkte Linie",
       "everyone": "Alle",
       "wars": "Weltkriege",
-      "hint": "Zeige auf ein Jahr, um zu sehen, wie viele damals lebten.",
+      "hint": "Zeige auf ein Jahr, um die damals lebenden Personen zu zählen.",
       "alive_one": "{{year}}: {{count}} der {{total}} gezeigten Personen lebte.",
-      "alive_other": "{{year}}: {{count}} der {{total}} gezeigten Personen lebten."
+      "alive_other": "{{year}}: {{count}} der {{total}} gezeigten Personen lebten.",
+      "names": "Namen",
+      "empty": "Ergänze Geburtsjahre, um die Lebenslinien zu sehen."
     },
     "life": {
       "name": "Ein Leben",
       "title": "Das Leben von {{name}} und wer darin vorkam",
-      "description": "Die Zeit läuft nach oben. Verwandte kommen durch Geburt oder Heirat dazu, Paare winden sich umeinander, und eine Linie endet, wenn jemand stirbt.",
+      "description": "Von der Geburt an läuft die Zeit nach oben. Die Linien von Paaren verflechten sich. Wähle eine Linie aus, um einer Person zu folgen.",
       "scope": "Gezeigte Verwandte",
       "close": "Engste Familie",
       "wide": "Weitere Familie",
@@ -1958,7 +1966,7 @@
       "role-in-law": "Eingeheiratet",
       "summary_one": "{{count}} Verwandte/r im Leben von {{name}} im Jahr {{year}}.",
       "summary_other": "{{count}} Verwandte im Leben von {{name}} im Jahr {{year}}.",
-      "recent": "Zuletzt: {{events}}.",
+      "recent": "Letzte Ereignisse",
       "was-born": "{{name}} wurde geboren",
       "came-together": "{{name}} und {{partner}} kamen zusammen",
       "died": "{{name}} starb",
@@ -1967,23 +1975,32 @@
     "surnames": {
       "name": "Nachnamen",
       "title": "Namensströme",
-      "description": "Wie viele Personen mit welchem Geburtsnamen wann gelebt haben. Zeige auf ein Jahr für Zahlen oder wähle ein Band, um es hervorzuheben.",
+      "description": "Verfolge Geburtsnamen über die Zeit. Wähle einen Namen aus oder fahre für genaue Zahlen über das Diagramm.",
       "other": "Andere Namen",
-      "summary_one": "{{name}} erreicht um {{year}} den Höchststand mit {{count}} lebenden Person.",
-      "summary_other": "{{name}} erreicht um {{year}} den Höchststand mit {{count}} lebenden Personen."
+      "coverage": "{{shown}} von {{total}} Geburtsnamen · {{share}} der Personen über alle Jahre",
+      "summary_one": "{{name}} erreichte {{year}} erstmals den Höchststand von {{count}} lebenden Person.",
+      "summary_other": "{{name}} erreichte {{year}} erstmals den Höchststand von {{count}} lebenden Personen.",
+      "mode": "Darstellung",
+      "stream": "Geglättete Ströme",
+      "count": "Jahreswerte",
+      "living_one": "{{count}} lebende Person",
+      "living_other": "{{count}} lebende Personen",
+      "missing_one": "Bei {{count}} Person fehlt das Geburtsjahr oder der Geburtsname.",
+      "missing_other": "Bei {{count}} Personen fehlt das Geburtsjahr oder der Geburtsname.",
+      "empty": "Ergänze Geburtsjahr und Geburtsnamen, um den Verlauf zu sehen."
     },
     "galaxy": {
       "name": "Galaxie",
       "title": "Beziehungsgalaxie",
-      "description": "Alle Personen als Sterne, zusammengehalten von Familienbanden. Zieh an einem Stern, um zu spüren, was an ihm hängt.",
+      "description": "Verschiebe einen Stern oder wähle ihn aus, um Eltern, Partner und Kinder zu sehen.",
       "summary_one": "{{count}} Person bis {{year}} bekannt, davon {{alive}} am Leben.",
       "summary_other": "{{count}} Personen bis {{year}} bekannt, davon {{alive}} am Leben.",
-      "note": "Weiße Verbindungen sind Paare, farbige führen zu Kindern. Größere Sterne hatten mehr Kinder. Personen ohne Geburtsjahr sind immer zu sehen."
+      "note": "Weiße Linien verbinden Paare, farbige Linien Eltern und Kinder. Größere Sterne stehen für mehr Kinder. Personen ohne Geburtsjahr bleiben sichtbar."
     },
     "generations": {
       "name": "Generationen",
       "title": "Generationen im Vergleich",
-      "description": "Ein Punkt pro Person, eine Zeile pro Generation. Der Strich markiert die Mitte jeder Generation.",
+      "description": "Jeder Punkt steht für eine Person. Der senkrechte Strich markiert den Median der Generation.",
       "measure": "Vergleichen",
       "age-at-death": "Sterbealter",
       "age-at-first-child": "Alter beim ersten Kind",
@@ -1991,12 +2008,15 @@
       "row": "Generation {{number}}",
       "row-short": "Gen. {{number}}",
       "empty": "Es gibt noch keine Daten zum Vergleichen.",
-      "summary-death": "Die Hälfte der ältesten Generation wurde älter als {{first}}, die Hälfte der jüngsten gezeigten älter als {{last}}.",
-      "summary-first-child": "In der ältesten Generation hatte die Hälfte der Eltern mit {{first}} Jahren das erste Kind, in der jüngsten gezeigten mit {{last}}.",
-      "summary-children": "Typische Eltern haben in der ältesten Generation {{first}} erfasste Kinder und in der jüngsten gezeigten {{last}}.",
+      "summary-death": "Das mittlere Sterbealter lag in der ältesten gezeigten Generation bei {{first}} Jahren, in der jüngsten bei {{last}}.",
+      "summary-first-child": "Das mittlere Alter beim ersten Kind lag in der ältesten gezeigten Generation bei {{first}} Jahren, in der jüngsten bei {{last}}.",
+      "summary-children": "Die mittlere Kinderzahl lag in der ältesten gezeigten Generation bei {{first}}, in der jüngsten bei {{last}}.",
       "note-death": "Lebende sind nicht enthalten, deshalb wirken jüngere Generationen kurzlebiger, als sie sind.",
       "note-first-child": "Gezählt wird das erste Kind, das in diesem Arbeitsbereich erfasst ist.",
-      "note-children": "Gezählt werden erfasste Kinder verstorbener Eltern. Durch fehlende Einträge wirken Familien kleiner, als sie waren."
+      "note-children": "Gezählt werden erfasste Kinder verstorbener Eltern. Durch fehlende Einträge wirken Familien kleiner, als sie waren.",
+      "median": "Median",
+      "people_one": "{{count}} Person",
+      "people_other": "{{count}} Personen"
     }
   },
   "database-management-view": {
@@ -2556,6 +2576,9 @@
       "legend-places-lived": "Wohnort",
       "no-location-types-visible": "Alle Ortstypen sind ausgeblendet",
       "enable-location-type-hint": "Aktiviere oben einen Ortstyp, um seine Markierungen anzuzeigen",
+      "atlas-borders": "Heutige Grenzen",
+      "show-atlas": "Atlas",
+      "show-streets": "Straßen",
       "fit-to-markers": "An Markierungen anpassen",
       "show-in-tree": "Im Stammbaum anzeigen",
       "from": "ab",

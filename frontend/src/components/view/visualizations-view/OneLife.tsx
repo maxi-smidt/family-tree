@@ -20,7 +20,7 @@ import { ChartFrame, ChartOptions, LegendItem } from "./ChartFrame";
 import { useChartTooltip } from "./ChartTooltip";
 import { drawLife, type LifeColors, type LifeHitTest } from "./lifeRenderer";
 import type { ChartProps } from "./types";
-import { useChartWidth } from "./useChartWidth";
+import { useChartSize } from "./useChartSize";
 import { usePlayback } from "./usePlayback";
 import { PersonTooltip } from "./usePersonMark";
 import { YearPlayer } from "./YearPlayer";
@@ -59,11 +59,11 @@ export function OneLife({ graph, focusId, selectedId, onSelect }: ChartProps) {
   });
   const tooltip = useChartTooltip();
   const { resolvedTheme } = useTheme();
-  const { ref, width, compact } = useChartWidth<HTMLDivElement>();
+  const { ref, width, height } = useChartSize();
   const canvas = useRef<HTMLCanvasElement>(null);
   const hitTest = useRef<LifeHitTest>(() => null);
   const [scope, setScope] = useState<LifeScope>("close");
-  const [framing, setFraming] = useState<"follow" | "whole">("follow");
+  const [framing, setFraming] = useState<"follow" | "whole">("whole");
   const [picked, setPicked] = useState<{ focusId: string; year: number }>();
 
   const focus = graph.people.get(focusId)!;
@@ -111,7 +111,6 @@ export function OneLife({ graph, focusId, selectedId, onSelect }: ChartProps) {
     return terms;
   }, [story, graph, focusId, i18n.t, t]);
 
-  const height = compact ? 560 : 640;
   const ratio =
     typeof window === "undefined" ? 1 : Math.min(3, window.devicePixelRatio);
 
@@ -241,6 +240,18 @@ export function OneLife({ graph, focusId, selectedId, onSelect }: ChartProps) {
               ]}
               onChange={setFraming}
             />
+            <YearPlayer
+              value={year}
+              min={start}
+              max={end}
+              playing={playback.playing}
+              onToggle={playback.toggle}
+              onChange={(next) => {
+                playback.stop();
+                setYear(next);
+              }}
+              caption={t("life.age", { count: age })}
+            />
           </>
         )
       }
@@ -266,59 +277,54 @@ export function OneLife({ graph, focusId, selectedId, onSelect }: ChartProps) {
               name: focus.firstName,
               year: Math.floor(year),
             })}
-            {recent.length > 0 &&
-              ` ${t("life.recent", {
-                events: recent
-                  .map(({ at, text }) => `${text} (${Math.floor(at)})`)
-                  .join(", "),
-              })}`}
+            {recent.length > 0 && (
+              <ol
+                className="mt-1 flex flex-wrap gap-x-4 gap-y-1 font-medium text-muted-foreground"
+                aria-label={t("life.recent")}
+              >
+                {recent.map(({ at, text }, index) => (
+                  <li key={index} className="flex items-baseline gap-2">
+                    <span className="font-bold text-primary">
+                      {Math.floor(at)}
+                    </span>
+                    {text}
+                  </li>
+                ))}
+              </ol>
+            )}
           </>
         )
       }
     >
-      <div ref={ref} className="space-y-3">
+      <div ref={ref} className="ft-plot">
         {story ? (
-          <>
-            <YearPlayer
-              value={year}
-              min={start}
-              max={end}
-              playing={playback.playing}
-              onToggle={playback.toggle}
-              onChange={(next) => {
-                playback.stop();
-                setYear(next);
-              }}
-              caption={t("life.age", { count: age })}
-            />
-            <canvas
-              ref={canvas}
-              width={Math.round(width * ratio)}
-              height={Math.round(height * ratio)}
-              style={{ width: "100%", height }}
-              role="img"
-              aria-label={t("life.title", { name: focus.firstName })}
-              className="block"
-              onPointerMove={(event) => {
-                const line = lineAt(event);
-                event.currentTarget.style.cursor = line ? "pointer" : "";
-                if (!line) return tooltip.hide();
-                tooltip.show(
-                  event,
-                  <PersonTooltip person={line.person} note={kin.get(line)} />,
-                );
-              }}
-              onPointerLeave={tooltip.hide}
-              onClick={(event) => {
-                const line = lineAt(event);
-                if (!line) return;
-                tooltip.hide();
-                onSelect(line.person.id);
-              }}
-            />
-          </>
+          <canvas
+            ref={canvas}
+            width={Math.round(width * ratio)}
+            height={Math.round(height * ratio)}
+            style={{ width: "100%", height }}
+            role="img"
+            aria-label={t("life.title", { name: focus.firstName })}
+            className="block"
+            onPointerMove={(event) => {
+              const line = lineAt(event);
+              event.currentTarget.style.cursor = line ? "pointer" : "";
+              if (!line) return tooltip.hide();
+              tooltip.show(
+                event,
+                <PersonTooltip person={line.person} note={kin.get(line)} />,
+              );
+            }}
+            onPointerLeave={tooltip.hide}
+            onClick={(event) => {
+              const line = lineAt(event);
+              if (!line) return;
+              tooltip.hide();
+              onSelect(line.person.id);
+            }}
+          />
         ) : (
-          <p className="py-16 text-center text-sm text-muted-foreground">
+          <p className="grid h-full place-items-center text-center text-sm text-muted-foreground">
             {t("life.no-birth-year", { name: focus.name })}
           </p>
         )}

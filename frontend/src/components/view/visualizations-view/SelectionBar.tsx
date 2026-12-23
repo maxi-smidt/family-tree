@@ -14,7 +14,7 @@ interface SelectionBarProps {
   onClear: () => void;
 }
 
-/** Who is picked, and what can be done with them. Floats above the chart. */
+/** Who is picked, and what can be done with them. The chart makes room for this row. */
 export function SelectionBar({
   person,
   onFocus,
@@ -29,7 +29,7 @@ export function SelectionBar({
     <div
       role="region"
       aria-label={t("selection")}
-      className="sticky bottom-0 z-20 mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-card/95 px-3 py-2 shadow-md backdrop-blur"
+      className="ft-chart-selection mt-2 flex shrink-0 items-center gap-x-2 rounded-xl border bg-card/95 px-2 py-1.5 shadow-sm"
     >
       <MemberAvatar member={person.member} size="sm" />
       <div className="min-w-0 flex-1">
@@ -43,27 +43,27 @@ export function SelectionBar({
       <Button
         variant="ghost"
         size="icon-sm"
-        className="sm:order-last"
+        className="order-last"
         onClick={onClear}
         aria-label={t("clear-selection")}
         title={t("clear-selection")}
       >
         <X />
       </Button>
-      <div className="flex flex-wrap gap-2 max-sm:w-full [&>*]:max-sm:flex-1">
+      <div className="flex gap-1 max-md:[&>button]:size-8 max-md:[&>button]:p-0">
         {onFocus && (
           <Button size="sm" onClick={onFocus}>
             <Crosshair />
-            {t("focus-here")}
+            <span className="max-md:sr-only">{t("focus-here")}</span>
           </Button>
         )}
         <Button variant="outline" size="sm" onClick={onShowDetails}>
           <UserRound />
-          {t("details")}
+          <span className="max-md:sr-only">{t("details")}</span>
         </Button>
         <Button variant="outline" size="sm" onClick={onShowInTree}>
           <Network />
-          {t("show-in-tree")}
+          <span className="max-md:sr-only">{t("show-in-tree")}</span>
         </Button>
       </div>
     </div>

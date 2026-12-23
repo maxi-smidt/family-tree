@@ -13,6 +13,8 @@ import { MapView } from "./MapView";
 
 const fitBoundsMock = vi.fn();
 
+vi.mock("./MapBackdrop", () => ({ MapBackdrop: () => null }));
+
 vi.mock("leaflet", () => ({
   default: {
     Icon: {
@@ -58,7 +60,7 @@ vi.mock("react-leaflet", () => ({
     interactive === false
       ? null
       : (children ?? <div data-testid="life-path" />),
-  useMap: () => ({ fitBounds: fitBoundsMock }),
+  useMap: () => ({ fitBounds: fitBoundsMock, invalidateSize: vi.fn() }),
 }));
 
 // react-leaflet-cluster's real MarkerClusterGroup needs a live Leaflet map

@@ -1,6 +1,6 @@
 import L from "leaflet";
 import { useMemo } from "react";
-import { CircleMarker, Marker, Polyline, Popup, Tooltip } from "react-leaflet";
+import { Marker, Polyline, Popup, Tooltip } from "react-leaflet";
 import type { Translate } from "@/i18n/types";
 import {
   arcHeading,
@@ -37,12 +37,12 @@ export function highlightedSince(
 function createArrowIcon(heading: number, recent: boolean) {
   return L.divIcon({
     html:
-      `<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" ` +
-      `style="transform:rotate(${heading}deg)"><path d="M1 1 11 6 1 11Z" ` +
-      `class="${recent ? "fill-viz-d" : "fill-viz-neutral"}"/></svg>`,
+      `<svg viewBox="-2 -2 16 16" width="13" height="13" aria-hidden="true" ` +
+      `style="transform:rotate(${heading}deg)"><path d="M1 0 12 6 1 12 3 6Z" stroke-width="1.5" stroke-linejoin="round" paint-order="stroke" ` +
+      `class="ft-map-arrow ${recent ? "ft-recent" : "ft-earlier"}"/></svg>`,
     className: "",
-    iconSize: [12, 12],
-    iconAnchor: [6, 6],
+    iconSize: [13, 13],
+    iconAnchor: [6.5, 6.5],
   });
 }
 
@@ -62,37 +62,29 @@ function MoveArc({
     () => createArrowIcon(arcHeading(move.from, move.to), recent),
     [move, recent],
   );
+  const weight = Math.min(7, 1.35 + move.children.length * 0.65);
   const title = t("moves-from-to", { from: move.from.name, to: move.to.name });
   return (
     <>
+      {/* Leaflet applies className only at creation, before React Leaflet
+          applies pathOptions. Draw a casing to separate routes from roads. */}
       <Polyline
         positions={points}
-        // The default simplifies the curve into visible corners.
         smoothFactor={0}
         interactive={false}
+        className="stroke-card"
         pathOptions={{
-          // Leaflet paints into an SVG, where a class follows the theme but a
-          // colour value would not.
-          className: recent ? "stroke-viz-d" : "stroke-viz-neutral",
-          weight: Math.min(8, 1.4 + move.children.length * 0.8),
-          opacity: recent ? 0.9 : 0.45,
+          weight: weight + 2,
+          opacity: 0.52,
         }}
       />
-      {[move.from, move.to].map((place, end) => (
-        <CircleMarker
-          key={end}
-          center={[place.lat, place.lon]}
-          radius={4}
-          interactive={false}
-          pathOptions={{
-            className: recent
-              ? "fill-viz-d stroke-card"
-              : "fill-viz-neutral stroke-card",
-            fillOpacity: 1,
-            weight: 1.5,
-          }}
-        />
-      ))}
+      <Polyline
+        positions={points}
+        smoothFactor={0}
+        interactive={false}
+        className={recent ? "ft-recent" : "ft-earlier"}
+        pathOptions={{ weight, opacity: recent ? 1 : 0.83 }}
+      />
       <Marker
         position={points[Math.floor(points.length / 2)]}
         icon={arrow}
@@ -103,7 +95,9 @@ function MoveArc({
       {/* The arc again, invisible and wide enough to point at. */}
       <Polyline
         positions={points}
-        pathOptions={{ className: "outline-none", weight: 16, opacity: 0 }}
+        smoothFactor={0}
+        className="stroke-foreground outline-none hover:[stroke-opacity:0.15]"
+        pathOptions={{ weight: 16, opacity: 0 }}
       >
         <Tooltip sticky>
           {title} · {t("moves-people", { count: move.children.length })}
@@ -176,19 +170,17 @@ export function FamilyMovesLegend({
     <div
       role="note"
       aria-label={t("moves")}
-      className="pointer-events-none absolute top-3 left-14 z-[500] max-w-[min(22rem,calc(100%-7.5rem))] space-y-1 rounded-xl border bg-card/95 px-3 py-2 text-xs shadow-md backdrop-blur"
+      className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t bg-card px-4 py-2.5 text-xs"
     >
       {moves.moves.length > 0 && (
         <ul className="flex flex-wrap gap-x-3 gap-y-0.5 font-medium">
           {since !== null && (
-            <LegendLine className="bg-viz-d">
+            <LegendLine className="ft-recent">
               {t("moves-born", { from: since, to: latest })}
             </LegendLine>
           )}
           {hasEarlier && (
-            <LegendLine className="bg-viz-neutral opacity-60">
-              {t("moves-earlier")}
-            </LegendLine>
+            <LegendLine className="ft-earlier">{t("moves-earlier")}</LegendLine>
           )}
         </ul>
       )}
@@ -215,7 +207,7 @@ function LegendLine({
     <li className="flex items-center gap-1.5">
       <span
         aria-hidden="true"
-        className={cn("h-1 w-4 rounded-full", className)}
+        className={cn("w-6 border-t-[3px]", className)}
       />
       {children}
     </li>

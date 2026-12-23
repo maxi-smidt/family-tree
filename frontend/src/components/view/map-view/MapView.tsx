@@ -79,6 +79,8 @@ import {
   FamilyMovesLegend,
   highlightedSince,
 } from "./FamilyMovesLayer";
+import { MapBackdrop } from "./MapBackdrop";
+import "./map.css";
 import { MemberNameLink } from "./MemberNameLink";
 
 // Fix Leaflet default icon paths in bundler environments
@@ -180,54 +182,37 @@ interface UnresolvedLocation {
   usages: UnresolvedUsage[];
 }
 
-const PIN_SIZE = 28; // px, outer diameter of the pin disc
-const BADGE_SIZE = 15; // px, diameter of the count badge
-
-// Builds the divIcon HTML/options for one location marker. A single-type
-// group renders as a solid filled disc in that type's color; a multi-type
-// group renders one disc whose ring is split into equal conic-gradient
-// segments (one per present type, in TYPE_PRIORITY order) around a neutral
-// filled center, so every type present is visible at a glance without
-// stacking separate shapes. A small count badge appears in the top-right
-// corner when the group holds more than one item. The root element carries
-// `role="img"` + `aria-label` (divIcon markup isn't a real DOM node the
-// Marker can annotate directly); the caller passes an already-translated
-// label so screen readers get the user's language.
+// Keep the hit target constant while the visible dot grows with the number
+// of records at the place. Use DOM text for names entered by the family.
 function createGroupIcon(
   types: LocationType[],
   count: number,
   ariaLabel: string,
+  name: string,
+  moves: boolean,
 ) {
-  const ringBackground = typeSwatchBackground(types);
-
-  const badge =
-    count > 1
-      ? `<div style="position:absolute;top:-4px;right:-4px;min-width:${BADGE_SIZE}px;` +
-        `height:${BADGE_SIZE}px;padding:0 3px;border-radius:${BADGE_SIZE}px;` +
-        `background:var(--primary);color:var(--primary-foreground);` +
-        `font-size:9px;font-weight:700;line-height:${BADGE_SIZE}px;text-align:center;` +
-        `box-shadow:0 1px 3px rgba(0,0,0,0.4);">${count > 99 ? "99+" : count}</div>`
-      : "";
-
-  const html =
-    `<div role="img" aria-label="${ariaLabel.replace(/"/g, "&quot;")}" ` +
-    `style="position:relative;width:${PIN_SIZE}px;height:${PIN_SIZE}px;">` +
-    `<div style="width:100%;height:100%;border-radius:50%;background:${ringBackground};` +
-    `box-shadow:0 1px 4px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;">` +
-    `<div style="width:${PIN_SIZE - 8}px;height:${PIN_SIZE - 8}px;border-radius:50%;` +
-    `background:var(--background);"></div>` +
-    `</div>` +
-    badge +
-    `</div>`;
-
+  const size = Math.min(24, Math.round(6 + 4 * Math.sqrt(count)));
+  const pin = document.createElement("span");
+  pin.className = "ft-map-pin";
+  pin.setAttribute("role", "img");
+  pin.setAttribute("aria-label", ariaLabel);
+  pin.style.width = pin.style.height = size + "px";
+  if (!moves) pin.style.background = typeSwatchBackground(types);
+  const label = document.createElement("span");
+  label.className = "ft-map-label";
+  label.setAttribute("aria-hidden", "true");
+  label.textContent = name.split(",")[0].trim() || name;
+  pin.append(label);
   return L.divIcon({
-    html,
-    className: "",
-    iconSize: [PIN_SIZE, PIN_SIZE],
-    iconAnchor: [PIN_SIZE / 2, PIN_SIZE / 2],
-    popupAnchor: [0, -PIN_SIZE / 2],
+    html: pin,
+    className: "ft-map-target",
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -size / 2],
   });
 }
+
+const clusterRadius = (zoom: number) => (zoom < 5 ? 34 : zoom < 6 ? 23 : 10);
 
 // Clusters use one accent disc with the count, matching the app's badges
 // rather than Leaflet.markercluster's default green/yellow/orange bubbles.
@@ -236,11 +221,11 @@ function createClusterIcon(cluster: { getChildCount: () => number }) {
   return L.divIcon({
     html: `<div class="ft-map-cluster">${count > 999 ? "999+" : count}</div>`,
     className: "",
-    iconSize: [36, 36],
+    iconSize: [26, 26],
   });
 }
 
-// A small disc mirroring the map markers (see createGroupIcon): a conic-
+// A small disc showing the active filter colors: a conic-
 // gradient ring of the selected location-type colors around a hollow center,
 // or a light-gray disc when nothing is selected. Used as the location-type
 // filter's single combined preview.
@@ -321,7 +306,10 @@ function FitBounds({
       .map((g) => [g.coord.lat!, g.coord.lon!] as [number, number])
       .concat(morePoints.map(({ lat, lon }) => [lat, lon]));
     if (points.length > 0) {
-      map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 10 });
+      // Toggling moves adds a legend below the map. Leaflet caches the
+      // previous size until its next resize, which can clip the outer pins.
+      map.invalidateSize();
+      map.fitBounds(L.latLngBounds(points), { padding: [42, 48], maxZoom: 9 });
       hasFitRef.current = true;
       lastSignalRef.current = fitSignal;
     }
@@ -1280,6 +1268,21 @@ export const MapView = () => {
     () => moves?.moves.flatMap(({ from, to }) => [from, to]) ?? [],
     [moves],
   );
+  // A move may start outside the selected person's records or the date
+  // filter. Label that endpoint too, without duplicating an existing pin.
+  const unmarkedPlaces = useMemo(() => {
+    const key = (lat: number, lon: number) =>
+      lat.toFixed(5) + "," + lon.toFixed(5);
+    const known = new Set(
+      locationGroups.map(({ coord }) => key(coord.lat!, coord.lon!)),
+    );
+    return movePlaces.filter(({ lat, lon }) => {
+      const id = key(lat, lon);
+      if (known.has(id)) return false;
+      known.add(id);
+      return true;
+    });
+  }, [locationGroups, movePlaces]);
   const mapEmpty = locationGroups.length === 0 && movePlaces.length === 0;
 
   const toggleMoves = (show: boolean) => {
@@ -1541,7 +1544,7 @@ export const MapView = () => {
       }
     >
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+        <div className="ft-family-map relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
           {mapEmpty && loading && !noLocationTypesVisible ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
               <Spinner className="size-6 text-muted-foreground" />
@@ -1579,15 +1582,13 @@ export const MapView = () => {
             <div className="relative z-0 min-h-0 flex-1">
               <MapContainer
                 center={[20, 0]}
+                maxZoom={18}
+                zoomSnap={0.25}
                 zoom={2}
                 style={{ height: "100%", width: "100%" }}
                 scrollWheelZoom
               >
-                <TileLayer
-                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  detectRetina
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                />
+                <MapBackdrop t={t} german={i18n.language.startsWith("de")} />
                 <FitBounds
                   groups={locationGroups}
                   morePoints={movePlaces}
@@ -1625,9 +1626,24 @@ export const MapView = () => {
                 <MarkerClusterGroup
                   showCoverageOnHover={false}
                   spiderfyOnMaxZoom
-                  maxClusterRadius={50}
+                  maxClusterRadius={clusterRadius}
                   iconCreateFunction={createClusterIcon}
                 >
+                  {unmarkedPlaces.map(({ name, lat, lon }) => (
+                    <Marker
+                      key={lat + "," + lon}
+                      position={[lat, lon]}
+                      interactive={false}
+                      keyboard={false}
+                      icon={createGroupIcon(
+                        ["birthplace"],
+                        1,
+                        name,
+                        name,
+                        true,
+                      )}
+                    />
+                  ))}
                   {locationGroups.map((group) => {
                     // Group items by location type (birthplace/hometown/etc.)
                     // in TYPE_PRIORITY order, so the popup shows one header per
@@ -1652,6 +1668,7 @@ export const MapView = () => {
                       <Marker
                         key={`${group.coord.lat},${group.coord.lon}`}
                         position={[group.coord.lat!, group.coord.lon!]}
+                        title={group.location}
                         icon={createGroupIcon(
                           group.types,
                           group.items.length,
@@ -1661,6 +1678,8 @@ export const MapView = () => {
                             count: group.items.length,
                             location: group.coord.displayName || group.location,
                           }),
+                          group.location,
+                          showMoves,
                         )}
                         ref={(marker) => {
                           if (marker)
@@ -1725,7 +1744,7 @@ export const MapView = () => {
               <Button
                 variant="outline"
                 size="icon"
-                className="absolute top-3 right-3 z-[500] shadow-sm"
+                className="ft-map-buttons absolute top-3 right-3 z-[500] bg-card! hover:bg-accent! shadow-sm"
                 disabled={mapEmpty}
                 onClick={() => setFitSignal((s) => s + 1)}
                 aria-label={t("fit-to-markers")}
@@ -1733,16 +1752,14 @@ export const MapView = () => {
               >
                 <LocateFixed />
               </Button>
-              {moves && (
-                <FamilyMovesLegend moves={moves} since={movesSince} t={t} />
-              )}
             </div>
           )}
-
-          {/* The time slider floats over the map and stays mounted even when
-              sliding back empties it, so the slider itself never disappears. */}
+          {moves && !mapEmpty && (
+            <FamilyMovesLegend moves={moves} since={movesSince} t={t} />
+          )}
+          {/* Keep playback mounted even when sliding back empties the map. */}
           {timeSliderAvailable && asOfYear !== null && (
-            <div className="absolute inset-x-3 bottom-7 z-[500] flex items-center gap-3 rounded-xl border bg-card/95 px-2.5 py-2 shadow-md backdrop-blur">
+            <div className="flex shrink-0 items-center gap-3 border-t bg-card px-3 py-2.5">
               <Button
                 size="icon-sm"
                 className="shrink-0"

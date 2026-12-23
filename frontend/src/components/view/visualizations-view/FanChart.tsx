@@ -1,6 +1,8 @@
 import { arc } from "d3-shape";
-import { useMemo, useState } from "react";
+import { Minus, Plus, Scan } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
   useCitationsEnabled,
@@ -15,21 +17,17 @@ import { BranchLegend } from "./BranchLegend";
 import { branchColor, NEUTRAL_COLOR, SLOT_COLORS, tint } from "./chartColors";
 import { ChartFrame, ChartOptions, LegendItem } from "./ChartFrame";
 import { useChartTooltip } from "./ChartTooltip";
+import { fanLabel } from "./fanLabels";
 import type { ChartProps } from "./types";
-import { useChartWidth } from "./useChartWidth";
+import { useChartSize } from "./useChartSize";
 import { usePersonMark } from "./usePersonMark";
 
 type FanColoring = "branch" | "country" | "age" | "evidence";
 
-const FONT_SIZE = 13;
-const LINE_HEIGHT = 15;
-// Manrope's average letter is a little over half as wide as it is tall.
-const textWidth = (text: string) => text.length * FONT_SIZE * 0.56;
-
 const MAX_COUNTRIES = SLOT_COLORS.length;
 /** Birth date, birthplace and birth name: what every ancestor should have. */
 const KEY_FACTS = ["date_of_birth", "birthplace", "last_name"] as const;
-const ageTint = (age: number) => Math.max(4, Math.min(80, (age - 20) * 0.75));
+const ageTint = (age: number) => Math.max(4, Math.min(56, (age - 20) * 0.7));
 const evidenceTint = (facts: number) => 7 + facts * 16;
 
 const cellArc = arc<FanCell & { inner: number; outer: number }>()
@@ -41,58 +39,6 @@ const cellArc = arc<FanCell & { inner: number; outer: number }>()
   .cornerRadius(4);
 const cellPath = (cell: FanCell & { inner: number; outer: number }) =>
   cellArc(cell) ?? undefined;
-
-/**
- * The names and years that fit into a cell, and which way they run: along the
- * ring while it is wide enough, outwards once the cells get narrow.
- */
-function cellText(
-  cell: FanCell,
-  person: GraphPerson | null,
-  radius: number,
-  ringWidth: number,
-) {
-  const along = radius * (cell.endAngle - cell.startAngle);
-  const outwards = cell.ring > 0 && along < ringWidth * 0.95;
-  const room = outwards ? ringWidth - 10 : along - 12;
-  const across = outwards ? along : ringWidth;
-  if (across < FONT_SIZE + 2) return null;
-
-  let lines: string[];
-  if (!person) lines = ["?"];
-  else {
-    const first = person.member.firstName;
-    // Ancestors go by the name they were born with, as in any pedigree.
-    const last = person.birthSurname;
-    const born = person.birth === null ? "" : `${Math.floor(person.birth)}`;
-    const died =
-      person.endKind === "died" ? `${Math.floor(person.end!)}` : undefined;
-    const years = died ? `${born}–${died}` : born && `* ${born}`;
-    if (cell.ring === 0) lines = [first || last];
-    else if (outwards) {
-      const full = [first, last].filter(Boolean).join(" ");
-      if (textWidth(full) <= room) {
-        lines = across > 34 ? [full, years] : [full];
-      } else lines = across > 32 ? [first, last] : [first || last];
-    } else {
-      lines = across > 52 ? [first, last, years] : [first, last];
-    }
-  }
-  lines = lines.filter(Boolean);
-  const available = cell.ring === 0 ? ringWidth * 1.6 : room;
-  if (lines.some((line) => textWidth(line) > available)) return null;
-
-  const angle = (cell.startAngle + cell.endAngle) / 2;
-  const degrees = (angle * 180) / Math.PI;
-  const rotation =
-    cell.ring === 0 ? 0 : outwards ? degrees + (angle < 0 ? 90 : -90) : degrees;
-  return {
-    lines,
-    x: Math.sin(angle) * radius,
-    y: -Math.cos(angle) * radius,
-    rotation,
-  };
-}
 
 /** The country a geocoded place is in: the last part of its full name. */
 const countryOf = (displayName: string | null | undefined) =>
@@ -108,15 +54,14 @@ export function FanChart({
   const { t } = useTranslation(undefined, {
     keyPrefix: "visualizations-view",
   });
-  const { ref, width, compact } = useChartWidth<HTMLDivElement>();
+  const { ref, width, height: available } = useChartSize();
   const mark = usePersonMark(onSelect);
   const tooltip = useChartTooltip();
-  const [coloring, setColoring] = useState<FanColoring>("branch");
+  const [mode, setColoring] = useState<FanColoring>("branch");
 
-  const layout = useMemo(
-    () => fanLayout(graph, focusId, compact ? 4 : 5),
-    [graph, focusId, compact],
-  );
+  const [zoom, setZoom] = useState(1);
+  const [hovered, setHovered] = useState<FanCell | null>(null);
+  const layout = useMemo(() => fanLayout(graph, focusId, 5), [graph, focusId]);
   const people = useMemo(
     () =>
       layout.cells.flatMap((cell) =>
@@ -146,6 +91,11 @@ export function FanChart({
   }, [people, coords]);
 
   const evidenceAvailable = useCitationsEnabled();
+  const coloring =
+    (mode === "country" && eventsHidden) ||
+    (mode === "evidence" && !evidenceAvailable)
+      ? "branch"
+      : mode;
   useLoadCitations(coloring === "evidence");
   const citations = useCitationStore((s) => s.citations);
   const citedFields = useMemo(() => {
@@ -160,17 +110,20 @@ export function FanChart({
     return KEY_FACTS.filter((field) => cited?.has(field)).length;
   };
 
-  const pickColoring = (next: FanColoring) => {
-    setColoring(next);
-    if (next !== "country") return;
+  useEffect(() => {
+    if (coloring !== "country" || eventsHidden) return;
     const places = people.flatMap(({ member }) => member.birthplace || []);
     if (places.length > 0) void resolveLocations(places);
-  };
+  }, [coloring, people, eventsHidden, resolveLocations]);
 
-  const fillOf = (person: GraphPerson): string => {
+  const fillOf = (person: GraphPerson, ring: number): string => {
     switch (coloring) {
       case "branch":
-        return tint(branchColor(branches.branchOf(person.id)), 30);
+        if (ring === 0) return "var(--primary)";
+        return tint(
+          branchColor(branches.branchOf(person.id)),
+          ring === 1 ? 14 : 49 - ring * 5,
+        );
       case "country": {
         const place = coords.get(person.member.birthplace ?? "");
         const slot = countries.indexOf(countryOf(place?.displayName) ?? "");
@@ -186,10 +139,37 @@ export function FanChart({
     }
   };
 
-  const height = compact ? width * 0.8 : Math.min(660, width * 0.62);
-  const radius = Math.min(width / 2 - 10, (height - 24) / 1.36);
-  const middle = Math.max(34, radius * 0.13);
+  const radius =
+    Math.max(12, Math.min(width / 2 - 6, (available - 16) / 1.36)) * zoom;
+  const height = Math.ceil(radius * 1.36 + 16);
+  const canvasWidth = Math.max(width, Math.ceil(radius * 2 + 12));
+  const middle = Math.min(
+    radius * 0.36,
+    Math.max(28, Math.min(radius * 0.2, 68)),
+  );
   const ringWidth = (radius - middle) / layout.rings;
+  const maxZoom = 3;
+  // Zoom into the middle of the pedigree, keeping native touch scrolling.
+  useLayoutEffect(() => {
+    const pane = ref.current;
+    if (!pane) return;
+    pane.scrollLeft = (canvasWidth - width) / 2;
+    pane.scrollTop = (pane.scrollHeight - pane.clientHeight) / 2;
+  }, [ref, canvasWidth, width, height, available, focusId]);
+  const active =
+    hovered && layout.cells.includes(hovered)
+      ? hovered
+      : layout.cells.find(
+          (cell) => cell.personId && cell.personId === selectedId,
+        );
+  // Each pair of adjacent cells has the same child one ring inward.
+  const inLine = (cell: FanCell) =>
+    !active ||
+    active.ring === 0 ||
+    (cell.ring <= active.ring
+      ? Math.floor(active.index / 2 ** (active.ring - cell.ring)) === cell.index
+      : Math.floor(cell.index / 2 ** (cell.ring - active.ring)) ===
+        active.index);
 
   const focus = graph.people.get(focusId)!;
   const options: { value: FanColoring; label: string }[] = [
@@ -214,13 +194,46 @@ export function FanChart({
             label={t("color-by")}
             value={coloring}
             options={options}
-            onChange={pickColoring}
+            onChange={setColoring}
           />
+          <div className="flex items-center gap-0.5 rounded-xl border bg-card p-0.5 ml-auto max-sm:mr-auto">
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              title={t("fan.zoom-out")}
+              aria-label={t("fan.zoom-out")}
+              disabled={zoom <= 1}
+              onClick={() => setZoom(zoom - 0.5)}
+            >
+              <Minus />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              title={t("fan.fit")}
+              aria-label={t("fan.fit")}
+              onClick={() => setZoom(1)}
+              className="text-xs tabular-nums"
+            >
+              <Scan />
+              {zoom * 100}%
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              title={t("fan.zoom-in")}
+              aria-label={t("fan.zoom-in")}
+              disabled={zoom >= maxZoom}
+              onClick={() => setZoom(zoom + 0.5)}
+            >
+              <Plus />
+            </Button>
+          </div>
         </>
       }
       legend={
         coloring === "branch" ? (
-          <BranchLegend graph={graph} branches={branches} tintPercent={30} />
+          <BranchLegend graph={graph} branches={branches} tintPercent={52} />
         ) : coloring === "country" ? (
           <>
             {countries.slice(0, MAX_COUNTRIES).map((country, slot) => (
@@ -269,23 +282,30 @@ export function FanChart({
         generations: layout.rings,
       })}
     >
-      <div ref={ref}>
+      <div
+        ref={ref}
+        className={
+          zoom > 1
+            ? "ft-plot flex overflow-auto overscroll-contain rounded-xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            : "ft-plot flex"
+        }
+      >
         <svg
-          width={width}
+          width={canvasWidth}
           height={height}
-          viewBox={`0 0 ${width} ${height}`}
+          viewBox={`0 0 ${canvasWidth} ${height}`}
           role="group"
           aria-label={t("fan.title")}
-          className="block"
+          className="m-auto block shrink-0"
         >
-          <g transform={`translate(${width / 2},${radius + 12})`}>
+          <g transform={`translate(${canvasWidth / 2},${radius + 8})`}>
             {layout.cells.map((cell) => {
               const person = cell.personId
                 ? graph.people.get(cell.personId)!
                 : null;
               const outer = middle + cell.ring * ringWidth;
               const inner = outer - ringWidth;
-              const text = cellText(
+              const text = fanLabel(
                 cell,
                 person,
                 cell.ring === 0 ? 0 : (inner + outer) / 2,
@@ -303,39 +323,77 @@ export function FanChart({
                 cell.ring === 0 ? (
                   <circle
                     r={middle - 3}
-                    fill={fillOf(person!)}
-                    stroke="var(--border)"
+                    fill={fillOf(person!, 0)}
+                    stroke="var(--card)"
+                    strokeWidth={2}
                   />
                 ) : (
                   <path
                     d={cellPath({ ...cell, inner, outer })}
-                    fill={person ? fillOf(person) : "transparent"}
+                    fill={person ? fillOf(person, cell.ring) : "var(--muted)"}
+                    fillOpacity={person ? 1 : 0.35}
                     // Rings share a colour more often than not, so a line in
                     // the card's colour keeps them apart.
                     stroke={person ? "var(--card)" : "var(--muted-foreground)"}
                     strokeWidth={person ? 1.5 : 1}
-                    strokeOpacity={person ? 1 : 0.6}
+                    strokeOpacity={person ? 1 : 0.45}
                     strokeDasharray={person ? undefined : "3 4"}
                   />
                 );
+              const note =
+                person &&
+                coloring === "age" &&
+                person.birth !== null &&
+                person.endKind === "died"
+                  ? t("years", {
+                      count: Math.floor(person.end! - person.birth),
+                    })
+                  : person && coloring === "country"
+                    ? (countryOf(
+                        coords.get(person.member.birthplace ?? "")?.displayName,
+                      ) ?? t("fan.unknown-country"))
+                    : person && coloring === "evidence"
+                      ? t("fan.facts", { count: citedFacts(person) })
+                      : null;
               return (
                 <g
                   key={`${cell.ring}-${cell.index}`}
                   {...(person
-                    ? mark(person)
+                    ? mark(person, note)
                     : {
                         onPointerMove: (event) => tooltip.show(event, missing),
-                        onPointerLeave: tooltip.hide,
                       })}
+                  opacity={inLine(cell) ? 1 : 0.42}
+                  onPointerEnter={() => setHovered(cell)}
+                  onPointerLeave={() => {
+                    setHovered(null);
+                    tooltip.hide();
+                  }}
                 >
                   {shape}
+                  {person && coloring === "branch" && cell.ring > 0 && (
+                    <path
+                      d={cellPath({
+                        ...cell,
+                        inner: outer - 3.5,
+                        outer: outer - 1,
+                      })}
+                      fill={branchColor(branches.branchOf(person.id))}
+                      opacity={0.75}
+                      pointerEvents="none"
+                    />
+                  )}
                   {text && (
                     <text
                       transform={`translate(${text.x},${text.y}) rotate(${text.rotation})`}
                       textAnchor="middle"
-                      fontSize={FONT_SIZE}
+                      fontSize={text.size}
                       className={
-                        person ? "fill-foreground" : "fill-muted-foreground"
+                        !person
+                          ? "fill-muted-foreground"
+                          : coloring === "branch" && cell.ring === 0
+                            ? "fill-primary-foreground"
+                            : "fill-foreground"
                       }
                       pointerEvents="none"
                     >
@@ -344,10 +402,14 @@ export function FanChart({
                           key={i}
                           x={0}
                           y={
-                            (i - (text.lines.length - 1) / 2) * LINE_HEIGHT +
-                            4.5
+                            (i - (text.lines.length - 1) / 2) *
+                              text.lineHeight +
+                            text.size * 0.34
                           }
-                          fontWeight={/\d{4}/.test(line) ? 450 : 650}
+                          fontWeight={/\d{4}/.test(line) ? 500 : 700}
+                          fontSize={
+                            /\d{4}/.test(line) ? text.size * 0.88 : text.size
+                          }
                         >
                           {line}
                         </tspan>

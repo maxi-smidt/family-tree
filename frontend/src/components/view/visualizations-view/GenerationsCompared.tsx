@@ -6,37 +6,13 @@ import {
 } from "@/lib/family-graph/generationStats";
 import { linearScale, niceTicks } from "@/lib/family-graph/scales";
 import { ChartFrame, ChartOptions } from "./ChartFrame";
+import { dotPlot } from "./dotPlot";
 import type { ChartProps } from "./types";
-import { useChartWidth } from "./useChartWidth";
+import { useChartPages } from "./useChartPages";
+import { useChartSize } from "./useChartSize";
 import { usePersonMark } from "./usePersonMark";
 
-const ROW_HEIGHT = 104;
-const AXIS_HEIGHT = 32;
-/** Dots may stack this far from the row's middle. */
-const MAX_STACK = 30;
-/** Room for one dot, roomiest first. Large families get smaller dots. */
-const DOT_SIZES = [12, 9, 7, 5];
-
-/**
- * Moves dots that would cover each other up and down, nearest first. `null`
- * when they don't all fit into the row at this size.
- */
-function stackDots(xs: number[], size: number): number[] | null {
-  const step = size / 2;
-  const steps = Math.floor(MAX_STACK / step) * 2;
-  const placed: { x: number; y: number }[] = [];
-  for (const x of xs) {
-    const y = Array.from(
-      { length: steps + 1 },
-      (_, i) => (i % 2 === 1 ? 1 : -1) * Math.ceil(i / 2) * step,
-    ).find((y) =>
-      placed.every((dot) => Math.hypot(dot.x - x, dot.y - y) >= size),
-    );
-    if (y === undefined) return null;
-    placed.push({ x, y });
-  }
-  return placed.map(({ y }) => y);
-}
+const AXIS_HEIGHT = 34;
 
 export function GenerationsCompared({
   graph,
@@ -47,7 +23,7 @@ export function GenerationsCompared({
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: "visualizations-view",
   });
-  const { ref, width, compact } = useChartWidth<HTMLDivElement>();
+  const { ref, width, height: available, compact } = useChartSize();
   const mark = usePersonMark(onSelect);
   const [measure, setMeasure] = useState<GenerationMeasure>("age-at-death");
   const rows = useMemo(
@@ -56,17 +32,48 @@ export function GenerationsCompared({
   );
 
   const values = rows.flatMap((row) => row.values.map((v) => v.value));
-  const labelWidth = compact ? 96 : 170;
-  const min = measure === "age-at-first-child" ? Math.min(15, ...values) : 0;
-  const max = Math.max(...values, 1) + (measure === "children" ? 0.5 : 3);
-  const x = linearScale([min, max], [labelWidth, width - 24]);
-  const ticks = niceTicks(min, max, compact ? 5 : 10);
-  const columns = rows.map((row) => row.values.map(({ value }) => x(value)));
-  const dotSize =
-    DOT_SIZES.find((size) => columns.every((xs) => stackDots(xs, size))) ??
-    DOT_SIZES[DOT_SIZES.length - 1];
-  const dotRadius = dotSize / 2 - 0.5;
-  const height = rows.length * ROW_HEIGHT + AXIS_HEIGHT + 10;
+  const pad = measure === "children" ? 1 : 4;
+  const min = Math.max(0, (values.length ? Math.min(...values) : 0) - pad);
+  const max = Math.max(...values, 1) + pad;
+  const left = compact ? 91 : 165;
+  const right = width - (compact ? 69 : 110);
+  const x = linearScale([min, max], [left, right]);
+  const ticks = niceTicks(
+    min,
+    max,
+    Math.max(3, Math.floor((right - left) / (compact ? 36 : 58))),
+  );
+  const page = useChartPages(
+    rows.length,
+    available - AXIS_HEIGHT,
+    62,
+    `${focusId}:${measure}`,
+  );
+  const height = AXIS_HEIGHT + page.height;
+  const visible = rows.slice(page.start, page.end).map((row) => {
+    const xs = row.values.map(({ value }) => x(value));
+    return { ...dotPlot(xs), row, xs };
+  });
+  // Spend extra height on stacks of coincident values while reserving
+  // enough room in every row for its generation label and sample size.
+  const base = Math.min(62, page.height / Math.max(1, visible.length));
+  const space = page.height - base * visible.length;
+  const weight = visible.reduce((sum, row) => sum + row.height - base, 0);
+  let top = AXIS_HEIGHT;
+  const plots = visible.map((plot) => {
+    const h = base + (space * (plot.height - base)) / weight;
+    const y = top + h / 2;
+    top += h;
+    const scale = Math.min(1, Math.max(1, h - 4) / plot.height);
+    return {
+      ...plot,
+      y,
+      height: h,
+      radius: plot.radius * scale,
+      offsets: plot.offsets.map((v) => v * scale),
+    };
+  });
+  const medianX = width - (compact ? 25 : 42);
   const unit = (value: number) =>
     measure === "children"
       ? t("children", { count: value })
@@ -122,112 +129,158 @@ export function GenerationsCompared({
             : t("generations.note-children")
       }
     >
-      <div ref={ref}>
+      <div ref={ref} className="ft-plot">
         {rows.length === 0 ? (
-          <p className="py-16 text-center text-sm text-muted-foreground">
+          <p className="grid h-full place-items-center text-center text-sm text-muted-foreground">
             {t("generations.empty")}
           </p>
         ) : (
-          <svg
-            width={width}
-            height={height}
-            role="group"
-            aria-label={t("generations.title")}
-            className="block"
-          >
-            {ticks.map((tick) => (
-              <g key={tick}>
-                <line
-                  x1={x(tick)}
-                  x2={x(tick)}
-                  y1={10}
-                  y2={height - AXIS_HEIGHT}
-                  className="stroke-border"
-                />
-                <text
-                  x={x(tick)}
-                  y={height - 12}
-                  textAnchor="middle"
-                  fontSize={13}
-                  className="fill-muted-foreground tabular-nums"
-                >
-                  {tick}
+          <>
+            <svg
+              width={width}
+              height={height}
+              role="group"
+              aria-label={t("generations.title")}
+              className="block"
+            >
+              <g
+                fontSize={12}
+                fontWeight={650}
+                className="fill-muted-foreground tabular-nums"
+                textAnchor="middle"
+              >
+                <text x={medianX} y={20}>
+                  {t("generations.median")}
                 </text>
-              </g>
-            ))}
-            {rows.map((row, i) => {
-              const y = 10 + (i + 0.5) * ROW_HEIGHT;
-              const xs = columns[i];
-              const offsets = stackDots(xs, dotSize);
-              const born =
-                row.bornFrom === null
-                  ? ""
-                  : row.bornFrom === row.bornTo
-                    ? `${row.bornFrom}`
-                    : `${row.bornFrom}–${row.bornTo}`;
-              return (
-                <g key={row.number}>
-                  <text
-                    y={y - 2}
-                    fontSize={compact ? 13 : 15}
-                    fontWeight={700}
-                    className="fill-foreground"
-                  >
-                    {compact
-                      ? t("generations.row-short", { number: row.number })
-                      : t("generations.row", { number: row.number })}
-                  </text>
-                  {born && (
-                    <text
-                      y={y + 16}
-                      fontSize={compact ? 12 : 13}
-                      className="fill-muted-foreground tabular-nums"
-                    >
-                      {compact ? born : t("born-years", { years: born })}
+                {ticks.map((tick) => (
+                  <g key={tick}>
+                    <text x={x(tick)} y={20}>
+                      {tick}
                     </text>
-                  )}
-                  <line
-                    x1={x(row.median)}
-                    x2={x(row.median)}
-                    y1={y - 38}
-                    y2={y + 38}
-                    className="stroke-foreground"
-                    strokeWidth={2.5}
-                  />
-                  {row.values.map(({ person, value }, dot) => (
-                    <g key={person.id} {...mark(person, unit(value))}>
-                      <circle
-                        cx={xs[dot]}
-                        cy={y + (offsets?.[dot] ?? 0)}
-                        r={
-                          person.id === selectedId ? dotRadius + 2.5 : dotRadius
-                        }
-                        className={
-                          person.id === selectedId
-                            ? "fill-foreground stroke-card"
-                            : "fill-primary stroke-card"
-                        }
-                        strokeWidth={1.5}
+                    <line
+                      x1={x(tick)}
+                      x2={x(tick)}
+                      y1={AXIS_HEIGHT}
+                      y2={height}
+                      className="stroke-border"
+                      strokeDasharray="3 4"
+                    />
+                  </g>
+                ))}
+              </g>
+              {plots.map(
+                ({ row, y, height: rowHeight, xs, radius, offsets }) => {
+                  const born =
+                    row.bornFrom === null
+                      ? ""
+                      : row.bornFrom === row.bornTo
+                        ? String(row.bornFrom)
+                        : `${row.bornFrom}–${row.bornTo}`;
+                  const rowName = compact
+                    ? t("generations.row-short", { number: row.number })
+                    : t("generations.row", { number: row.number });
+                  const sample = t("generations.people", {
+                    count: row.values.length,
+                  });
+                  return (
+                    <g
+                      key={row.number}
+                      role="group"
+                      aria-label={`${rowName}, ${sample}, ${t("generations.median")} ${format(row.median)}`}
+                      className="group/row"
+                    >
+                      <rect
+                        x={0}
+                        y={y - rowHeight / 2}
+                        width={width}
+                        height={rowHeight}
+                        className="fill-transparent group-hover/row:fill-muted/40"
                       />
+                      <line
+                        y1={y - rowHeight / 2}
+                        y2={y - rowHeight / 2}
+                        x2={width}
+                        className="stroke-border"
+                      />
+                      <text
+                        x={2}
+                        y={y - 12}
+                        fontSize={compact ? 13 : 15}
+                        fontWeight={750}
+                        className="fill-foreground"
+                      >
+                        {rowName}
+                      </text>
+                      <g
+                        className="fill-muted-foreground tabular-nums"
+                        fontSize={compact ? 11 : 13}
+                      >
+                        {born && (
+                          <text x={2} y={y + 5}>
+                            {compact ? born : t("born-years", { years: born })}
+                          </text>
+                        )}
+                        <text x={2} y={y + (born ? 22 : 6)}>
+                          {sample}
+                        </text>
+                      </g>
+                      <line
+                        x1={xs[0]}
+                        x2={xs[xs.length - 1]}
+                        y1={y}
+                        y2={y}
+                        strokeWidth={4}
+                        className="stroke-primary/20"
+                      />
+                      <line
+                        x1={x(row.median)}
+                        x2={x(row.median)}
+                        y1={y - rowHeight / 2 + 12}
+                        y2={y + rowHeight / 2 - 12}
+                        className="stroke-foreground"
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                      />
+                      <rect
+                        x={medianX - 23}
+                        y={y - 15}
+                        width={46}
+                        height={30}
+                        rx={8}
+                        className="fill-primary-soft"
+                      />
+                      <text
+                        x={medianX}
+                        y={y + 5}
+                        textAnchor="middle"
+                        fontSize={14}
+                        fontWeight={800}
+                        className="fill-primary tabular-nums"
+                      >
+                        {format(row.median)}
+                      </text>
+                      {row.values.map(({ person, value }, dot) => (
+                        <g key={person.id} {...mark(person, unit(value))}>
+                          <circle
+                            cx={xs[dot]}
+                            cy={y + offsets[dot]}
+                            r={radius}
+                            className={
+                              person.id === selectedId
+                                ? "fill-foreground stroke-foreground"
+                                : "fill-primary stroke-card hover:fill-viz-b"
+                            }
+                            strokeWidth={Math.min(1.3, radius * 0.35)}
+                          />
+                        </g>
+                      ))}
                     </g>
-                  ))}
-                  <text
-                    x={x(row.median)}
-                    y={y - 42}
-                    textAnchor="middle"
-                    fontSize={14}
-                    fontWeight={750}
-                    className="fill-foreground stroke-card tabular-nums"
-                    strokeWidth={4}
-                    paintOrder="stroke"
-                    pointerEvents="none"
-                  >
-                    {format(row.median)}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+                  );
+                },
+              )}
+            </svg>
+            {page.controls}
+          </>
         )}
       </div>
     </ChartFrame>

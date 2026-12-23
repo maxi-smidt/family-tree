@@ -60,13 +60,14 @@ export function drawLife(
   const compact = width < 640;
   const plotWidth = width - AXIS_WIDTH - MARGIN;
   const perYear = whole
-    ? (height - 150) / (story.end - story.start)
+    ? Math.max(1, height - Math.min(150, height * 0.4)) /
+      (story.end - story.start)
     : compact
       ? 30
       : 36;
   // Early on the moment sits low, then holds its place as time moves on.
   const bottom = height - 34 - (year - story.start) * perYear;
-  const nowY = whole ? bottom : Math.max(height * 0.34, bottom);
+  const nowY = whole ? bottom : Math.max(Math.min(140, height * 0.3), bottom);
   const yOf = (at: number) => nowY + (year - at) * perYear;
   const oldest = Math.max(story.start, year - (height - nowY) / perYear);
 
@@ -104,7 +105,7 @@ export function drawLife(
   drawTimeAxis(context, story, view, { yOf, nowY, oldest, perYear });
 
   const visible = story.lines.filter(
-    (line) => line.start < year && line.end > oldest,
+    (line) => line.start <= year && line.end >= oldest,
   );
   const step = Math.max(LIFE_STEP / 2, 2 / perYear);
   const trace = (line: LifeLine, from: number, to: number) => {
@@ -236,7 +237,7 @@ function drawTimeAxis(
   const every = whole ? (perYear * 5 > 22 ? 5 : 10) : perYear < 32 ? 2 : 1;
   const labelEvery = whole ? every : every === 2 ? 4 : 5;
   for (let at = Math.ceil(oldest / every) * every; yOf(at) > 8; at += every) {
-    if (at > story.end + 30) break;
+    if (at > story.end) break;
     const y = yOf(at);
     const labelled = at % labelEvery === 0;
     const ahead = at > year;
@@ -399,7 +400,7 @@ interface Head {
 function drawHeads(
   context: CanvasRenderingContext2D,
   story: LifeStory,
-  { width, year, colors, kinOf, coupleKinOf }: LifeView,
+  view: LifeView,
   {
     visible,
     xOf,
@@ -410,6 +411,7 @@ function drawHeads(
     nowY: number;
   },
 ): Head[] {
+  const { width, year, colors, kinOf, coupleKinOf } = view;
   const compact = width < 640;
   const isFocus = (line: LifeLine) => line.person === story.focus;
   const present = visible.filter((line) => line.end >= year);
@@ -425,9 +427,17 @@ function drawHeads(
     const middle = lines.reduce((sum, own) => sum + xOf(own, year), 0);
     groups.push({ lines, x: middle / lines.length });
   }
-  groups.sort((a, b) => a.x - b.x);
 
-  const rowEnds: number[] = [];
+  // Reserve space for the focus and selection first. Each row tracks the
+  // occupied spans so that priority need not follow left-to-right order.
+  const rank = ({ lines }: (typeof groups)[number]) =>
+    lines.some(isFocus)
+      ? 0
+      : lines.some((line) => line.person.id === view.selectedId)
+        ? 1
+        : 2;
+  groups.sort((a, b) => rank(a) - rank(b) || a.x - b.x);
+  const occupied: { left: number; right: number; level: number }[] = [];
   const heads: Head[] = [];
   for (const { lines, x: anchor } of groups) {
     const elders = lines.filter((line) => line.role === "elder");
@@ -448,10 +458,17 @@ function drawHeads(
       Math.max(...text.map((row) => context.measureText(row).width)) / 2 + 5;
     const x = Math.max(AXIS_WIDTH + half, Math.min(width - half - 2, anchor));
     let level = 0;
-    while (rowEnds[level] !== undefined && rowEnds[level] > x - half) level++;
-    rowEnds[level] = x + half;
+    while (
+      occupied.some(
+        (box) =>
+          box.level === level && box.right > x - half && box.left < x + half,
+      )
+    )
+      level++;
     const y = nowY - 16 - level * (compact ? 36 : 54);
-    if (level > 0) {
+    const fits = y - text.length * 16 >= 0;
+    if (fits) occupied.push({ level, left: x - half, right: x + half });
+    if (fits && (level > 0 || Math.abs(x - anchor) > 6)) {
       context.strokeStyle = colors.muted;
       context.globalAlpha = 0.5;
       context.lineWidth = 1;
@@ -461,19 +478,20 @@ function drawHeads(
       context.stroke();
       context.globalAlpha = 1;
     }
-    text.forEach((row, i) => {
-      const isKin = showKin && i === 0;
-      const line = isKin ? null : lines[i - (showKin ? 1 : 0)];
-      drawLabel(
-        context,
-        row,
-        x,
-        y - (text.length - 1 - i) * 16,
-        isKin ? colors.muted : colors.text,
-        colors.card,
-        isKin ? 500 : line && isFocus(line) ? 800 : 650,
-      );
-    });
+    if (fits)
+      text.forEach((row, i) => {
+        const isKin = showKin && i === 0;
+        const line = isKin ? null : lines[i - (showKin ? 1 : 0)];
+        drawLabel(
+          context,
+          row,
+          x,
+          y - (text.length - 1 - i) * 16,
+          isKin ? colors.muted : colors.text,
+          colors.card,
+          isKin ? 500 : line && isFocus(line) ? 800 : 650,
+        );
+      });
     for (const line of lines) {
       context.fillStyle = colors.roles[line.role];
       context.strokeStyle = colors.card;
@@ -483,14 +501,15 @@ function drawHeads(
       context.fill();
       context.stroke();
     }
-    heads.push({
-      x0: x - half,
-      x1: x + half,
-      y0: y - text.length * 16 + 4,
-      y1: y + 4,
-      rows: text.length,
-      lines,
-    });
+    if (fits)
+      heads.push({
+        x0: x - half,
+        x1: x + half,
+        y0: y - text.length * 16 + 4,
+        y1: y + 4,
+        rows: text.length,
+        lines,
+      });
   }
   return heads;
 }

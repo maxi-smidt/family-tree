@@ -1,14 +1,8 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ComponentType,
-} from "react";
+import { useCallback, useMemo, useState, type ComponentType } from "react";
 import {
   AudioLines,
-  Fan,
+  ChartPie,
+  Crosshair,
   Orbit,
   ScatterChart,
   Sparkles,
@@ -57,7 +51,7 @@ const CHARTS: Record<
   VisualizationChart,
   { icon: LucideIcon; component: ComponentType<ChartProps> }
 > = {
-  fan: { icon: Fan, component: FanChart },
+  fan: { icon: ChartPie, component: FanChart },
   river: { icon: Spline, component: FamilyRiver },
   life: { icon: AudioLines, component: OneLife },
   surnames: { icon: Waves, component: SurnameStreams },
@@ -81,14 +75,6 @@ export const VisualizationsView = () => {
   const { chart, focusId, setChart, setFocusId } = useVisualizationStore();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detailsId, setDetailsId] = useState<string | null>(null);
-
-  // On a phone the charts scroll sideways, which can hide the open one.
-  const chartsRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    chartsRef.current
-      ?.querySelector('[data-state="on"]')
-      ?.scrollIntoView({ block: "nearest", inline: "center" });
-  }, [chart]);
 
   // Couples get their dates from marriage events.
   useDeferredStoreLoad(eventsInitialized, refreshEvents);
@@ -131,44 +117,56 @@ export const VisualizationsView = () => {
       subtitle={
         selectedTree ? t("subtitle", { name: selectedTree.name }) : undefined
       }
+      toolbarClassName="ft-chart-toolbar mb-2 @container"
+      contentClassName="overflow-visible"
       toolbar={
         focus && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
             <ToggleGroup
-              ref={chartsRef}
               type="single"
               variant="chip"
               size="sm"
-              spacing={2}
+              spacing={1}
               value={chart}
               onValueChange={(next) =>
                 next && setChart(next as VisualizationChart)
               }
               aria-label={t("choose-chart")}
-              className="max-w-full max-sm:w-full max-sm:overflow-x-auto max-sm:pb-1 sm:flex-wrap"
+              className="w-full max-w-full justify-between @lg:w-fit @lg:justify-start"
             >
               {VISUALIZATION_CHARTS.map((id) => {
                 const Icon = CHARTS[id].icon;
                 return (
-                  <ToggleGroupItem key={id} value={id}>
+                  <ToggleGroupItem
+                    key={id}
+                    value={id}
+                    aria-label={names[id]}
+                    title={names[id]}
+                    className="group/tab h-9 min-w-0 gap-1.5 rounded-lg border-transparent bg-transparent px-1 @xs:px-1.5 text-[13px] font-semibold @min-[960px]:px-2 hover:border-transparent hover:bg-accent data-[state=on]:border-transparent data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+                  >
                     <Icon aria-hidden="true" />
-                    {names[id]}
+                    <span className="hidden group-data-[state=on]/tab:inline @min-[960px]:inline">
+                      {names[id]}
+                    </span>
                   </ToggleGroupItem>
                 );
               })}
             </ToggleGroup>
-            <div className="hidden flex-1 lg:block" />
             {/* Surname streams are about everyone, not about one person. */}
             {chart !== "surnames" && (
-              <div className="flex items-center gap-2 max-sm:w-full">
-                <span className="shrink-0 text-sm text-muted-foreground">
+              <div className="flex w-full items-center gap-2 @lg:w-auto">
+                <span className="shrink-0 text-sm text-muted-foreground @lg:@max-2xl:sr-only">
                   {t("focus-person")}
                 </span>
-                <div className="w-56 max-sm:flex-1">
+                <div className="min-w-0 flex-1 @lg:w-40 @lg:flex-none @5xl:w-52">
                   <MemberPicker
+                    icon={<Crosshair className="size-4 text-primary" />}
                     members={members}
                     value={focus}
-                    onChange={setFocusId}
+                    onChange={(id) => {
+                      setSelectedId(null);
+                      setFocusId(id);
+                    }}
                     placeholder={t("focus-person")}
                     noResultsText={t("no-person")}
                   />
@@ -190,7 +188,7 @@ export const VisualizationsView = () => {
           </EmptyHeader>
         </Empty>
       ) : (
-        <ChartTooltipProvider>
+        <ChartTooltipProvider key={chart}>
           <Chart
             graph={graph}
             focusId={focus}

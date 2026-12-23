@@ -84,37 +84,41 @@ export function settleGalaxy(
   width: number,
   height: number,
 ): { simulation: Simulation<GalaxyStar, undefined>; scale: number } {
-  // Drawn for about a hundred people; larger families get a finer scale.
-  const crowding = Math.max(1, Math.sqrt(stars.length / 140));
-  const scale = Math.min(1.15, width / 1150, height / 620) / crowding;
+  // Keep the dots legible on a phone. For small trees spend the spare
+  // space on longer links, rather than clustering everyone in the centre.
+  const room = Math.sqrt((width * height) / Math.max(4, stars.length));
+  const scale = Math.min(1.45, Math.max(0.52, room / 75));
+  const spacing = Math.min(165, room * 0.6, Math.min(width, height) * 0.24);
   const at = (star: GalaxyStar): [number, number] => {
     const [cx, cy] = CORNERS[star.branch];
     return [cx * width, cy * height];
   };
   stars.forEach((star, i) => {
     const [cx, cy] = at(star);
-    star.x = cx + (i % 7) * 4;
-    star.y = cy + (i % 5) * 4;
+    const angle = i * 2.4;
+    star.x = cx + Math.cos(angle) * spacing * 0.5;
+    star.y = cy + Math.sin(angle) * spacing * 0.5;
+    star.vx = star.vy = 0;
   });
   const simulation = forceSimulation(stars)
     .force(
       "links",
       forceLink<GalaxyStar, GalaxyLink>(links)
-        .distance((link) => (link.couple ? 20 : 36) * scale)
-        .strength(0.55),
+        .distance((link) => (link.couple ? 0.72 : 1) * spacing)
+        .strength(0.32),
     )
     .force(
       "charge",
       forceManyBody()
-        .strength(-75 * scale)
-        .distanceMax(260 * scale),
+        .strength(-0.042 * spacing * spacing)
+        .distanceMax(Math.max(100, spacing * 3)),
     )
     .force(
       "collide",
-      forceCollide<GalaxyStar>((star) => star.radius * scale + 3),
+      forceCollide<GalaxyStar>((star) => star.radius * scale + 4),
     )
-    .force("x", forceX<GalaxyStar>((star) => at(star)[0]).strength(0.06))
-    .force("y", forceY<GalaxyStar>((star) => at(star)[1]).strength(0.11))
+    .force("x", forceX<GalaxyStar>((star) => at(star)[0]).strength(0.085))
+    .force("y", forceY<GalaxyStar>((star) => at(star)[1]).strength(0.13))
     .stop();
   const started = performance.now();
   for (let i = 0; i < WARMUP_TICKS; i++) {

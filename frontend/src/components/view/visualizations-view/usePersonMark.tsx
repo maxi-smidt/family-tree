@@ -1,4 +1,9 @@
-import { useCallback, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useCallback,
+  type FocusEvent,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { GraphPerson } from "@/lib/family-graph/familyGraph";
 import { getYear } from "@/utils/dateUtils";
@@ -62,13 +67,24 @@ export function usePersonMark(onSelect: (id: string) => void) {
       "aria-label": note ? `${person.name}, ${note}` : person.name,
       className:
         "cursor-pointer outline-none focus-visible:[filter:drop-shadow(0_0_2px_var(--ring))_drop-shadow(0_0_2px_var(--ring))]",
+      onFocus: (event: FocusEvent<SVGElement>) => {
+        if (!event.currentTarget.matches(":focus-visible")) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        tooltip.show(
+          { clientX: box.left + box.width / 2, clientY: box.top },
+          <PersonTooltip person={person} note={note} />,
+        );
+      },
+      onBlur: tooltip.hide,
       onClick: () => {
         tooltip.hide();
         onSelect(person.id);
       },
       onKeyDown: (event: KeyboardEvent) => {
+        if (event.key === "Escape") tooltip.hide();
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
+        tooltip.hide();
         onSelect(person.id);
       },
       onPointerMove: (event: PointerEvent) =>
