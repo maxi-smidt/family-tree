@@ -1,6 +1,6 @@
 """Shared read-side helpers for member routes.
 
-Covers the public-vs-authenticated visibility rule and tree-scoped member
+Covers public member projections and tree-scoped member
 lookup used across the member, subtree and link routers.
 """
 
@@ -8,9 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
 from app.models import Member, Workspace
-from app.models.user import User
 from app.schemas.family import PublicMemberOut
-from app.services.workspace_roles import role_for
 
 PUBLIC_MEMBER_COLUMNS = (
     Member.id,
@@ -29,11 +27,6 @@ PUBLIC_MEMBER_COLUMNS = (
     Member.position_x,
     Member.position_y,
 )
-
-
-def public_only(db: Session, tree: Workspace, user: User | None) -> bool:
-    """Whether *user* may only see the public member surface for *tree*."""
-    return user is None or (not user.is_admin and role_for(db, tree, user) is None)
 
 
 def public_member_payloads(rows: list) -> list[dict]:

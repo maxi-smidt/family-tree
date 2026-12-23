@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 from sqlalchemy.orm import Session
 
+from app.db.base import utcnow_iso
 from app.models.content import GeocodeCache
 from app.schemas.content import GeocodeCandidate, GeocodeOut
 from app.services.unit_of_work import UnitOfWork
@@ -28,10 +29,6 @@ class GeocodeUnavailableError(Exception):
 
 def _normalize(location: str) -> str:
     return " ".join(location.lower().split())
-
-
-def _now_iso() -> str:
-    return datetime.now(UTC).isoformat()
 
 
 def _lookup_cached(db: Session, queries: list[str]) -> dict[str, GeocodeCache]:
@@ -117,7 +114,7 @@ def resolve_batch(db: Session, locations: list[str]) -> list[GeocodeOut]:
                     display_name=display_name,
                     resolved=True,
                     manual=False,
-                    updated_at=_now_iso(),
+                    updated_at=utcnow_iso(),
                 )
             else:
                 row = GeocodeCache(
@@ -127,7 +124,7 @@ def resolve_batch(db: Session, locations: list[str]) -> list[GeocodeOut]:
                     display_name=None,
                     resolved=False,
                     manual=False,
-                    updated_at=_now_iso(),
+                    updated_at=utcnow_iso(),
                 )
             db.merge(row)
             cached[query] = row
@@ -190,7 +187,7 @@ def set_override(
         display_name=display_name,
         resolved=True,
         manual=True,
-        updated_at=_now_iso(),
+        updated_at=utcnow_iso(),
     )
     with UnitOfWork(db):
         db.merge(row)

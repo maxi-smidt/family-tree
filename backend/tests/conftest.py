@@ -143,6 +143,23 @@ def headers(owner) -> dict[str, str]:
 API = settings.API_PREFIX
 
 
+def count_queries(db, fn, *args, **kwargs):
+    """Run a callable and return its result and SQL statement count."""
+    count = 0
+    engine = db.get_bind()
+
+    def _before(conn, cursor, statement, parameters, context, executemany):
+        nonlocal count
+        count += 1
+
+    event.listen(engine, "before_cursor_execute", _before)
+    try:
+        result = fn(*args, **kwargs)
+    finally:
+        event.remove(engine, "before_cursor_execute", _before)
+    return result, count
+
+
 def make_user(
     db: Session,
     username: str = "alice",

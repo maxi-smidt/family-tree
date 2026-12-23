@@ -58,8 +58,7 @@ class WorkspaceAccessContext:
     principal: str  # a user id, or PUBLIC_PRINCIPAL
     is_owner_or_admin: bool
     grants: tuple[Grant, ...] = field(default_factory=tuple)
-    # Reached through the tree's public link only: reading is not narrowed to
-    # sections, but the caller is no member of the tree.
+    # Public links expose a reduced member surface, even for signed-in visitors.
     via_public: bool = False
 
     @property
@@ -71,16 +70,23 @@ class WorkspaceAccessContext:
     def scoped_section_ids(self) -> frozenset[str]:
         """Every section named by one of this principal's grants.
 
-        Meaningless (and unused) once ``unrestricted`` is true — a
-        workspace-wide grant already implies every section.
+        A section grant may still allow areas hidden by a workspace grant.
         """
         return frozenset(g.section_id for g in self.grants if g.section_id is not None)
 
-    def visible_section_ids(self) -> frozenset[str] | None:
-        """``None`` means every section (and unassigned content) is visible."""
-        if self.unrestricted:
+    def visible_section_ids(self, *, domain: str | None = None) -> frozenset[str] | None:
+        """Sections visible in this area, or None for unrestricted visibility."""
+        if domain is None or self.is_owner_or_admin:
+            return None if self.unrestricted else self.scoped_section_ids
+        workspace_grant = self.grant_for(None)
+        if workspace_grant is not None and domain not in workspace_grant.restrictions:
             return None
-        return self.scoped_section_ids
+        return frozenset(
+            sid
+            for sid in self.scoped_section_ids
+            if (grant := self.grant_for(sid)) is not None
+            and domain not in grant.restrictions
+        )
 
     def require_full_workspace_read(self) -> None:
         """Authorize an operation that cannot return a section-filtered result.
@@ -125,35 +131,15 @@ class WorkspaceAccessContext:
         ``None`` means no filter is needed — the common case, and the only
         one before any section grant or domain restriction exists.
         """
-        if self.is_owner_or_admin:
-            return None
-
-        grants = list(self.grants)
-
-        def _reaches(section_id: str | None) -> bool:
-            grant = resolve_grant(grants, section_id)
-            return grant is not None and (
-                domain is None or domain not in grant.restrictions
-            )
-
-        workspace_grant = resolve_grant(grants, None)
-        if workspace_grant is not None and (
-            domain is None or domain not in workspace_grant.restrictions
-        ):
-            # The workspace-wide grant doesn't restrict this domain — it
-            # reaches every section, so nothing narrower is needed.
+        allowed_sections = self.visible_section_ids(domain=domain)
+        if allowed_sections is None:
             return None
 
         conditions = []
-        # Workspace-wide-origin content has no scoped grant governing it —
-        # only a workspace-wide one could. With none at all it falls to the
-        # base "visible to anyone with any access" rule (`can_read_scope`),
-        # domain restriction and all; with one that restricts this domain
-        # (the branch above didn't return), it stays hidden regardless of
-        # what any *scoped* grant permits.
-        if workspace_grant is None:
+        # Workspace-origin content is visible to section-only collaborators.
+        # A workspace grant hiding the area overrides this default.
+        if not self.unrestricted:
             conditions.append(ContentScope.section_id.is_(None))
-        allowed_sections = {sid for sid in self.scoped_section_ids if _reaches(sid)}
         if allowed_sections:
             conditions.append(ContentScope.section_id.in_(allowed_sections))
         if not conditions:
@@ -190,14 +176,6 @@ class WorkspaceAccessContext:
         condition = self.content_filter(content_type, id_column, domain=area)
         return [] if condition is None else [condition]
 
-    def can_read_content_record(
-        self, db: Session, content_type: ContentType, content_id: str
-    ) -> bool:
-        if self.unrestricted:
-            return True
-        scope = db.get(ContentScope, (str(content_type), content_id))
-        return self.can_read_scope(scope.section_id if scope is not None else None)
-
     # -- read: members -------------------------------------------------------
 
     def member_filter(self, *, domain: str | None = None) -> ColumnElement | None:
@@ -207,21 +185,23 @@ class WorkspaceAccessContext:
         that doesn't hide it — e.g. ``"gallery"`` for whose portraits may be
         shown (#1101).
         """
-        if domain is None or self.is_owner_or_admin:
-            if self.unrestricted:
-                return None
-            sections = self.scoped_section_ids
-        else:
-            grants = list(self.grants)
-            workspace_grant = resolve_grant(grants, None)
-            if workspace_grant is not None and domain not in workspace_grant.restrictions:
-                return None
-            sections = frozenset(
-                sid
-                for sid in self.scoped_section_ids
-                if (g := resolve_grant(grants, sid)) is not None
-                and domain not in g.restrictions
-            )
+        return self._members_in_sections(self.visible_section_ids(domain=domain))
+
+    def editable_member_filter(self) -> ColumnElement | None:
+        """Batch equivalent of can_write_member(mode="edit") for tree layout."""
+        if self.can_write_scope(None, domain="tree"):
+            return None
+        sections = frozenset(
+            sid
+            for sid in self.scoped_section_ids
+            if self.can_write_scope(sid, domain="tree")
+        )
+        return self._members_in_sections(sections)
+
+    @staticmethod
+    def _members_in_sections(sections: frozenset[str] | None) -> ColumnElement | None:
+        if sections is None:
+            return None
         if not sections:
             return Member.id.in_(())
         return Member.id.in_(
@@ -251,7 +231,7 @@ class WorkspaceAccessContext:
     def grant_for(self, section_id: str | None) -> Grant | None:
         if self.is_owner_or_admin:
             return None
-        return resolve_grant(list(self.grants), section_id)
+        return resolve_grant(self.grants, section_id)
 
     def can_write_scope(
         self, section_id: str | None, *, domain: str | None = None
@@ -389,4 +369,6 @@ def resolve_access_context(
     public_grant = Grant(
         id=f"public:{grant.id}", section_id=grant.section_id, role="viewer"
     )
-    return WorkspaceAccessContext(tree.id, principal, False, (public_grant,))
+    return WorkspaceAccessContext(
+        tree.id, principal, False, (public_grant,), via_public=True
+    )

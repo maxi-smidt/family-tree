@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
 
@@ -19,3 +21,13 @@ class FamilyTreeOrmBaseModel(BaseModel):
         populate_by_name=True,
         from_attributes=True,
     )
+
+
+def _require_name(value: str) -> str:
+    value = value.strip()
+    if not value:
+        raise ValueError("Name is required")
+    return value
+
+
+RequiredName = Annotated[str, AfterValidator(_require_name)]

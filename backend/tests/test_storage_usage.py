@@ -18,6 +18,7 @@ from app.services.media.storage import (
 )
 from app.services.media.storage_usage import (
     _media_bytes,
+    _row_bytes,
     _tree_model_bytes,
     check_full_usage_quota,
     check_media_quota,
@@ -109,6 +110,27 @@ def test_tree_bytes_grows_with_member(db: Session):
     add_member(db, tree, "m1", first_name="Alice", last_name="Smith")
     after = _tree_model_bytes(db, tree.id)
     assert after > before
+
+
+def test_tree_bytes_include_every_batch_and_only_the_requested_workspace(db, tree, owner):
+    from app.models import Member
+
+    other = make_tree(db, owner, "Other")
+    add_member(db, other, "unrelated", first_name="Elsewhere")
+    members = [
+        Member(id=f"member-{i}", workspace_id=tree.id, first_name="Éva")
+        for i in range(600)
+    ]
+    db.add_all(members)
+    db.commit()
+
+    # Compare with the original fully materialized query. Reload first so
+    # column defaults (e.g. float positions) have their persisted types.
+    db.expunge_all()
+    rows = db.query(Member).filter_by(workspace_id=tree.id).all()
+    expected = sum(_row_bytes(row) for row in rows)
+    db.expunge_all()
+    assert _tree_model_bytes(db, tree.id) == expected
 
 
 def test_tree_bytes_shrinks_after_delete(db: Session):
@@ -516,3 +538,32 @@ def test_usage_recomputes_after_tree_delete(db: Session):
     usage_after = compute_usage(db, workspace_id)
     assert usage_after["tree_bytes"] == 0
     assert usage_after["media_bytes"] == 0
+
+
+def test_media_only_quota_skips_structured_rows(db, tree, owner, monkeypatch):
+    from app.services.media import storage_usage
+
+    owner.media_quota_bytes = 1024
+    owner.tree_quota_bytes = 0
+    monkeypatch.setattr(
+        storage_usage,
+        "_tree_model_bytes_for_tree_ids",
+        lambda *_: pytest.fail("Media checks must not scan structured rows"),
+    )
+    check_media_quota(db, tree, 1)
+    assert media_warning(db, tree) is None
+    check_full_usage_quota(db, tree)
+
+
+def test_tree_only_quota_skips_filesystem(db, tree, owner, monkeypatch):
+    from app.services.media import storage_usage
+
+    owner.media_quota_bytes = 0
+    owner.tree_quota_bytes = 1024
+    monkeypatch.setattr(
+        storage_usage,
+        "_media_bytes",
+        lambda *_: pytest.fail("Tree checks must not walk the media directory"),
+    )
+    check_workspace_quota(db, tree, 1)
+    check_full_usage_quota(db, tree)

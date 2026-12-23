@@ -10,14 +10,16 @@ being filtered by it.
 
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass
 
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Member, Section, SectionMember
-from app.services.members.member_search import MEMBER_SURFACE_COLUMNS
+from app.services.members.member_search import (
+    MEMBER_SURFACE_COLUMNS,
+    member_name_search_clause,
+)
 from app.services.workspaces.visibility import WorkspaceAccessContext
 
 #: Bumped whenever the matching or ordering logic below changes, so a cursor
@@ -25,33 +27,9 @@ from app.services.workspaces.visibility import WorkspaceAccessContext
 #: sequence it no longer describes.
 SEARCH_ALGORITHM_VERSION = 1
 
-_YEAR_TOKEN = re.compile(r"\d{4}")
-
-
-def _token_clause(token: str):
-    """OR clause matching a single query token against one member.
-
-    Mirrors ``member_search._token_clause`` field-for-field (first/last/maiden
-    name, plus birth/death year for a 4-digit token), but against the single
-    indexed ``name_normalized`` column instead of three separate ones.
-    """
-    pattern = f"%{token}%"
-    clauses = [Member.name_normalized.ilike(pattern)]
-    if _YEAR_TOKEN.fullmatch(token):
-        clauses += [
-            Member.date_of_birth.ilike(pattern),
-            Member.date_of_death.ilike(pattern),
-        ]
-    return or_(*clauses)
-
 
 def workspace_search_name_clause(query: str):
-    """Same tokenization rule as ``member_name_search_clause``: a multi-token
-    query is split on whitespace and AND-ed token by token."""
-    tokens = query.split()
-    if len(tokens) <= 1:
-        return _token_clause(query)
-    return and_(*(_token_clause(token) for token in tokens))
+    return member_name_search_clause(query, name_columns=(Member.name_normalized,))
 
 
 @dataclass(frozen=True)

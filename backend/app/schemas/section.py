@@ -2,16 +2,10 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict
 
+from app.schemas.base import RequiredName
 from app.schemas.extract import Direction
-
-
-def _require_name(value: str) -> str:
-    value = value.strip()
-    if not value:
-        raise ValueError("Name is required")
-    return value
 
 
 class SectionOut(BaseModel):
@@ -32,27 +26,17 @@ class SectionOut(BaseModel):
 
 
 class SectionCreate(BaseModel):
-    name: str
+    name: RequiredName
     # Optional traversal seed reusing services/workspaces/subtree_selection.py:
     # when given, membership is seeded from the branch reachable from this
     # root member; when omitted, the section starts empty.
     root_member_id: str | None = None
     direction: Direction = "direct_family"
 
-    @field_validator("name")
-    @classmethod
-    def _validate_name(cls, value: str) -> str:
-        return _require_name(value)
-
 
 class SectionUpdate(BaseModel):
-    name: str | None = None
+    name: RequiredName | None = None
     position: int | None = None
-
-    @field_validator("name")
-    @classmethod
-    def _validate_name(cls, value: str | None) -> str | None:
-        return None if value is None else _require_name(value)
 
 
 class SectionOverlap(BaseModel):

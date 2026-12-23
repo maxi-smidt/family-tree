@@ -10,38 +10,24 @@ from app.schemas.workspace import WorkspaceMemberOut
 def list_tree_access(db: Session, tree: Workspace) -> list[WorkspaceMemberOut]:
     owner = db.get(User, tree.owner_id)
     result = [WorkspaceMemberOut(user_id=owner.id, username=owner.username, role="owner")]
-    memberships = db.scalars(
-        select(WorkspaceMembership).where(WorkspaceMembership.workspace_id == tree.id)
-    ).all()
-    for m in memberships:
-        member_user = db.get(User, m.user_id)
-        if member_user:
+    # List workspace grants first, followed by one row per section grant.
+    for model in (WorkspaceMembership, WorkspaceSectionGrant):
+        rows = db.execute(
+            select(model, User.username)
+            .join(User, User.id == model.user_id)
+            .where(model.workspace_id == tree.id)
+        )
+        for grant, username in rows:
             result.append(
                 WorkspaceMemberOut(
-                    user_id=member_user.id,
-                    username=member_user.username,
-                    role=m.role,
-                    restrictions=list(m.restrictions or []),
-                    read_only=list(m.read_only or []),
-                )
-            )
-    # Section-scoped grants (#993): listed as their own rows, one per grant,
-    # so an owner can audit a collaborator's full access rather than seeing
-    # only their workspace-wide row (if any).
-    section_grants = db.scalars(
-        select(WorkspaceSectionGrant).where(WorkspaceSectionGrant.workspace_id == tree.id)
-    ).all()
-    for g in section_grants:
-        grant_user = db.get(User, g.user_id)
-        if grant_user:
-            result.append(
-                WorkspaceMemberOut(
-                    user_id=grant_user.id,
-                    username=grant_user.username,
-                    role=g.role,
-                    restrictions=list(g.restrictions or []),
-                    read_only=list(g.read_only or []),
-                    section_id=g.section_id,
+                    user_id=grant.user_id,
+                    username=username,
+                    role=grant.role,
+                    restrictions=list(grant.restrictions or []),
+                    read_only=list(grant.read_only or []),
+                    section_id=grant.section_id
+                    if isinstance(grant, WorkspaceSectionGrant)
+                    else None,
                 )
             )
     return result

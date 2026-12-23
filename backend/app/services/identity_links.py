@@ -108,8 +108,8 @@ def _expiry(now: str) -> str:
     return (dt + timedelta(days=settings.IDENTITY_LINK_PROPOSAL_EXPIRY_DAYS)).isoformat()
 
 
-def _past_expiry(link: IdentityLink) -> bool:
-    return link.expires_at is not None and link.expires_at < utcnow_iso()
+def _past_expiry(expires_at: str | None) -> bool:
+    return expires_at is not None and expires_at < utcnow_iso()
 
 
 def _apply_verification_if_ready(link: IdentityLink, now: str) -> None:
@@ -424,7 +424,7 @@ def approve_link(
         return existing
     if link.status != IdentityLinkStatus.PROPOSED:
         raise ConflictError("Identity link is not awaiting approval")
-    if _past_expiry(link):
+    if _past_expiry(link.expires_at):
         _expire_single(db, link)
         raise ConflictError("Identity link proposal has expired")
 
@@ -465,7 +465,7 @@ def reject_link(
         return existing
     if link.status != IdentityLinkStatus.PROPOSED:
         raise ConflictError("Identity link is not awaiting approval")
-    if _past_expiry(link):
+    if _past_expiry(link.expires_at):
         _expire_single(db, link)
         raise ConflictError("Identity link proposal has expired")
 

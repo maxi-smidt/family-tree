@@ -88,130 +88,44 @@ def _row_bytes(obj: Base) -> int:
 
 
 def _tree_model_bytes_for_tree_ids(db: Session, workspace_ids: list[str]) -> int:
-    """Sum structured-row bytes for the supplied tree IDs in batched queries.
-
-    Covers every model that carries ``workspace_id``:
-    Member, Relation, MemberDisease, GalleryImage, GalleryMemberLink,
-    GalleryUnknownFace, Event, EventMemberLink, Story, StoryMemberLink,
-    MemberTask, MemberTaskLink,
-    Document, DocumentFile, DocumentFileText, DocumentMemberLink,
-    EventDocumentLink, StoryDocumentLink, MemberFieldCitation.
-    """
+    """Sum structured rows in bounded batches, one query per model."""
     if not workspace_ids:
         return 0
 
+    def sum_rows(statement: sa.Select) -> int:
+        rows = db.scalars(statement.execution_options(yield_per=256))
+        return sum(_row_bytes(row) for row in rows)
+
     total = 0
+    for model in (
+        Member,
+        Relation,
+        MemberDisease,
+        MemberTask,
+        GalleryImage,
+        Event,
+        Story,
+        Document,
+        DocumentFile,
+        DocumentFileText,
+        MemberFieldCitation,
+    ):
+        total += sum_rows(sa.select(model).where(model.workspace_id.in_(workspace_ids)))
 
-    def _sum_model(model_cls, filter_col):
-        rows = db.scalars(sa.select(model_cls).where(filter_col.in_(workspace_ids))).all()
-        return sum(_row_bytes(r) for r in rows)
-
-    # Core genealogy
-    total += _sum_model(Member, Member.workspace_id)
-    total += _sum_model(Relation, Relation.workspace_id)
-    total += _sum_model(MemberDisease, MemberDisease.workspace_id)
-    total += _sum_model(MemberTask, MemberTask.workspace_id)
-    # MemberTaskLink has no workspace_id column — traverse via MemberTask
-    task_links = (
-        db.execute(
-            sa.select(MemberTaskLink)
-            .join(MemberTask, MemberTask.id == MemberTaskLink.task_id)
-            .where(MemberTask.workspace_id.in_(workspace_ids))
+    # Link rows belong to the workspace of their parent, via its foreign key.
+    for model, parent in (
+        (MemberTaskLink, MemberTask),
+        (GalleryMemberLink, GalleryImage),
+        (GalleryUnknownFace, GalleryImage),
+        (EventMemberLink, Event),
+        (StoryMemberLink, Story),
+        (DocumentMemberLink, Document),
+        (EventDocumentLink, Document),
+        (StoryDocumentLink, Document),
+    ):
+        total += sum_rows(
+            sa.select(model).join(parent).where(parent.workspace_id.in_(workspace_ids))
         )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in task_links)
-
-    # Gallery
-    total += _sum_model(GalleryImage, GalleryImage.workspace_id)
-    # GalleryMemberLink has no workspace_id column — traverse via GalleryImage
-    links = (
-        db.execute(
-            sa.select(GalleryMemberLink)
-            .join(GalleryImage, GalleryImage.id == GalleryMemberLink.gallery_image_id)
-            .where(GalleryImage.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in links)
-    # GalleryUnknownFace has no workspace_id column either — traverse via GalleryImage
-    unknown_faces = (
-        db.execute(
-            sa.select(GalleryUnknownFace)
-            .join(GalleryImage, GalleryImage.id == GalleryUnknownFace.gallery_image_id)
-            .where(GalleryImage.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in unknown_faces)
-
-    # Events
-    total += _sum_model(Event, Event.workspace_id)
-    ev_links = (
-        db.execute(
-            sa.select(EventMemberLink)
-            .join(Event, Event.id == EventMemberLink.event_id)
-            .where(Event.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in ev_links)
-
-    # Stories
-    total += _sum_model(Story, Story.workspace_id)
-    story_links = (
-        db.execute(
-            sa.select(StoryMemberLink)
-            .join(Story, Story.id == StoryMemberLink.story_id)
-            .where(Story.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in story_links)
-
-    # Documents
-    total += _sum_model(Document, Document.workspace_id)
-    total += _sum_model(DocumentFile, DocumentFile.workspace_id)
-    total += _sum_model(DocumentFileText, DocumentFileText.workspace_id)
-    total += _sum_model(MemberFieldCitation, MemberFieldCitation.workspace_id)
-    # The three document link tables have no workspace_id column — traverse via
-    # Document, which always carries one.
-    doc_member_links = (
-        db.execute(
-            sa.select(DocumentMemberLink)
-            .join(Document, Document.id == DocumentMemberLink.document_id)
-            .where(Document.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in doc_member_links)
-    event_doc_links = (
-        db.execute(
-            sa.select(EventDocumentLink)
-            .join(Document, Document.id == EventDocumentLink.document_id)
-            .where(Document.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in event_doc_links)
-    story_doc_links = (
-        db.execute(
-            sa.select(StoryDocumentLink)
-            .join(Document, Document.id == StoryDocumentLink.document_id)
-            .where(Document.workspace_id.in_(workspace_ids))
-        )
-        .scalars()
-        .all()
-    )
-    total += sum(_row_bytes(r) for r in story_doc_links)
-
     return total
 
 
@@ -255,6 +169,14 @@ def compute_usage(db: Session, workspace_id: str) -> UsageBreakdown:
     return {"tree_bytes": tb, "media_bytes": mb, "total_bytes": tb + mb}
 
 
+def _owned_workspace_ids(db: Session, owner_id: str) -> list[str]:
+    return list(db.scalars(sa.select(Workspace.id).where(Workspace.owner_id == owner_id)))
+
+
+def _media_bytes_for_tree_ids(workspace_ids: list[str]) -> int:
+    return sum(_media_bytes(workspace_id) for workspace_id in workspace_ids)
+
+
 def compute_owner_usage(db: Session, owner_id: str) -> UsageBreakdown:
     """Return combined usage for every tree owned by *owner_id*.
 
@@ -262,11 +184,9 @@ def compute_owner_usage(db: Session, owner_id: str) -> UsageBreakdown:
     IDs. Media files remain filesystem-backed, so their directories are walked
     once each.
     """
-    workspace_ids = list(
-        db.scalars(sa.select(Workspace.id).where(Workspace.owner_id == owner_id))
-    )
+    workspace_ids = _owned_workspace_ids(db, owner_id)
     tb = _tree_model_bytes_for_tree_ids(db, workspace_ids)
-    mb = sum(_media_bytes(workspace_id) for workspace_id in workspace_ids)
+    mb = _media_bytes_for_tree_ids(workspace_ids)
     return {"tree_bytes": tb, "media_bytes": mb, "total_bytes": tb + mb}
 
 
@@ -289,7 +209,7 @@ def _instance_quota_bytes(db: Session, key_mb: str, default_mb: int) -> int | No
 def owner_quotas(db: Session, tree) -> OwnerQuotas:
     """Resolve effective quota limits for *tree*'s owner.
 
-    Reads the three quota columns from the owner User row; falls back to the
+    Reads the two quota columns from the owner User row; falls back to the
     instance-default settings when a column is NULL; returns None when the
     effective value is 0 (= unlimited).
     """
@@ -326,12 +246,10 @@ def owner_quotas(db: Session, tree) -> OwnerQuotas:
 
 def _check_bucket(
     bucket: Literal["tree", "media"],
-    quota: int | None,
+    quota: int,
     current: int,
     incoming: int,
 ) -> None:
-    if quota is None:
-        return
     would_be = current + incoming
     if would_be > quota:
         raise QuotaExceeded(bucket, quota, current, would_be)
@@ -343,10 +261,8 @@ def check_media_quota(db: Session, tree, incoming_bytes: int) -> None:
     if quotas["media_quota_bytes"] is None:
         return  # unlimited — fast path
 
-    usage = compute_owner_usage(db, tree.owner_id)
-    _check_bucket(
-        "media", quotas["media_quota_bytes"], usage["media_bytes"], incoming_bytes
-    )
+    used = _media_bytes_for_tree_ids(_owned_workspace_ids(db, tree.owner_id))
+    _check_bucket("media", quotas["media_quota_bytes"], used, incoming_bytes)
 
 
 def check_workspace_quota(db: Session, tree, incoming_bytes: int) -> None:
@@ -355,8 +271,8 @@ def check_workspace_quota(db: Session, tree, incoming_bytes: int) -> None:
     if quotas["tree_quota_bytes"] is None:
         return  # unlimited — fast path
 
-    usage = compute_owner_usage(db, tree.owner_id)
-    _check_bucket("tree", quotas["tree_quota_bytes"], usage["tree_bytes"], incoming_bytes)
+    used = _tree_model_bytes_for_tree_ids(db, _owned_workspace_ids(db, tree.owner_id))
+    _check_bucket("tree", quotas["tree_quota_bytes"], used, incoming_bytes)
 
 
 _WARNING_THRESHOLD = 0.9
@@ -371,8 +287,7 @@ def media_warning(db: Session, tree) -> MediaQuotaWarning | None:
     quota = quotas["media_quota_bytes"]
     if quota is None:
         return None  # unlimited
-    usage = compute_owner_usage(db, tree.owner_id)
-    used = usage["media_bytes"]
+    used = _media_bytes_for_tree_ids(_owned_workspace_ids(db, tree.owner_id))
     if used >= quota * _WARNING_THRESHOLD:
         return {"workspace_id": tree.id, "used_bytes": used, "quota_bytes": quota}
     return None
@@ -391,6 +306,14 @@ def check_full_usage_quota(db: Session, tree) -> None:
     if all(v is None for v in quotas.values()):
         return  # everything unlimited — fast path
 
-    usage = compute_owner_usage(db, tree.owner_id)
-    _check_bucket("tree", quotas["tree_quota_bytes"], usage["tree_bytes"], 0)
-    _check_bucket("media", quotas["media_quota_bytes"], usage["media_bytes"], 0)
+    workspace_ids = _owned_workspace_ids(db, tree.owner_id)
+    if quotas["tree_quota_bytes"] is not None:
+        used = _tree_model_bytes_for_tree_ids(db, workspace_ids)
+        _check_bucket("tree", quotas["tree_quota_bytes"], used, 0)
+    if quotas["media_quota_bytes"] is not None:
+        _check_bucket(
+            "media",
+            quotas["media_quota_bytes"],
+            _media_bytes_for_tree_ids(workspace_ids),
+            0,
+        )

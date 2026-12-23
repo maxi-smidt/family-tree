@@ -14,15 +14,13 @@ and section-filtered requests, and that a cursor replay chain actually stops
 at ``MAX_NEIGHBORHOOD_TOTAL``.
 """
 
-from sqlalchemy import event
-
 import app.services.workspaces.neighborhood as neighborhood_module
 from app.models import Relation, Section, SectionMember
 from app.services.workspaces.neighborhood import (
     NeighborhoodQuery,
     collect_neighborhood_page,
 )
-from tests.conftest import add_member, make_tree, make_user
+from tests.conftest import add_member, count_queries, make_tree, make_user
 
 
 def _build_chain(db, tree, n: int, *, prefix: str = "m") -> list[str]:
@@ -47,21 +45,6 @@ def _build_chain(db, tree, n: int, *, prefix: str = "m") -> list[str]:
     return ids
 
 
-def _count_queries(db, fn, *args, **kwargs):
-    statements: list[str] = []
-    engine = db.get_bind()
-
-    def _before(conn, cursor, statement, parameters, context, executemany):
-        statements.append(statement)
-
-    event.listen(engine, "before_cursor_execute", _before)
-    try:
-        result = fn(*args, **kwargs)
-    finally:
-        event.remove(engine, "before_cursor_execute", _before)
-    return result, len(statements)
-
-
 def test_bounded_page_query_count_is_independent_of_workspace_size(db):
     user = make_user(db, "alice")
 
@@ -81,10 +64,10 @@ def test_bounded_page_query_count_is_independent_of_workspace_size(db):
             budget=50,
         )
 
-    _, small_queries = _count_queries(
+    _, small_queries = count_queries(
         db, collect_neighborhood_page, db, small_tree.id, _query(small_ids[0]), 0
     )
-    _, large_queries = _count_queries(
+    _, large_queries = count_queries(
         db, collect_neighborhood_page, db, large_tree.id, _query(large_ids[0]), 0
     )
 
@@ -115,10 +98,10 @@ def test_section_filtered_page_query_count_stays_bounded(db):
             budget=50,
         )
 
-    _, unfiltered_queries = _count_queries(
+    _, unfiltered_queries = count_queries(
         db, collect_neighborhood_page, db, tree.id, _query(None), 0
     )
-    _, filtered_queries = _count_queries(
+    _, filtered_queries = count_queries(
         db, collect_neighborhood_page, db, tree.id, _query((section.id,)), 0
     )
 

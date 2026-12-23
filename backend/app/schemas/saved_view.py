@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel, ConfigDict, field_validator
 
+from app.schemas.base import RequiredName
 from app.services.workspaces.neighborhood import ALL_GENERATIONS
 
 MAX_SAVED_VIEW_DEPTH = 20
@@ -17,13 +18,6 @@ def _validate_depth_value(value: int) -> int:
             f"Depth must be between 0 and {MAX_SAVED_VIEW_DEPTH}, "
             f"or {ALL_GENERATIONS} for all generations"
         )
-    return value
-
-
-def _require_name(value: str) -> str:
-    value = value.strip()
-    if not value:
-        raise ValueError("Name is required")
     return value
 
 
@@ -61,18 +55,13 @@ class SavedViewOut(BaseModel):
 
 
 class SavedViewCreate(BaseModel):
-    name: str
+    name: RequiredName
     focus_member_id: str | None = None
     section_ids: list[str] = []
     ancestor_depth: int = 3
     descendant_depth: int = 3
     include_partners: bool = True
     filters: dict = {}
-
-    @field_validator("name")
-    @classmethod
-    def _validate_name(cls, value: str) -> str:
-        return _require_name(value)
 
     @field_validator("ancestor_depth", "descendant_depth")
     @classmethod
@@ -84,7 +73,7 @@ class SavedViewUpdate(BaseModel):
     # Every field is optional and, when given, replaces the prior value —
     # there is no per-field "unset" sentinel, so a client always sends the
     # full config that field belongs to (e.g. the whole ``section_ids`` list).
-    name: str | None = None
+    name: RequiredName | None = None
     focus_member_id: str | None = None
     clear_focus_member: bool = False
     section_ids: list[str] | None = None
@@ -94,11 +83,6 @@ class SavedViewUpdate(BaseModel):
     filters: dict | None = None
     # Optimistic-concurrency token: the ``version`` last read by the client.
     expected_version: int
-
-    @field_validator("name")
-    @classmethod
-    def _validate_name(cls, value: str | None) -> str | None:
-        return None if value is None else _require_name(value)
 
     @field_validator("ancestor_depth", "descendant_depth")
     @classmethod

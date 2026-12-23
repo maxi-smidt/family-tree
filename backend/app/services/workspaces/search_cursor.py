@@ -10,38 +10,19 @@ silently returning the wrong slice.
 
 from __future__ import annotations
 
-import hashlib
-
 import jwt
 
 from app.core.security import create_search_cursor, decode_search_cursor
-from app.services.workspaces.neighborhood_cursor import (
+from app.services.workspaces.cursor import (
     InvalidCursorError,
     StaleCursorError,
+    cursor_digest,
 )
 from app.services.workspaces.search import SEARCH_ALGORITHM_VERSION
-from app.services.workspaces.visibility import WorkspaceAccessContext
-
-__all__ = ["InvalidCursorError", "StaleCursorError", "encode_cursor", "decode_cursor"]
-
-
-def _digest(*parts: object) -> str:
-    raw = "\x1f".join(str(part) for part in parts)
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:32]
-
-
-def visibility_fingerprint(context: WorkspaceAccessContext) -> str:
-    """Identify the caller *and* the extent of what they may currently read.
-
-    Revoking a share, changing a role or its restrictions, or rotating a
-    public link all change one of ``context.fingerprint_parts()``, which
-    retires every cursor issued under the old access.
-    """
-    return _digest("access", *context.fingerprint_parts())
 
 
 def query_fingerprint(q: str, limit: int) -> str:
-    return _digest(q, limit)
+    return cursor_digest(q, limit)
 
 
 def encode_cursor(

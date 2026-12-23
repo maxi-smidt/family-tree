@@ -9,6 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.exceptions import AccessDeniedError
 from app.db.base import utcnow_iso
 from app.models import (
     Friendship,
@@ -22,16 +23,16 @@ from app.services.activity.activity import record_activity
 from app.services.unit_of_work import UnitOfWork
 
 
-def get_friendship(db: Session, a_id: str, b_id: str) -> Friendship | None:
-    """The friendship between two users regardless of who requested it."""
-    return db.scalar(
-        select(Friendship).where(
-            or_(
-                (Friendship.requester_id == a_id) & (Friendship.addressee_id == b_id),
-                (Friendship.requester_id == b_id) & (Friendship.addressee_id == a_id),
-            )
-        )
+def friendship_pair(a_id, b_id):
+    """Match a pair of user IDs or SQL columns in either direction."""
+    return or_(
+        (Friendship.requester_id == a_id) & (Friendship.addressee_id == b_id),
+        (Friendship.requester_id == b_id) & (Friendship.addressee_id == a_id),
     )
+
+
+def get_friendship(db: Session, a_id: str, b_id: str) -> Friendship | None:
+    return db.scalar(select(Friendship).where(friendship_pair(a_id, b_id)))
 
 
 def are_friends(db: Session, a_id: str, b_id: str) -> bool:
@@ -103,14 +104,15 @@ def revoke_shared_memberships(
     return list(revoked.values())
 
 
-def to_friend_out(db: Session, friendship: Friendship, viewer_id: str) -> FriendOut:
+def to_friend_out(
+    friendship: Friendship, viewer_id: str, other: User | None
+) -> FriendOut:
     """Render a friendship row from ``viewer_id``'s perspective."""
     other_id = (
         friendship.addressee_id
         if friendship.requester_id == viewer_id
         else friendship.requester_id
     )
-    other = db.get(User, other_id)
     # "incoming" when the still-pending request was sent *to* the viewer.
     direction = "incoming" if friendship.addressee_id == viewer_id else "outgoing"
     profile_image_url = None
@@ -139,10 +141,13 @@ def send_request(db: Session, requester: User, addressee: User) -> Friendship:
     Idempotent and order-aware:
     - a reverse pending request is accepted (mutual interest),
     - a previously declined row is re-opened as pending,
-    - an existing accepted/pending/blocked row is returned unchanged.
+    - an existing accepted/pending row is returned unchanged,
+    - a blocked request is denied.
     """
     existing = get_friendship(db, requester.id, addressee.id)
     if existing is not None:
+        if existing.status == "blocked":
+            raise AccessDeniedError("Friend request not allowed")
         with UnitOfWork(db):
             if existing.status == "declined":
                 # Re-open: the current sender becomes the requester again.

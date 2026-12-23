@@ -41,7 +41,7 @@ MEMBER_SURFACE_COLUMNS = (
 )
 
 
-def _token_clause(token: str):
+def _token_clause(token: str, name_columns: tuple):
     """OR clause matching a single query token against one member.
 
     A bare word matches any name field; a 4-digit year additionally matches
@@ -49,11 +49,7 @@ def _token_clause(token: str):
     deceased that year without excluding a numeric-looking name field.
     """
     pattern = f"%{token}%"
-    clauses = [
-        Member.first_name.ilike(pattern),
-        Member.last_name.ilike(pattern),
-        Member.maiden_name.ilike(pattern),
-    ]
+    clauses = [column.ilike(pattern) for column in name_columns]
     if _YEAR_TOKEN.fullmatch(token):
         clauses += [
             Member.date_of_birth.ilike(pattern),
@@ -77,7 +73,11 @@ def normalize_member_name(
     return " ".join(p.strip() for p in parts if p).lower()
 
 
-def member_name_search_clause(query: str):
+def member_name_search_clause(
+    query: str,
+    *,
+    name_columns: tuple = (Member.first_name, Member.last_name, Member.maiden_name),
+):
     """Return the name fields shared by tree-local and global search.
 
     A single-token query keeps the original whole-string substring match. A
@@ -88,5 +88,5 @@ def member_name_search_clause(query: str):
     """
     tokens = query.split()
     if len(tokens) <= 1:
-        return _token_clause(query)
-    return and_(*(_token_clause(token) for token in tokens))
+        return _token_clause(query, name_columns)
+    return and_(*(_token_clause(token, name_columns) for token in tokens))

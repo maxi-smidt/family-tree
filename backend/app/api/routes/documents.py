@@ -92,9 +92,7 @@ from app.services.documents.matricula import (
 from app.services.documents.text_search import search_documents
 from app.services.event_bus import publish_workspace_event
 from app.services.media.storage import (
-    ChecksumMismatch,
     FileTooLarge,
-    UnsupportedFileType,
     delete_media,
     store_document_upload,
     trash_media,
@@ -193,18 +191,14 @@ def _document_out(
                 EventDocumentLink,
                 EventDocumentLink.event_id,
                 document.id,
-                *context.readable_content(
-                    ContentType.EVENT, EventDocumentLink.event_id
-                ),
+                *context.readable_content(ContentType.EVENT, EventDocumentLink.event_id),
             ),
             "story_ids": _linked_ids(
                 db,
                 StoryDocumentLink,
                 StoryDocumentLink.story_id,
                 document.id,
-                *context.readable_content(
-                    ContentType.STORY, StoryDocumentLink.story_id
-                ),
+                *context.readable_content(ContentType.STORY, StoryDocumentLink.story_id),
             ),
         }
     )
@@ -587,6 +581,34 @@ def set_document_members(
 # --- Files -------------------------------------------------------------------
 
 
+async def _store_upload(
+    db: Session, tree: Workspace, file: UploadFile, filename: str, checksum: str | None
+) -> tuple[str, str, int]:
+    try:
+        url, mime, size = await store_document_upload(
+            tree.id,
+            filename,
+            file,
+            get_media_limits(db),
+            checksum=checksum,
+        )
+    except FileTooLarge as exc:
+        raise HTTPException(status_code=413, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    finally:
+        await file.close()
+
+    # Write-then-verify: the file is already on disk and counted by
+    # compute_usage, so pass 0 to avoid double-counting it.
+    try:
+        check_media_quota(db, tree, 0)
+    except QuotaExceeded:
+        delete_media(url)
+        raise
+    return url, mime, size
+
+
 @router.post("/uploads", response_model=DocumentUploadOut, status_code=201)
 async def stage_upload(
     file: UploadFile = File(...),
@@ -606,32 +628,7 @@ async def stage_upload(
     # Reclaim this tree's abandoned uploads opportunistically before adding one.
     prune_stale_uploads(db, tree)
 
-    try:
-        url, mime, size = await store_document_upload(
-            tree.id,
-            filename,
-            file,
-            get_media_limits(db),
-            checksum=checksum,
-        )
-    except FileTooLarge as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except UnsupportedFileType as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ChecksumMismatch as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    finally:
-        await file.close()
-
-    # Write-then-verify: the file is already on disk and counted by
-    # compute_usage, so pass 0 to avoid double-counting it.
-    try:
-        check_media_quota(db, tree, 0)
-    except QuotaExceeded:
-        delete_media(url)
-        raise
+    url, mime, size = await _store_upload(db, tree, file, filename, checksum)
 
     upload = DocumentUpload(
         id=str(uuid4()),
@@ -666,32 +663,7 @@ async def add_file(
 ):
     document = _get_document(db, tree, document_id, context)
 
-    try:
-        url, mime, size = await store_document_upload(
-            tree.id,
-            filename,
-            file,
-            get_media_limits(db),
-            checksum=checksum,
-        )
-    except FileTooLarge as exc:
-        raise HTTPException(status_code=413, detail=str(exc)) from exc
-    except UnsupportedFileType as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ChecksumMismatch as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    finally:
-        await file.close()
-
-    # Write-then-verify: the file is already on disk and counted by
-    # compute_usage, so pass 0 to avoid double-counting it.
-    try:
-        check_media_quota(db, tree, 0)
-    except QuotaExceeded:
-        delete_media(url)
-        raise
+    url, mime, size = await _store_upload(db, tree, file, filename, checksum)
 
     file = DocumentFile(
         id=str(uuid4()),
