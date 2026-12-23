@@ -142,6 +142,21 @@ describe("MemberSheet tab switching", () => {
     expect(useMemberSheetStore.getState().openSheets[TREE.id]).toBeUndefined();
   });
 
+  it("offers no way out of a new member's form that drops the input", () => {
+    render(
+      <MemberSheet
+        isOpen
+        onClose={() => {}}
+        member={NEW_MEMBER}
+        initialEditMode
+        isNewMember
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(screen.getByRole("button", { name: /Create member/ })).toBeVisible();
+  });
+
   it("persists a saved member's tab to the sheet store", async () => {
     render(
       <MemberSheet

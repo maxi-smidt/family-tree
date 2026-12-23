@@ -65,7 +65,7 @@ export const EventDialog = ({
   const { members } = useMemberStore();
 
   const [formData, setFormData] = useState<Omit<EventInput, "eventType">>({
-    date: new Date().toISOString().split("T")[0],
+    date: "",
     location: "",
     description: "",
   });
@@ -99,7 +99,7 @@ export const EventDialog = ({
     const predefined = event && getEventTypeInfo(event.eventType).predefined;
     const values = {
       formData: {
-        date: event ? event.date : new Date().toISOString().split("T")[0],
+        date: event?.date ?? "",
         location: event?.location || "",
         description: event?.description || "",
       },

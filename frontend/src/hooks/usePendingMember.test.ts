@@ -191,3 +191,34 @@ describe("usePendingMember — new-member section suggestions", () => {
     ).not.toHaveBeenCalled();
   });
 });
+
+describe("usePendingMember — placing new relatives", () => {
+  it("puts a second parent beside the first, not on top of them", () => {
+    const first: Member = {
+      ...createMember({ x: 0, y: -200 }),
+      id: "first-parent",
+    };
+    useMemberStore.setState({ members: [PARENT, first] });
+    const { result } = renderHook(() =>
+      usePendingMember({ onHorizontalRelationReady: vi.fn() }),
+    );
+
+    act(() => result.current.onAddParent("parent-1"));
+
+    expect(result.current.pendingNewMember?.position).toEqual({
+      x: 300,
+      y: -200,
+    });
+  });
+
+  it("moves a person added from the toolbar off an occupied spot", () => {
+    useMemberStore.setState({ members: [PARENT] });
+    const { result } = renderHook(() =>
+      usePendingMember({ onHorizontalRelationReady: vi.fn() }),
+    );
+
+    act(() => result.current.createNew(createMember({ x: 0, y: 0 })));
+
+    expect(result.current.pendingNewMember?.position).toEqual({ x: 300, y: 0 });
+  });
+});

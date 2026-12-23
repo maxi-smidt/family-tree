@@ -50,7 +50,6 @@ type Props = {
   onShowLocationOnMap?: (location: string, memberId: string) => void;
   activeTab: MemberSheetTab;
   onTabChange: (tab: MemberSheetTab) => void;
-  isNew?: boolean;
   /** Open another member in the panel (family chips). */
   onOpenMember?: (memberId: string) => void;
 };
@@ -60,7 +59,6 @@ export const ViewMode = ({
   onShowLocationOnMap,
   activeTab,
   onTabChange,
-  isNew = false,
   onOpenMember,
 }: Props) => {
   const { t, i18n } = useTranslation(undefined, {
@@ -86,8 +84,7 @@ export const ViewMode = ({
   const { t: evidenceT } = useTranslation(undefined, {
     keyPrefix: "sheet.evidence",
   });
-  const showEvidence = documentsEnabled && !isNew;
-  useLoadCitations(showEvidence);
+  useLoadCitations(documentsEnabled);
   const citations = useCitationStore((s) => s.citations);
   const citedFields = new Set(
     citations.filter((c) => c.memberId === member.id).map((c) => c.field),
@@ -95,7 +92,7 @@ export const ViewMode = ({
   const keyFacts = filledCitableFields(member);
   const coveredFacts = keyFacts.filter((f) => citedFields.has(f)).length;
   const evidence = (field: CitableField) =>
-    showEvidence ? <FieldEvidence member={member} field={field} /> : null;
+    documentsEnabled ? <FieldEvidence member={member} field={field} /> : null;
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [startIndex, setStartIndex] = useState(0);
 
@@ -179,18 +176,16 @@ export const ViewMode = ({
 
         {/* Identity tab */}
         <TabsContent value="identity">
-          {!isNew && (
-            <MemberFamily
-              member={member}
-              onOpenMember={onOpenMember}
-              layout={isMobile ? "rows" : "chips"}
-            />
-          )}
+          <MemberFamily
+            member={member}
+            onOpenMember={onOpenMember}
+            layout={isMobile ? "rows" : "chips"}
+          />
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
               {t("details-heading")}
             </h3>
-            {showEvidence && citedFields.size > 0 && (
+            {documentsEnabled && citedFields.size > 0 && (
               <span className="text-xs text-muted-foreground">
                 {evidenceT("coverage", {
                   count: keyFacts.length,
@@ -307,11 +302,9 @@ export const ViewMode = ({
             </Item>
           </div>
 
-          {!isNew && (
-            <div className="mt-4 pt-4 border-t">
-              <IdentityLinksPanel member={member} />
-            </div>
-          )}
+          <div className="mt-4 pt-4 border-t">
+            <IdentityLinksPanel member={member} />
+          </div>
         </TabsContent>
 
         {/* Life tab — only shown when there's content */}
@@ -344,7 +337,7 @@ export const ViewMode = ({
                           location={member.birthplace}
                           className="group/evidence"
                           trailing={
-                            showEvidence && (
+                            documentsEnabled && (
                               <span className="ml-1.5 inline-flex align-middle">
                                 {evidence("birthplace")}
                               </span>

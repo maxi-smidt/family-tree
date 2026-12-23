@@ -698,9 +698,7 @@ export const TimelineView = () => {
         open={isEventDialogOpen}
         onOpenChange={setIsEventDialogOpen}
         event={editingEvent}
-        initialMemberId={
-          selectedMemberId ?? (members.length > 0 ? members[0].id : undefined)
-        }
+        initialMemberId={selectedMemberId ?? undefined}
       />
 
       <StoryDialog
