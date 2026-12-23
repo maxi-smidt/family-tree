@@ -1,6 +1,6 @@
 import { MEDIA_VIEW, TREE_VIEW, type ViewId } from "@/lib/tabs";
 import {
-  MEMBER_SHEET_TABS,
+  parseMemberSheetTab,
   type MemberSheetTab,
 } from "@/utils/memberSheetState";
 
@@ -127,12 +127,7 @@ export function parseLocation(
   const memberId = page || onTree ? param(params, MEMBER_PARAM) : null;
   if (memberId) {
     const tab = params.get(TAB_PARAM) ?? params.get(LEGACY_TAB_PARAM);
-    member = {
-      id: memberId,
-      tab: MEMBER_SHEET_TABS.includes(tab as MemberSheetTab)
-        ? (tab as MemberSheetTab)
-        : "identity",
-    };
+    member = { id: memberId, tab: parseMemberSheetTab(tab) };
   }
 
   return {
@@ -160,7 +155,7 @@ export function formatLocation(location: AppLocation): string {
   }
   if (member) {
     params.set(MEMBER_PARAM, member.id);
-    if (member.tab !== "identity") params.set(TAB_PARAM, member.tab);
+    if (member.tab !== "overview") params.set(TAB_PARAM, member.tab);
   }
   const query = params.toString();
   return query ? `${path}?${query}` : path;
@@ -176,7 +171,7 @@ export function isHistoryStep(from: AppLocation, to: AppLocation): boolean {
   const withoutTab = (location: AppLocation) =>
     formatLocation({
       ...location,
-      member: location.member ? { ...location.member, tab: "identity" } : null,
+      member: location.member ? { ...location.member, tab: "overview" } : null,
     });
   return withoutTab(from) !== withoutTab(to);
 }

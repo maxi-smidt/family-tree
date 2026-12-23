@@ -61,6 +61,16 @@ const DYNAMIC_KEY_PREFIXES = [
   // t(`field.${field}`), t(`field-lower.${field}`) — evidence for person fields
   "sheet.evidence.field.",
   "sheet.evidence.field-lower.",
+  // t(`mode-${mode}`), the save state — PersonHeader
+  "sheet.member-sheet.mode-",
+  "sheet.member-sheet.sav",
+  // tr(`relation.${kind}.${gender}`) — useMemberFamily
+  "sheet.family.relation.",
+  // tPanel(type === "birth" ? "family-born" : "family-died") — MemberTimeline
+  "sheet.timeline.family-",
+  // t(`title.${kind}`), t(`connect-hint.${kind}`) — MemberSheet
+  "sheet.new-relative.title.",
+  "sheet.new-relative.connect-hint.",
   "tree-view.search.nee_",
   "workspace-nav.search.nee_",
 ];

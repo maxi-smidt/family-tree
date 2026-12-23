@@ -11,24 +11,24 @@ describe("useMemberSheetStore", () => {
 
     setOpenSheet("tree-1", {
       memberId: "member-1",
-      tab: "records",
+      tab: "timeline",
       mode: "edit",
     });
     setOpenSheet("tree-2", {
       memberId: "member-2",
-      tab: "life",
+      tab: "media",
       mode: "view",
     });
 
     expect(useMemberSheetStore.getState().openSheets).toEqual({
-      "tree-1": { memberId: "member-1", tab: "records", mode: "edit" },
-      "tree-2": { memberId: "member-2", tab: "life", mode: "view" },
+      "tree-1": { memberId: "member-1", tab: "timeline", mode: "edit" },
+      "tree-2": { memberId: "member-2", tab: "media", mode: "view" },
     });
 
     clearOpenSheet("tree-1");
 
     expect(useMemberSheetStore.getState().openSheets).toEqual({
-      "tree-2": { memberId: "member-2", tab: "life", mode: "view" },
+      "tree-2": { memberId: "member-2", tab: "media", mode: "view" },
     });
   });
 });

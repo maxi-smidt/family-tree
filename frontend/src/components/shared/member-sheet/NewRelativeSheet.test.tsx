@@ -47,7 +47,7 @@ function NewRelativeSheet({ initial }: { initial: NewRelative }) {
 }
 
 const typeFirstName = (value: string) =>
-  fireEvent.change(screen.getByLabelText("First Name"), { target: { value } });
+  fireEvent.change(screen.getByLabelText("First name"), { target: { value } });
 
 describe("adding a relative", () => {
   beforeEach(() => {
@@ -67,13 +67,13 @@ describe("adding a relative", () => {
     expect(
       screen.getByRole("dialog", { name: "New parent of Karl Berger" }),
     ).toBeVisible();
-    expect(screen.getByLabelText("Last Name")).toHaveValue("Berger");
+    expect(screen.getByLabelText("Last name")).toHaveValue("Berger");
     for (const gender of ["Male", "Female", "Other"])
       expect(screen.getByRole("radio", { name: gender })).not.toBeChecked();
-    expect(screen.queryByLabelText("Baptismal Name")).toBeNull();
+    expect(screen.queryByLabelText("Baptismal name")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "More details" }));
-    expect(screen.getByLabelText("Baptismal Name")).toBeVisible();
+    expect(screen.getByLabelText("Baptismal name")).toBeVisible();
   });
 
   it("keeps the gender empty unless one is chosen", async () => {
@@ -125,7 +125,7 @@ describe("adding a relative", () => {
         "Eva Hofer will be connected as a parent of Karl Berger.",
       ),
     ).toBeVisible();
-    expect(screen.getByLabelText("First Name")).not.toBeVisible();
+    expect(screen.getByLabelText("First name")).not.toBeVisible();
 
     await act(async () => {
       fireEvent.click(within(dialog).getByRole("button", { name: /^Connect/ }));

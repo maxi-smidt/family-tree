@@ -1,11 +1,10 @@
 import { Member } from "@/types/member";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { Button } from "@/components/ui/button";
-import { Plus, Pencil, Trash2, Activity } from "lucide-react";
+import { Lock, Plus, Pencil, Trash2 } from "lucide-react";
 import { DiseaseDialog } from "./DiseaseDialog";
-import { RECORD_SECTION_IDS, RecordSectionCard } from "./RecordSectionCard";
 import { useTranslation } from "react-i18next";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Disease } from "@/types/disease";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
 import { Badge } from "@/components/ui/badge";
@@ -13,9 +12,14 @@ import { formatDate } from "@/utils/dateUtils";
 
 type Props = {
   member: Member;
+  canEdit: boolean;
 };
 
-export const MemberDiseases = ({ member }: Props) => {
+/**
+ * Genetic conditions as a private card: closed until someone asks for it, so
+ * it isn't on screen by accident. Only people with Health access get here.
+ */
+export const MemberDiseases = ({ member, canEdit }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet.diseases",
   });
@@ -27,12 +31,16 @@ export const MemberDiseases = ({ member }: Props) => {
     undefined,
   );
   const [diseaseToDelete, setDiseaseToDelete] = useState<Disease | null>(null);
+  const headingId = useId();
+  const [isOpen, setIsOpen] = useState(false);
 
   const diseases = member.diseases || [];
 
   const handleAdd = () => {
     setEditingDisease(undefined);
     setIsDialogOpen(true);
+    // The new condition should be there once it is saved.
+    setIsOpen(true);
   };
 
   const handleEdit = (disease: Disease) => {
@@ -68,31 +76,56 @@ export const MemberDiseases = ({ member }: Props) => {
 
   return (
     <>
-      <RecordSectionCard
-        sectionId={RECORD_SECTION_IDS.diseases}
-        title={t("title")}
-        headerActions={
-          <Button size="sm" variant="ghost" type="button" onClick={handleAdd}>
-            <Plus />
-            {t("add")}
-          </Button>
-        }
+      <section
+        aria-labelledby={headingId}
+        data-slot="member-health"
+        className="rounded-xl border bg-card px-3.5 py-2.5"
       >
-        {diseases.length === 0 ? (
-          <p className="text-sm text-muted-foreground italic">
-            {t("no-diseases")}
-          </p>
-        ) : (
-          <div className="space-y-3 mt-2">
+        <div className="flex items-center gap-3">
+          <Lock
+            aria-hidden="true"
+            className="size-4 shrink-0 text-muted-foreground"
+          />
+          <div className="min-w-0 flex-1">
+            <h3 id={headingId} className="text-sm font-semibold">
+              {t("title")}
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {[t("count", { count: diseases.length }), t("private")].join(
+                " · ",
+              )}
+            </p>
+          </div>
+          {canEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={handleAdd}
+            >
+              <Plus />
+              {t("add")}
+            </Button>
+          )}
+          {diseases.length > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              type="button"
+              aria-expanded={isOpen}
+              onClick={() => setIsOpen((open) => !open)}
+            >
+              {isOpen ? t("hide") : t("show")}
+            </Button>
+          )}
+        </div>
+        {isOpen && diseases.length > 0 && (
+          <div className="mt-2.5 divide-y border-t">
             {diseases.map((disease) => (
-              <div
-                key={disease.id}
-                className="border rounded-lg p-3 hover:bg-accent/50 transition-colors"
-              >
+              <div key={disease.id} className="py-2.5">
                 <div className="flex items-start justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <Activity className="w-4 h-4 text-muted-foreground" />
                       <span className="font-medium">{disease.name}</span>
                       <Badge
                         variant={getStatusBadgeVariant(disease.carrierStatus)}
@@ -118,36 +151,38 @@ export const MemberDiseases = ({ member }: Props) => {
                       <p className="text-sm mt-2">{disease.notes}</p>
                     )}
                   </div>
-                  <div className="flex gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      type="button"
-                      onClick={() => handleEdit(disease)}
-                      aria-label={tRoot(
-                        "sheet.member-sheet.diseases.dialog.title-edit",
-                      )}
-                    >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      type="button"
-                      onClick={() => openDeleteDialog(disease)}
-                      aria-label={tRoot(
-                        "sheet.member-sheet.diseases.delete-dialog.title",
-                      )}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </div>
+                  {canEdit && (
+                    <div className="flex gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        type="button"
+                        onClick={() => handleEdit(disease)}
+                        aria-label={tRoot(
+                          "sheet.member-sheet.diseases.dialog.title-edit",
+                        )}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        type="button"
+                        onClick={() => openDeleteDialog(disease)}
+                        aria-label={tRoot(
+                          "sheet.member-sheet.diseases.delete-dialog.title",
+                        )}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
           </div>
         )}
-      </RecordSectionCard>
+      </section>
 
       <DiseaseDialog
         open={isDialogOpen}

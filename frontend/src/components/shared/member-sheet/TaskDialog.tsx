@@ -25,6 +25,8 @@ interface TaskDialogProps {
   task?: ResearchTask | null;
   /** Member preselected for a new task; omit for a general (tree-level) task. */
   initialMemberId?: string;
+  /** Title suggested for a new task. */
+  initialTitle?: string;
 }
 
 export const TaskDialog = ({
@@ -32,6 +34,7 @@ export const TaskDialog = ({
   onOpenChange,
   task,
   initialMemberId,
+  initialTitle = "",
 }: TaskDialogProps) => {
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet.tasks.dialog",
@@ -60,7 +63,7 @@ export const TaskDialog = ({
           selectedMemberIds: task.linkedMemberIds,
         }
       : {
-          title: "",
+          title: initialTitle,
           notes: "",
           selectedMemberIds: initialMemberId ? [initialMemberId] : [],
         };
@@ -68,7 +71,7 @@ export const TaskDialog = ({
     setTitle(snap.title);
     setNotes(snap.notes);
     setSelectedMemberIds(snap.selectedMemberIds);
-  }, [task, initialMemberId, open]);
+  }, [task, initialMemberId, initialTitle, open]);
 
   const isDirty =
     initialSnapshot !== null &&

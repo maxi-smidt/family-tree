@@ -28,7 +28,7 @@ describe("global new-person panel", () => {
       openSheets: {
         "tree-1": {
           memberId: "background-person",
-          tab: "identity",
+          tab: "overview",
           mode: "view",
         },
       },

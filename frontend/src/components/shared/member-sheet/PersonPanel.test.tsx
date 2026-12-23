@@ -26,8 +26,8 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));
 // The content of the panel is covered by its own tests.
-vi.mock("./ViewMode", () => ({
-  ViewMode: ({
+vi.mock("./PersonProfile", () => ({
+  PersonProfile: ({
     member,
     onOpenMember,
   }: {
@@ -45,6 +45,14 @@ const person = (id: string, firstName: string): Member => ({
   id,
   firstName,
 });
+
+const openMenu = async () => {
+  fireEvent.pointerDown(
+    await screen.findByRole("button", { name: "More actions" }),
+    { button: 0, ctrlKey: false },
+  );
+  await screen.findByRole("menu");
+};
 
 const openPerson = () =>
   useMemberSheetStore.getState().openSheets["tree-1"]?.memberId;
@@ -97,7 +105,9 @@ describe("PersonPanel", () => {
     openMember("karl");
     render(<PersonPanel />);
 
-    expect(screen.queryByRole("button", { name: "Show in tree" })).toBeNull();
+    await openMenu();
+    expect(screen.queryByRole("menuitem", { name: "Show in tree" })).toBeNull();
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.click(await screen.findByRole("button", { name: "Karl" }));
 
     expect(useMemberStore.getState().pendingLocateMemberId).toBe("eva");
@@ -107,9 +117,8 @@ describe("PersonPanel", () => {
     openMember("karl");
     render(<PersonPanel />);
 
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show in tree" }),
-    );
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Show in tree" }));
 
     await waitFor(() =>
       expect(useNavigationStore.getState().pendingView).toBe("tree-view"),

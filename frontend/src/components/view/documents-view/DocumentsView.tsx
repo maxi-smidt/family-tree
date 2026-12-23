@@ -468,7 +468,7 @@ function DocumentRow({
   }, [allCitations, document.id, membersById]);
 
   const openRecords = (memberId: string) =>
-    openMember(memberId, { tab: "records" });
+    openMember(memberId, { tab: "media" });
 
   const renderAttachment = (file: DocumentFile) => {
     const button = (

@@ -83,8 +83,8 @@ canvasTest(
     await page.getByRole("button", { name: "Add first person" }).click();
     const sheet = page.locator('[data-slot="sheet-content"]');
     await expect(sheet.getByText("New person")).toBeVisible();
-    await sheet.getByLabel("First Name", { exact: true }).fill("Ada");
-    await sheet.getByLabel("Last Name", { exact: true }).fill("Lovelace");
+    await sheet.getByLabel("First name", { exact: true }).fill("Ada");
+    await sheet.getByLabel("Last name", { exact: true }).fill("Lovelace");
     await sheet.getByLabel("Female").click();
 
     const createResponse = page.waitForResponse(
@@ -130,8 +130,8 @@ canvasTest(
 
     const sheet = page.locator('[data-slot="sheet-content"]');
     await expect(sheet.getByText("New child of Karl Berger")).toBeVisible();
-    await expect(sheet.getByLabel("First Name", { exact: true })).toBeFocused();
-    await expect(sheet.getByLabel("Last Name", { exact: true })).toHaveValue(
+    await expect(sheet.getByLabel("First name", { exact: true })).toBeFocused();
+    await expect(sheet.getByLabel("Last name", { exact: true })).toHaveValue(
       "Berger",
     );
     await page.keyboard.type("Lea");
@@ -185,22 +185,18 @@ canvasTest(
       .getByRole("button", { name: "Edit member" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
-    await sheet.getByLabel("First Name", { exact: true }).fill("After");
-    await sheet
-      .getByLabel("Second / Middle Names", { exact: true })
-      .fill("Grace");
-    await sheet.getByLabel("Last Name", { exact: true }).fill("Hopper");
+    await sheet.getByLabel("First name", { exact: true }).fill("After");
+    await sheet.getByRole("button", { name: "Middle names" }).click();
+    await sheet.getByLabel("Middle names", { exact: true }).fill("Grace");
+    await sheet.getByLabel("Last name", { exact: true }).fill("Hopper");
     await sheet.getByLabel("Female").click();
 
-    await sheet.getByRole("tab", { name: "Life" }).click();
     await sheet.getByLabel("Birthplace", { exact: true }).fill("New York");
-    await sheet
-      .getByLabel("Hometown / Where They Grew Up", { exact: true })
-      .fill("Arlington");
+    await sheet.getByLabel("Hometown", { exact: true }).fill("Arlington");
 
     const birthField = sheet
       .locator('[data-slot="field"]')
-      .filter({ hasText: "Date of Birth" });
+      .filter({ hasText: "Date of birth" });
     await birthField.getByRole("button", { name: "Open date picker" }).click();
     let popover = page.locator('[data-slot="popover-content"]');
     await popover.getByRole("button", { name: "Y", exact: true }).click();
@@ -218,7 +214,7 @@ canvasTest(
       .click();
     const deathField = sheet
       .locator('[data-slot="field"]')
-      .filter({ hasText: "Date of Death" });
+      .filter({ hasText: "Date of death" });
     await deathField.getByRole("button", { name: "Open date picker" }).click();
     popover = page.locator('[data-slot="popover-content"]');
     await popover.getByRole("button", { name: "Y", exact: true }).click();
@@ -243,7 +239,7 @@ canvasTest(
       return body?.additionalData === "Compiler pioneer";
     });
     await sheet
-      .getByLabel("Notes / Biography", { exact: true })
+      .getByRole("textbox", { name: "Biography" })
       .fill("Compiler pioneer");
     await updateResponse;
 
@@ -671,10 +667,7 @@ canvasTest(
       .getByRole("button", { name: "Edit member" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
-    await sheet.getByRole("tab", { name: "Records" }).click();
-    const diseases = sheet
-      .locator('[data-slot="item"]')
-      .filter({ hasText: "Genetic Conditions" });
+    const diseases = sheet.locator('[data-slot="member-health"]');
     await diseases.getByRole("button", { name: "Add", exact: true }).click();
 
     let dialog = page.getByRole("dialog", { name: "Add Condition" });

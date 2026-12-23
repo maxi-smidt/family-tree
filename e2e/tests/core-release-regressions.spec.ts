@@ -112,12 +112,8 @@ test("content created from a section keeps that section as its origin", async ({
   const member = page.locator(`.react-flow__node[data-id="${alice.id}"]`);
   await member.getByRole("button", { name: "Edit member" }).click();
   const sheet = page.locator('[data-slot="sheet-content"]');
-  await sheet.getByRole("tab", { name: "Records", exact: true }).click();
-  await sheet
-    .getByRole("button", { name: "Stories", exact: true })
-    .locator("..")
-    .getByRole("button", { name: "Add", exact: true })
-    .click();
+  await sheet.getByRole("tab", { name: "Timeline" }).click();
+  await sheet.getByRole("button", { name: "Add story" }).click();
   const dialog = page
     .getByRole("dialog")
     .filter({ has: page.locator("#title") });

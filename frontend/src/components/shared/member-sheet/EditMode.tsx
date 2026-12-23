@@ -2,7 +2,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canEditArea } from "@/utils/accessLevels";
 import { LocationInput } from "@/components/shared/LocationInput";
-import { AuthenticatedImage } from "@/components/ui/AuthenticatedImage";
 import { ApiError } from "@/services/api";
 import { getQuotaBucket, quotaToastKey } from "@/lib/quotaError";
 import { MarkdownEditor } from "@/components/shared/member-sheet/MarkdownEditor";
@@ -12,6 +11,7 @@ import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import {
   ChangeEvent,
   FormEvent,
+  Fragment,
   ReactNode,
   useCallback,
   useEffect,
@@ -20,6 +20,7 @@ import {
   useState,
 } from "react";
 import {
+  Camera,
   ChevronDown,
   ChevronUp,
   Images,
@@ -27,15 +28,18 @@ import {
   Plus,
   Trash2,
   Upload,
-  User,
   Venus,
   VenusAndMars,
 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { MemberAvatar } from "@/components/shared/MemberAvatar";
+import { MemberFamily } from "./MemberFamily";
+import { PanelSection } from "./PanelSection";
+import { PersonBiography } from "./PersonFacts";
 import { Gender, Member } from "@/types/member";
 import { GalleryImage } from "@/types/gallery";
 import { ImageCropDialog } from "@/components/shared/member-sheet/dialog/ImageCropDialog";
 import { GalleryPickerDialog } from "@/components/shared/member-sheet/dialog/GalleryPickerDialog";
-import { IdentityLinksPanel } from "@/components/shared/member-sheet/IdentityLinksPanel";
 import { fetchMediaObjectUrl } from "@/hooks/useMediaUrl";
 import { toast } from "sonner";
 import debounce from "lodash.debounce";
@@ -56,17 +60,7 @@ import {
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
 import { useTranslation } from "react-i18next";
 import { comparePartialDates } from "@/utils/dateUtils";
-import { MemberEvents } from "./MemberEvents";
-import { MemberStories } from "./MemberStories";
-import { MemberDiseases } from "./MemberDiseases";
-import { MemberTasks } from "./MemberTasks";
-import { MemberDocuments } from "./MemberDocuments";
-import { MemberPicker } from "./MemberPicker";
-import { MemberPhotos } from "./MemberPhotos";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useUnsavedGuard } from "@/hooks/useUnsavedGuard";
-import { MemberSheetTab } from "@/utils/memberSheetState";
-import { ShareArea } from "@/types/workspace";
 import { FieldEvidence } from "@/components/shared/evidence/FieldEvidence";
 import { EvidenceChangeWarning } from "@/components/shared/evidence/EvidenceChangeWarning";
 import { useLoadCitations } from "@/hooks/useCitationStore";
@@ -81,34 +75,20 @@ import {
   settleDraft,
 } from "@/utils/memberEdit";
 
-function getDescendants(memberId: string, allMembers: Member[]): Set<string> {
-  const descendants = new Set<string>();
-  const queue = [memberId];
-  while (queue.length > 0) {
-    const current = queue.shift()!;
-    for (const m of allMembers) {
-      if (
-        (m.parents.paternalParent === current ||
-          m.parents.maternalParent === current) &&
-        !descendants.has(m.id)
-      ) {
-        descendants.add(m.id);
-        queue.push(m.id);
-      }
-    }
-  }
-  return descendants;
-}
-
-/** The areas whose content the Records tab edits. */
-const RECORD_AREAS: ShareArea[] = [
-  "gallery",
-  "events",
-  "stories",
-  "sources",
-  "diseases",
-  "tasks",
-];
+/** Name fields most people don't have, in the order they are shown. */
+const OPTIONAL_NAMES = [
+  "academicTitle",
+  "middleNames",
+  "baptismalName",
+  "maidenName",
+] as const;
+type OptionalName = (typeof OPTIONAL_NAMES)[number];
+const OPTIONAL_NAME_LABEL = {
+  academicTitle: "academic-title-field",
+  middleNames: "middle-names-field",
+  baptismalName: "baptismal-name-field",
+  maidenName: "maiden-field",
+} as const satisfies Record<OptionalName, string>;
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -127,14 +107,31 @@ type Props = {
   onDirtyChange?: (dirty: boolean) => void;
   onSaveStatusChange?: (status: SaveStatus) => void;
   onAutosaveFlush?: (flush: () => Promise<void>) => void;
-  activeTab: MemberSheetTab;
-  onTabChange: (tab: MemberSheetTab) => void;
+  /** Where the panel's header wants the portrait of someone in the tree. */
+  photoSlot?: HTMLElement | null;
+  /** Open a relative in the panel. */
+  onOpenMember?: (memberId: string) => void;
   /**
    * Whether the details that lists omit (notes, adopted) are loaded. Until
    * then their values are unknown and can't be edited.
    */
   detailReady?: boolean;
 };
+
+/** One group of fields, in the order the view mode shows them. */
+const FormCard = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) => (
+  <PanelSection title={title}>
+    <div className="flex flex-col gap-3.5 rounded-xl border bg-card p-3.5">
+      {children}
+    </div>
+  </PanelSection>
+);
 
 export const EditMode = ({
   member,
@@ -144,8 +141,8 @@ export const EditMode = ({
   onDirtyChange,
   onSaveStatusChange,
   onAutosaveFlush,
-  activeTab,
-  onTabChange,
+  photoSlot,
+  onOpenMember,
   detailReady = true,
 }: Props) => {
   const { t } = useTranslation(undefined, {
@@ -166,10 +163,7 @@ export const EditMode = ({
   const galleryEnabled = !restrictions?.includes("gallery");
   // The map follows events, and the notes follow stories (#1101).
   const mapEnabled = eventsEnabled;
-  // This is the editor: areas the user may only view stay in view mode.
-  const canEdit = (area: ShareArea) => canEditArea(selectedTree, area);
-  const biographyEnabled = canEdit("stories");
-  const recordsEnabled = RECORD_AREAS.some(canEdit);
+  const biographyEnabled = canEditArea(selectedTree, "stories");
 
   // The ref is the source of truth: a save that settles between two renders,
   // or after unmount, must still see the latest text and baseline.
@@ -198,9 +192,22 @@ export const EditMode = ({
     firstName?: string;
     lastName?: string;
   }>({});
-  const [recordsMounted, setRecordsMounted] = useState(activeTab === "records");
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [moreDetailsOpen, setMoreDetailsOpen] = useState(false);
+  // Rarely used name fields stay behind a button until they are filled. Once
+  // shown they stay, so clearing one doesn't pull it from under the cursor.
+  const [shownNames, setShownNames] = useState<Set<OptionalName>>(
+    () => new Set(OPTIONAL_NAMES.filter((name) => member[name])),
+  );
+  // Also shows a name somebody else just filled in.
+  useEffect(() => {
+    const filled = OPTIONAL_NAMES.filter((name) => formData[name]);
+    setShownNames((shown) =>
+      filled.every((name) => shown.has(name))
+        ? shown
+        : new Set([...shown, ...filled]),
+    );
+  }, [formData]);
   const isDirty = useMemo(
     () => Object.keys(diffMember(draft.data, draft.baseline)).length > 0,
     [draft],
@@ -239,14 +246,6 @@ export const EditMode = ({
     onSaveStatusChange?.(saveStatus);
   }, [saveStatus, onSaveStatusChange]);
 
-  // Records content is lazy-mounted the first time its tab becomes active.
-  // Deriving this from `activeTab` (rather than only the tab-click handler)
-  // covers restores that land directly on Records — e.g. a page refresh, where
-  // the persisted tab is selected but no click fires to trigger the mount.
-  useEffect(() => {
-    if (activeTab === "records") setRecordsMounted(true);
-  }, [activeTab]);
-
   // Follow the store while the form is open: details that finished loading,
   // an undo, someone else's edit. Fields being edited keep their text.
   useEffect(() => {
@@ -269,12 +268,6 @@ export const EditMode = ({
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
-
-  const eligibleParents = useMemo(() => {
-    const excluded = getDescendants(member.id, members);
-    excluded.add(member.id);
-    return members.filter((m) => !excluded.has(m.id));
-  }, [member.id, members]);
 
   const linkedGalleryImages = useMemo(
     () =>
@@ -573,16 +566,27 @@ export const EditMode = ({
     useCallback(() => save(), [save]),
   );
 
-  /** An input with the evidence for its field next to it. */
-  const withEvidence = (field: CitableField, input: ReactNode) =>
-    showEvidence ? (
-      <div className="flex items-start gap-1.5">
-        <div className="min-w-0 flex-1">{input}</div>
-        <FieldEvidence member={member} field={field} variant="input" />
-      </div>
-    ) : (
-      input
+  const showName = (name: OptionalName) => {
+    setShownNames((shown) => new Set(shown).add(name));
+    requestAnimationFrame(() =>
+      document.getElementById(fieldId(name))?.focus(),
     );
+  };
+
+  /** A field's label, with the documents cited for the field next to it. */
+  const label = (text: string, htmlFor?: string, field?: CitableField) => (
+    <div className="flex min-h-5 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      <FieldLabel
+        htmlFor={htmlFor && fieldId(htmlFor)}
+        className="text-[13px] font-medium text-muted-foreground"
+      >
+        {text}
+      </FieldLabel>
+      {field && showEvidence && (
+        <FieldEvidence member={member} fields={[field]} />
+      )}
+    </div>
+  );
 
   /** Ask what to do with a field's evidence once its value changes. */
   const evidenceWarning = (field: CitableField) =>
@@ -604,25 +608,6 @@ export const EditMode = ({
       />
     ) : null;
 
-  const avatarImage =
-    formData.imageData && galleryEnabled ? (
-      <AuthenticatedImage
-        src={formData.imageData}
-        className="size-24 rounded-full object-cover mx-auto bg-gray-100"
-        alt="Profile"
-        fallback={
-          <div className="size-24 flex justify-center items-center rounded-full mx-auto bg-muted text-2xl font-bold text-muted-foreground">
-            <User size={48} />
-          </div>
-        }
-      />
-    ) : (
-      <div className="size-24 flex justify-center items-center rounded-full mx-auto bg-muted text-2xl font-bold text-muted-foreground">
-        <User size={48} />
-      </div>
-    );
-  const avatarOverlayClassName =
-    "absolute inset-0 flex items-center justify-center bg-black/50 rounded-full opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer";
   const showGalleryPicker =
     !isNew && galleryEnabled && linkedGalleryImages.length > 0;
 
@@ -630,12 +615,7 @@ export const EditMode = ({
   // differently below.
   const academicTitleField = (
     <Field>
-      <FieldLabel
-        htmlFor={fieldId("academicTitle")}
-        className="text-[12px] font-semibold text-muted-foreground uppercase"
-      >
-        {t("academic-title-field")}
-      </FieldLabel>
+      {label(t("academic-title-field"), "academicTitle")}
       <Input
         size="sm"
         id={fieldId("academicTitle")}
@@ -648,9 +628,7 @@ export const EditMode = ({
   );
   const genderField = (
     <Field>
-      <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-        {t("gender-field")}
-      </FieldLabel>
+      {label(t("gender-field"))}
       <ToggleGroup
         type="single"
         variant="outline"
@@ -671,193 +649,135 @@ export const EditMode = ({
       </ToggleGroup>
     </Field>
   );
-  const nameFields = (
-    <div className="grid grid-cols-2 gap-3">
-      <Field data-invalid={!!errors.firstName}>
-        <FieldLabel
-          htmlFor={fieldId("firstName")}
-          className="text-[12px] font-semibold text-muted-foreground uppercase"
-        >
-          {t("firstname-field")}
-        </FieldLabel>
-        {withEvidence(
-          "first_name",
-          <Input
-            size="sm"
-            ref={firstNameRef}
-            id={fieldId("firstName")}
-            required
-            aria-required="true"
-            aria-invalid={!!errors.firstName}
-            aria-describedby={
-              errors.firstName ? fieldId("firstName-error") : undefined
-            }
-            value={formData.firstName}
-            className="shadow-none"
-            placeholder={t("firstname-placeholder")}
-            onChange={(e) => {
-              handleChange("firstName", e.target.value);
-              if (errors.firstName)
-                setErrors((p) => ({ ...p, firstName: undefined }));
-            }}
-          />,
-        )}
-        {evidenceWarning("first_name")}
-        <FieldError id={fieldId("firstName-error")}>
-          {errors.firstName}
-        </FieldError>
-      </Field>
-
-      <Field data-invalid={!!errors.lastName}>
-        <FieldLabel
-          htmlFor={fieldId("lastName")}
-          className="text-[12px] font-semibold text-muted-foreground uppercase"
-        >
-          {t("lastname-field")}
-        </FieldLabel>
-        {withEvidence(
-          "last_name",
-          <Input
-            size="sm"
-            ref={lastNameRef}
-            id={fieldId("lastName")}
-            required
-            aria-required="true"
-            aria-invalid={!!errors.lastName}
-            aria-describedby={
-              errors.lastName ? fieldId("lastName-error") : undefined
-            }
-            value={formData.lastName}
-            className="shadow-none"
-            placeholder={t("lastname-field")}
-            onChange={(e) => {
-              handleChange("lastName", e.target.value);
-              if (errors.lastName)
-                setErrors((p) => ({ ...p, lastName: undefined }));
-            }}
-          />,
-        )}
-        {evidenceWarning("last_name")}
-        <FieldError id={fieldId("lastName-error")}>
-          {errors.lastName}
-        </FieldError>
-      </Field>
-    </div>
+  const firstNameField = (
+    <Field data-invalid={!!errors.firstName}>
+      {label(t("firstname-field"), "firstName", "first_name")}
+      <Input
+        size="sm"
+        ref={firstNameRef}
+        id={fieldId("firstName")}
+        required
+        aria-required="true"
+        aria-invalid={!!errors.firstName}
+        aria-describedby={
+          errors.firstName ? fieldId("firstName-error") : undefined
+        }
+        value={formData.firstName}
+        className="shadow-none"
+        placeholder={t("firstname-placeholder")}
+        onChange={(e) => {
+          handleChange("firstName", e.target.value);
+          if (errors.firstName)
+            setErrors((p) => ({ ...p, firstName: undefined }));
+        }}
+      />
+      {evidenceWarning("first_name")}
+      <FieldError id={fieldId("firstName-error")}>
+        {errors.firstName}
+      </FieldError>
+    </Field>
   );
-  const moreNameFields = (
-    <div className="grid grid-cols-2 gap-3">
-      <Field>
-        <FieldLabel
-          htmlFor={fieldId("middleNames")}
-          className="text-[12px] font-semibold text-muted-foreground uppercase"
-        >
-          {t("middle-names-field")}
-        </FieldLabel>
-        {withEvidence(
-          "middle_names",
-          <Input
-            size="sm"
-            id={fieldId("middleNames")}
-            value={formData.middleNames || ""}
-            className="shadow-none"
-            placeholder={t("middle-names-field")}
-            onChange={(e) => handleChange("middleNames", e.target.value)}
-          />,
-        )}
-        {evidenceWarning("middle_names")}
-      </Field>
-
-      <Field>
-        <FieldLabel
-          htmlFor={fieldId("maidenName")}
-          className="text-[12px] font-semibold text-muted-foreground uppercase"
-        >
-          {t("maiden-field")}
-        </FieldLabel>
-        {withEvidence(
-          "maiden_name",
-          <Input
-            size="sm"
-            id={fieldId("maidenName")}
-            value={formData.maidenName || ""}
-            className="shadow-none"
-            placeholder={t("lastname-field")}
-            onChange={(e) => handleChange("maidenName", e.target.value)}
-          />,
-        )}
-        {evidenceWarning("maiden_name")}
-      </Field>
-    </div>
+  const lastNameField = (
+    <Field data-invalid={!!errors.lastName}>
+      {label(t("lastname-field"), "lastName", "last_name")}
+      <Input
+        size="sm"
+        ref={lastNameRef}
+        id={fieldId("lastName")}
+        required
+        aria-required="true"
+        aria-invalid={!!errors.lastName}
+        aria-describedby={
+          errors.lastName ? fieldId("lastName-error") : undefined
+        }
+        value={formData.lastName}
+        className="shadow-none"
+        placeholder={t("lastname-field")}
+        onChange={(e) => {
+          handleChange("lastName", e.target.value);
+          if (errors.lastName)
+            setErrors((p) => ({ ...p, lastName: undefined }));
+        }}
+      />
+      {evidenceWarning("last_name")}
+      <FieldError id={fieldId("lastName-error")}>{errors.lastName}</FieldError>
+    </Field>
+  );
+  const middleNamesField = (
+    <Field>
+      {label(t("middle-names-field"), "middleNames", "middle_names")}
+      <Input
+        size="sm"
+        id={fieldId("middleNames")}
+        value={formData.middleNames || ""}
+        className="shadow-none"
+        placeholder={t("middle-names-field")}
+        onChange={(e) => handleChange("middleNames", e.target.value)}
+      />
+      {evidenceWarning("middle_names")}
+    </Field>
+  );
+  const maidenNameField = (
+    <Field>
+      {label(t("maiden-field"), "maidenName", "maiden_name")}
+      <Input
+        size="sm"
+        id={fieldId("maidenName")}
+        value={formData.maidenName || ""}
+        className="shadow-none"
+        placeholder={t("lastname-field")}
+        onChange={(e) => handleChange("maidenName", e.target.value)}
+      />
+      {evidenceWarning("maiden_name")}
+    </Field>
   );
   const baptismalNameField = (
     <Field>
-      <FieldLabel
-        htmlFor={fieldId("baptismalName")}
-        className="text-[12px] font-semibold text-muted-foreground uppercase"
-      >
-        {t("baptismal-name-field")}
-      </FieldLabel>
-      {withEvidence(
-        "baptismal_name",
-        <Input
-          size="sm"
-          id={fieldId("baptismalName")}
-          value={formData.baptismalName || ""}
-          className="shadow-none"
-          placeholder={t("baptismal-name-field")}
-          onChange={(e) => handleChange("baptismalName", e.target.value)}
-        />,
-      )}
+      {label(t("baptismal-name-field"), "baptismalName", "baptismal_name")}
+      <Input
+        size="sm"
+        id={fieldId("baptismalName")}
+        value={formData.baptismalName || ""}
+        className="shadow-none"
+        placeholder={t("baptismal-name-field")}
+        onChange={(e) => handleChange("baptismalName", e.target.value)}
+      />
       {evidenceWarning("baptismal_name")}
     </Field>
   );
   const birthDateField = (
     <Field>
-      <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-        {t("born-field")}
-      </FieldLabel>
-      {withEvidence(
-        "date_of_birth",
-        <PartialDatePicker
-          size="sm"
-          className="shadow-none border-input"
-          value={formData.date.birth}
-          onChange={(date) => handleDateChange("birth", date)}
-          placeholder={t("date-placeholder")}
-        />,
-      )}
+      {label(t("born-field"), undefined, "date_of_birth")}
+      <PartialDatePicker
+        size="sm"
+        className="shadow-none border-input"
+        value={formData.date.birth}
+        onChange={(date) => handleDateChange("birth", date)}
+        placeholder={t("date-placeholder")}
+      />
       {evidenceWarning("date_of_birth")}
     </Field>
   );
   const birthplaceField = (
     <Field>
-      <FieldLabel
-        htmlFor={fieldId("birthplace")}
-        className="text-[12px] font-semibold text-muted-foreground uppercase"
-      >
-        {t("birthplace-field")}
-      </FieldLabel>
-      {withEvidence(
-        "birthplace",
-        <LocationInput
-          id={fieldId("birthplace")}
-          value={formData.birthplace}
-          size="sm"
-          placeholder={t("location-placeholder")}
-          geocodeEnabled={mapEnabled}
-          onChange={(value) => handleChange("birthplace", value)}
-        />,
-      )}
+      {label(t("birthplace-field"), "birthplace", "birthplace")}
+      <LocationInput
+        id={fieldId("birthplace")}
+        value={formData.birthplace}
+        size="sm"
+        placeholder={t("location-placeholder")}
+        geocodeEnabled={mapEnabled}
+        onChange={(value) => handleChange("birthplace", value)}
+      />
       {evidenceWarning("birthplace")}
     </Field>
   );
   const deceasedField = (
     <Field>
       <div className="flex items-center justify-between">
-        <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-          {t("deceased-field")}
-        </FieldLabel>
+        {label(t("deceased-field"), "deceased")}
         <Switch
+          id={fieldId("deceased")}
           checked={formData.deceased}
           onCheckedChange={(checked) => {
             setFormData((prev) => ({
@@ -875,30 +795,20 @@ export const EditMode = ({
   );
   const deathDateField = (
     <Field>
-      <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-        {t("death-field")}
-      </FieldLabel>
-      {withEvidence(
-        "date_of_death",
-        <PartialDatePicker
-          size="sm"
-          className="shadow-none border-input"
-          value={formData.date.death}
-          onChange={(date) => handleDateChange("death", date)}
-          placeholder={t("date-placeholder")}
-        />,
-      )}
+      {label(t("death-field"), undefined, "date_of_death")}
+      <PartialDatePicker
+        size="sm"
+        className="shadow-none border-input"
+        value={formData.date.death}
+        onChange={(date) => handleDateChange("death", date)}
+        placeholder={t("date-placeholder")}
+      />
       {evidenceWarning("date_of_death")}
     </Field>
   );
   const cemeteryField = mapEnabled && (
     <Field>
-      <FieldLabel
-        htmlFor={fieldId("cemetery")}
-        className="text-[12px] font-semibold text-muted-foreground uppercase"
-      >
-        {t("cemetery-field")}
-      </FieldLabel>
+      {label(t("cemetery-field"), "cemetery")}
       <LocationInput
         id={fieldId("cemetery")}
         value={formData.cemetery}
@@ -911,10 +821,9 @@ export const EditMode = ({
   const adoptedField = (
     <Field>
       <div className="flex items-center justify-between">
-        <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-          {t("adopted-field")}
-        </FieldLabel>
+        {label(t("adopted-field"), "adopted")}
         <Switch
+          id={fieldId("adopted")}
           checked={formData.adopted}
           disabled={!detailReady}
           onCheckedChange={(checked) => handleChange("adopted", checked)}
@@ -924,12 +833,7 @@ export const EditMode = ({
   );
   const hometownField = mapEnabled && (
     <Field>
-      <FieldLabel
-        htmlFor={fieldId("hometown")}
-        className="text-[12px] font-semibold text-muted-foreground uppercase"
-      >
-        {t("hometown-field")}
-      </FieldLabel>
+      {label(t("hometown-field"), "hometown")}
       <LocationInput
         id={fieldId("hometown")}
         value={formData.hometown}
@@ -942,9 +846,7 @@ export const EditMode = ({
   const placesLivedField = mapEnabled && (
     <Field>
       <div className="flex items-center justify-between">
-        <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-          {t("places-lived-field")}
-        </FieldLabel>
+        {label(t("places-lived-field"))}
         <button
           type="button"
           className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
@@ -975,6 +877,7 @@ export const EditMode = ({
               trailing={
                 <button
                   type="button"
+                  aria-label={t("places-lived-remove")}
                   className="text-muted-foreground hover:text-destructive transition-colors"
                   onClick={() => {
                     handleChange(
@@ -1025,12 +928,9 @@ export const EditMode = ({
   );
   const notesField = biographyEnabled && (
     <Field>
-      <FieldLabel
-        htmlFor={fieldId("additionalData")}
-        className="text-[12px] font-semibold text-muted-foreground uppercase"
-      >
-        {t("notes-field")}
-      </FieldLabel>
+      <div className={isNew ? undefined : "sr-only"}>
+        {label(t("notes-field"), "additionalData")}
+      </div>
       {detailReady ? (
         <MarkdownEditor
           id={fieldId("additionalData")}
@@ -1045,43 +945,52 @@ export const EditMode = ({
       )}
     </Field>
   );
-  const photoField = (
-    <div className="relative mb-4 w-fit mx-auto group">
-      {avatarImage}
-      {!canEditPhotos ? null : showGalleryPicker ? (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              aria-label={t("avatar-change")}
-              className={avatarOverlayClassName}
-            >
-              <Upload className="text-white w-6 h-6" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="center">
-            <DropdownMenuItem onClick={handleSelectImage}>
-              <Upload className="size-4" />
-              {t("avatar-menu-upload")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setGalleryPickerOpen(true)}>
-              <Images className="size-4" />
-              {t("avatar-menu-choose-gallery")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        <button
-          type="button"
-          aria-label={t("avatar-change")}
-          className={avatarOverlayClassName}
-          onClick={handleSelectImage}
-        >
-          <Upload className="text-white w-6 h-6" />
-        </button>
+  const portrait = (
+    <>
+      <MemberAvatar member={formData} size="lg" className="size-18 text-2xl" />
+      {canEditPhotos && (
+        <span className="absolute -right-1 -bottom-1 grid size-7 place-items-center rounded-full border-2 border-background bg-foreground text-background">
+          <Camera aria-hidden="true" className="size-3.5" />
+        </span>
       )}
-    </div>
+    </>
   );
+  const portraitButton = (onClick?: () => void) => (
+    <button
+      type="button"
+      aria-label={t("avatar-change")}
+      className="relative cursor-pointer rounded-full focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none"
+      onClick={onClick}
+    >
+      {portrait}
+    </button>
+  );
+  const photoField = !canEditPhotos ? (
+    portrait
+  ) : showGalleryPicker ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{portraitButton()}</DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuItem onClick={handleSelectImage}>
+          <Upload className="size-4" />
+          {t("avatar-menu-upload")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setGalleryPickerOpen(true)}>
+          <Images className="size-4" />
+          {t("avatar-menu-choose-gallery")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : (
+    portraitButton(handleSelectImage)
+  );
+  const optionalNames: Record<OptionalName, ReactNode> = {
+    academicTitle: academicTitleField,
+    middleNames: middleNamesField,
+    baptismalName: baptismalNameField,
+    maidenName: maidenNameField,
+  };
+  const hiddenNames = OPTIONAL_NAMES.filter((name) => !shownNames.has(name));
 
   return (
     <form
@@ -1113,7 +1022,10 @@ export const EditMode = ({
 
         {isNew ? (
           <FieldGroup className="gap-4 pt-4">
-            {nameFields}
+            <div className="grid grid-cols-2 gap-3">
+              {firstNameField}
+              {lastNameField}
+            </div>
             {genderField}
             <div className="grid grid-cols-2 gap-3">
               {birthDateField}
@@ -1133,9 +1045,12 @@ export const EditMode = ({
             </Button>
             {moreDetailsOpen && (
               <>
-                {photoField}
+                <div className="mx-auto w-fit">{photoField}</div>
                 {academicTitleField}
-                {moreNameFields}
+                <div className="grid grid-cols-2 gap-3">
+                  {middleNamesField}
+                  {maidenNameField}
+                </div>
                 {baptismalNameField}
                 {birthplaceField}
                 {formData.deceased && cemeteryField}
@@ -1147,125 +1062,69 @@ export const EditMode = ({
             )}
           </FieldGroup>
         ) : (
-          <>
-            {photoField}
-            <Tabs
-              value={
-                !recordsEnabled && activeTab === "records"
-                  ? "identity"
-                  : activeTab
-              }
-              onValueChange={(v) => onTabChange(v as MemberSheetTab)}
-            >
-              <TabsList variant="line" className="w-full justify-start mb-3">
-                <TabsTrigger value="identity">{t("tab-identity")}</TabsTrigger>
-                <TabsTrigger value="life">{t("tab-life")}</TabsTrigger>
-                <TabsTrigger value="relations">
-                  {t("tab-relations")}
-                </TabsTrigger>
-                {recordsEnabled && (
-                  <TabsTrigger value="records">{t("tab-records")}</TabsTrigger>
+          <div className="flex flex-col gap-6">
+            {photoSlot && createPortal(photoField, photoSlot)}
+            <FormCard title={t("section-name")}>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                {firstNameField}
+                {lastNameField}
+                {OPTIONAL_NAMES.map(
+                  (name) =>
+                    shownNames.has(name) && (
+                      <Fragment key={name}>{optionalNames[name]}</Fragment>
+                    ),
                 )}
-              </TabsList>
-
-              {/* Identity tab */}
-              <TabsContent value="identity">
-                <FieldGroup className="gap-4">
-                  {academicTitleField}
-                  {genderField}
-                  {nameFields}
-                  {moreNameFields}
-                  {baptismalNameField}
-                </FieldGroup>
-
-                <div className="mt-4 pt-4 border-t">
-                  <IdentityLinksPanel member={member} />
+              </div>
+              {hiddenNames.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {hiddenNames.map((name) => (
+                    <Button
+                      key={name}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-7 rounded-full border-dashed text-xs text-muted-foreground shadow-none"
+                      onClick={() => showName(name)}
+                    >
+                      <Plus className="size-3" />
+                      {t(OPTIONAL_NAME_LABEL[name])}
+                    </Button>
+                  ))}
                 </div>
-              </TabsContent>
-
-              {/* Life tab */}
-              <TabsContent value="life">
-                <FieldGroup className="gap-4">
-                  <div className="grid grid-cols-2 gap-3">
-                    {birthDateField}
-                    {birthplaceField}
-                  </div>
-                  {deceasedField}
-                  {formData.deceased && (
-                    <div className={mapEnabled ? "grid grid-cols-2 gap-3" : ""}>
-                      {deathDateField}
-                      {cemeteryField}
-                    </div>
-                  )}
-                  {adoptedField}
-                  {hometownField}
-                  {placesLivedField}
-                  {notesField}
-                </FieldGroup>
-              </TabsContent>
-
-              {/* Relations tab */}
-              <TabsContent value="relations">
-                <FieldGroup className="gap-4">
-                  <Field>
-                    <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-                      {t("paternal-parent-field")}
-                    </FieldLabel>
-                    <MemberPicker
-                      members={eligibleParents}
-                      value={formData.parents.paternalParent}
-                      onChange={(id) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          parents: { ...prev.parents, paternalParent: id },
-                        }))
-                      }
-                      placeholder={t("parent-placeholder")}
-                      noResultsText={t("parent-no-results")}
-                    />
-                  </Field>
-
-                  <Field>
-                    <FieldLabel className="text-[12px] font-semibold text-muted-foreground uppercase">
-                      {t("maternal-parent-field")}
-                    </FieldLabel>
-                    <MemberPicker
-                      members={eligibleParents}
-                      value={formData.parents.maternalParent}
-                      onChange={(id) =>
-                        setFormData((prev) => ({
-                          ...prev,
-                          parents: { ...prev.parents, maternalParent: id },
-                        }))
-                      }
-                      placeholder={t("parent-placeholder")}
-                      noResultsText={t("parent-no-results")}
-                    />
-                  </Field>
-                </FieldGroup>
-              </TabsContent>
-
-              {/* Records tab — lazy-mounted on first activate */}
-              {recordsEnabled && (
-                <TabsContent value="records">
-                  {recordsMounted && (
-                    <div className="space-y-4">
-                      {canEdit("gallery") && <MemberPhotos member={member} />}
-                      {canEdit("events") && <MemberEvents member={member} />}
-                      {canEdit("stories") && <MemberStories member={member} />}
-                      {canEdit("sources") && (
-                        <MemberDocuments member={member} />
-                      )}
-                      {canEdit("diseases") && (
-                        <MemberDiseases member={member} />
-                      )}
-                      {canEdit("tasks") && <MemberTasks member={member} />}
-                    </div>
-                  )}
-                </TabsContent>
               )}
-            </Tabs>
-          </>
+              {genderField}
+            </FormCard>
+            <FormCard title={t("section-birth")}>
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                {birthDateField}
+                {birthplaceField}
+              </div>
+              {adoptedField}
+            </FormCard>
+            <FormCard title={t("section-death")}>
+              {deceasedField}
+              {formData.deceased && (
+                <div className="grid gap-3.5 sm:grid-cols-2">
+                  {deathDateField}
+                  {cemeteryField}
+                </div>
+              )}
+            </FormCard>
+            <MemberFamily member={member} onOpenMember={onOpenMember} editing />
+            {mapEnabled && (
+              <FormCard title={t("section-places")}>
+                {hometownField}
+                {placesLivedField}
+              </FormCard>
+            )}
+            {notesField ? (
+              <FormCard title={t("section-biography")}>{notesField}</FormCard>
+            ) : (
+              !restrictions?.includes("stories") && (
+                <PersonBiography member={member} />
+              )
+            )}
+          </div>
         )}
       </div>
     </form>

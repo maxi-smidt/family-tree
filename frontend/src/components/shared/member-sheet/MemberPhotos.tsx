@@ -4,7 +4,6 @@ import { useGalleryStore } from "@/hooks/useGalleryStore";
 import { GalleryImage } from "@/types/gallery";
 import { AuthenticatedImage } from "@/components/ui/AuthenticatedImage";
 import { Button } from "@/components/ui/button";
-import { RECORD_SECTION_IDS, RecordSectionCard } from "./RecordSectionCard";
 import { ImagePlus } from "lucide-react";
 import { ApiError } from "@/services/api";
 import { getQuotaBucket, quotaToastKey } from "@/lib/quotaError";
@@ -12,13 +11,16 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { getBaseName } from "@/utils/attachmentUtils";
 import { ImageLightbox } from "./ImageLightbox";
+import { PanelSection } from "./PanelSection";
 import { ImageSheet } from "@/components/view/gallery-view/ImageSheet";
 
 type Props = {
   member: Member;
+  /** Offer uploading photos. */
+  canAdd?: boolean;
 };
 
-export const MemberPhotos = ({ member }: Props) => {
+export const MemberPhotos = ({ member, canAdd = false }: Props) => {
   const { t } = useTranslation(undefined, { keyPrefix: "sheet.edit-mode" });
   const { galleryImages, addGalleryImage } = useGalleryStore();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -88,43 +90,50 @@ export const MemberPhotos = ({ member }: Props) => {
         onChange={handleFileChange}
         className="hidden"
       />
-      <RecordSectionCard
-        sectionId={RECORD_SECTION_IDS.gallery}
+      <PanelSection
         title={t("photos-field")}
-        headerActions={
-          <Button
-            size="sm"
-            variant="ghost"
-            type="button"
-            onClick={handleUpload}
-          >
-            <ImagePlus />
-            {t("photos-add")}
-          </Button>
+        count={linkedImages.length}
+        actions={
+          canAdd && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={handleUpload}
+            >
+              <ImagePlus />
+              {t("photos-add")}
+            </Button>
+          )
         }
       >
         {linkedImages.length > 0 ? (
-          <div className="grid grid-cols-3 gap-2 mt-1">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-2">
             {linkedImages.map((image) => (
               <button
                 key={image.id}
                 type="button"
                 aria-label={image.title || t("photos-field")}
-                className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="group/photo relative aspect-square cursor-pointer overflow-hidden rounded-lg focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                 onClick={() => setViewingImageId(image.id)}
               >
                 <AuthenticatedImage
                   src={image.imageData}
-                  alt={image.title || ""}
-                  className="w-full h-20 object-cover rounded-md"
+                  alt=""
+                  className="size-full object-cover transition-opacity group-hover/photo:opacity-90"
                 />
+                {image.title && (
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-linear-to-t from-black/70 to-transparent px-2 pt-4 pb-1.5 text-left text-[11px] font-semibold text-white">
+                    {image.title}
+                  </span>
+                )}
               </button>
             ))}
           </div>
         ) : (
-          <p className="text-xs text-muted-foreground">{t("photos-empty")}</p>
+          <p className="text-sm text-muted-foreground">{t("photos-empty")}</p>
         )}
-      </RecordSectionCard>
+      </PanelSection>
       {viewingImageId &&
         linkedImages.some((image) => image.id === viewingImageId) && (
           <ImageLightbox

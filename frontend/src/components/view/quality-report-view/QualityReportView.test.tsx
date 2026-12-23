@@ -55,7 +55,7 @@ describe("QualityReportView research tasks", () => {
 
     expect(useMemberSheetStore.getState().setOpenSheet).toHaveBeenCalledWith(
       "tree-1",
-      { memberId: "member-1", tab: "records", mode: "view" },
+      { memberId: "member-1", tab: "media", mode: "view" },
     );
     expect(useNavigationStore.getState().navigateTo).not.toHaveBeenCalled();
   });

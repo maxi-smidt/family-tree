@@ -659,15 +659,11 @@
       "born-field": "Geburtsdatum",
       "death-field": "Sterbedatum",
       "date-placeholder": "Datum auswählen",
-      "notes-field": "Notizen / Biografie",
+      "notes-field": "Biografie",
       "notes-placeholder": "Biographische Notizen, persönliche Geschichte oder andere Details hinzufügen…",
-      "notes-unavailable": "Die Notizen lassen sich bearbeiten, sobald die Details geladen sind.",
-      "paternal-parent-field": "Väterlicherseits",
-      "maternal-parent-field": "Mütterlicherseits",
-      "parent-placeholder": "Personen suchen…",
-      "parent-no-results": "Keine Personen gefunden",
+      "notes-unavailable": "Die Biografie kann bearbeitet werden, sobald die Details geladen sind.",
       "birthplace-field": "Geburtsort",
-      "hometown-field": "Heimatort / Aufgewachsen in",
+      "hometown-field": "Heimatort",
       "cemetery-field": "Friedhof",
       "location-placeholder": "Stadt, Region, Land…",
       "places-lived-field": "Wohnorte",
@@ -680,111 +676,48 @@
       "error-firstname-required": "Vorname ist erforderlich.",
       "error-lastname-required": "Nachname ist erforderlich.",
       "firstname-placeholder": "z. B. Jana",
-      "academic-title-field": "Akademischer / Ehrentitel",
+      "academic-title-field": "Titel",
       "academic-title-placeholder": "z. B. Dr., Prof., Dipl.-Ing.",
-      "tab-identity": "Identität",
-      "tab-life": "Leben",
-      "tab-relations": "Beziehungen",
-      "tab-records": "Einträge",
       "photos-field": "Fotos",
       "photos-add": "Foto hinzufügen",
       "photos-empty": "Noch keine Fotos mit dieser Person verknüpft.",
       "toast-success-photo-upload": "Foto hochgeladen und verknüpft.",
       "toast-error-photo-upload": "Hochladen des Fotos fehlgeschlagen.",
-      "more-details": "Mehr Angaben"
+      "more-details": "Mehr Angaben",
+      "section-name": "Name",
+      "section-birth": "Geburt",
+      "section-death": "Tod",
+      "section-places": "Orte",
+      "section-biography": "Biografie",
+      "places-lived-remove": "Diesen Ort entfernen"
     },
     "view-mode": {
-      "firstname-item": "Vorname",
-      "middle-names-item": "Weitere Vornamen",
-      "baptismal-name-item": "Taufname",
-      "lastname-item": "Nachname",
-      "maiden-item": "Mädchenname",
-      "name-fallback": "Keine Angabe",
-      "gender-item": "Geschlecht",
-      "dob-item": "Geburtsdatum",
-      "dod-item": "Sterbedatum",
-      "dod-fallback": "lebt",
-      "notes-item": "Notizen / Biografie",
-      "linked-images": "Verlinkte Bilder",
-      "linked-images-fallback": "Noch keine Bilder mit dieser Person verlinkt.",
-      "life-events": "Lebensereignisse",
-      "no-events": "Keine Ereignisse erfasst",
-      "stories": "Geschichten",
-      "no-stories": "Noch nichts gespeichert",
-      "genetic-conditions": "Genetische Erkrankungen",
-      "no-conditions": "Keine Erkrankungen erfasst",
-      "documents": "Dokumente",
-      "locations-section": "Orte",
-      "birthplace-label": "Geburtsort",
-      "hometown-label": "Heimatort",
-      "cemetery-label": "Friedhof",
-      "dod-deceased-no-date": "Verstorben (Datum unbekannt)",
-      "academic-title-item": "Akademischer / Ehrentitel",
-      "tab-identity": "Identität",
-      "tab-life": "Leben",
-      "tab-records": "Einträge",
-      "research-tasks": "Recherche",
-      "no-research-tasks": "Keine Recherche-Aufgaben",
-      "family": "Familie",
-      "family-parents": "Eltern",
-      "family-partners": "Partner",
-      "family-children": "Kinder",
-      "family-siblings": "Geschwister",
-      "details-heading": "Details",
-      "relation": {
-        "parent": {
-          "male": "Vater",
-          "female": "Mutter",
-          "other": "Elternteil"
-        },
-        "child": {
-          "male": "Sohn",
-          "female": "Tochter",
-          "other": "Kind"
-        },
-        "sibling": {
-          "male": "Bruder",
-          "female": "Schwester",
-          "other": "Geschwister"
-        },
-        "spouse": {
-          "male": "Ehemann",
-          "female": "Ehefrau",
-          "other": "Ehepartner:in"
-        },
-        "partner": "Partner:in",
-        "former-partner": "Ehemalige:r Partner:in"
-      }
+      "facts": "Wichtigste Angaben",
+      "name": "Name",
+      "baptised-as": "getauft als {{name}}",
+      "born": "Geboren",
+      "died": "Gestorben",
+      "buried": "Begraben",
+      "places": "Orte",
+      "hometown": "Heimatort",
+      "biography": "Biografie"
     },
     "member-sheet": {
       "loading-detail": "Details werden geladen...",
-      "detail-error": "Einige Details, etwa die Notizen, konnten nicht geladen werden.",
+      "detail-error": "Einige Details, etwa die Biografie, konnten nicht geladen werden.",
       "detail-retry": "Erneut versuchen",
-      "edit-title": "Person bearbeiten",
-      "detail-title": "Person",
       "edit-description": "Bearbeite die Informationen der Person.",
       "detail-description": "Betrachte die Informationen über diese Person.",
       "presence-editing": "{{name}} bearbeitet gerade…",
       "saving": "Speichern…",
       "saved": "Gespeichert",
       "save-error": "Nicht gespeichert",
-      "delete": "Löschen",
       "delete-confirm-title": "Person löschen",
       "delete-confirm-description": "Bist du sicher, dass diese Person gelöscht werden soll? Dies kann anschließend einige Sekunden lang rückgängig gemacht werden.",
       "delete-confirm-cancel": "Abbrechen",
       "delete-confirm-confirm": "Löschen",
       "show-less": "Weniger anzeigen",
-      "show-more": "Zeige {{count}} mehr",
       "events": {
-        "title": "Lebensereignisse",
-        "add": "Hinzufügen",
-        "no-events": "Keine Ereignisse gespeichert",
-        "delete-dialog": {
-          "title": "Ereignis löschen",
-          "description": "Bist du dir sicher, dass dieses Ereignis gelöscht werden soll? Diese Aktion kann nicht rückgängig gemacht werden.",
-          "cancel": "Abbrechen",
-          "delete": "Löschen"
-        },
         "dialog": {
           "error-save": "Das Ereignis konnte nicht gespeichert werden.",
           "title-edit": "Ereignis bearbeiten",
@@ -809,15 +742,6 @@
         }
       },
       "stories": {
-        "title": "Geschichten",
-        "add": "Hinzufügen",
-        "no-stories": "Noch nichts gespeichert",
-        "delete-dialog": {
-          "title": "Eintrag löschen",
-          "description": "Bist du dir sicher, dass dieser Eintrag gelöscht werden soll? Diese Aktion kann nicht rückgängig gemacht werden.",
-          "cancel": "Abbrechen",
-          "delete": "Löschen"
-        },
         "dialog": {
           "title-edit": "Eintrag bearbeiten",
           "title-add": "Eintrag hinzufügen",
@@ -1026,12 +950,14 @@
             "unknown": "Etwas ist schiefgelaufen."
           },
           "again": "Erneut transkribieren"
-        }
+        },
+        "edit": "Dokument bearbeiten",
+        "read": "Lesen",
+        "cited-for": "Beleg für {{facts}}"
       },
       "diseases": {
-        "title": "Genetische Erkrankungen",
+        "title": "Gesundheit",
         "add": "Hinzufügen",
-        "no-diseases": "Keine Erkrankungen erfasst",
         "delete-dialog": {
           "title": "Erkrankung löschen",
           "description": "Möchtest du diese Erkrankung wirklich löschen? Diese Aktion kann nicht rückgängig gemacht werden.",
@@ -1067,7 +993,12 @@
           "add": "Hinzufügen",
           "error-add": "Erkrankung konnte nicht hinzugefügt werden. Bitte versuchen Sie es erneut.",
           "error-update": "Erkrankung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut."
-        }
+        },
+        "count_one": "{{count}} Erkrankung",
+        "count_other": "{{count}} Erkrankungen",
+        "private": "privat",
+        "show": "Anzeigen",
+        "hide": "Ausblenden"
       },
       "tasks": {
         "title": "Recherche",
@@ -1100,10 +1031,24 @@
         }
       },
       "show-in-tree": "Im Stammbaum anzeigen",
-      "toggle-edit": "Bearbeiten",
-      "toggle-view": "Fertig",
       "close": "Schließen",
-      "back": "Zurück"
+      "back": "Zurück",
+      "mode": "Ansehen oder bearbeiten",
+      "mode-view": "Ansehen",
+      "mode-edit": "Bearbeiten",
+      "more": "Weitere Aktionen",
+      "show-on-map": "Auf der Karte anzeigen",
+      "copy-link": "Link kopieren",
+      "link-copied": "Link kopiert",
+      "link-copy-error": "Der Link konnte nicht kopiert werden.",
+      "delete-person": "Person löschen…",
+      "read-more": "Mehr lesen",
+      "tabs": {
+        "overview": "Übersicht",
+        "timeline": "Zeitleiste",
+        "media": "Quellen & Medien",
+        "research": "Recherche"
+      }
     },
     "markdown-editor": {
       "toolbar-label": "Markdown-Formatierungsleiste",
@@ -1260,7 +1205,8 @@
         "remove": "Von dieser Angabe entfernen",
         "undo": "Änderung rückgängig",
         "error-remove": "Der Beleg konnte nicht entfernt werden."
-      }
+      },
+      "show-gaps": "Lücken anzeigen"
     },
     "new-relative": {
       "title": {
@@ -1289,6 +1235,53 @@
       "save": "Speichern",
       "save-and-add-another": "Speichern und weitere",
       "added": "{{name}} hinzugefügt"
+    },
+    "family": {
+      "title": "Familie",
+      "edit-hint": "Beziehungen änderst du im Stammbaum. Zum Entfernen die Linie auswählen und Entf drücken.",
+      "edit-hint-phone": "Beziehungen änderst du im Stammbaum. Zum Entfernen brauchst du einen Computer.",
+      "parents": "Eltern",
+      "partners": "Partner:innen",
+      "children": "Kinder",
+      "siblings": "Geschwister",
+      "relation": {
+        "parent": {
+          "male": "Vater",
+          "female": "Mutter",
+          "other": "Elternteil"
+        },
+        "child": {
+          "male": "Sohn",
+          "female": "Tochter",
+          "other": "Kind"
+        },
+        "sibling": {
+          "male": "Bruder",
+          "female": "Schwester",
+          "other": "Geschwister"
+        },
+        "spouse": {
+          "male": "Ehemann",
+          "female": "Ehefrau",
+          "other": "Ehepartner:in"
+        },
+        "partner": "Partner:in",
+        "former-partner": "Ehemalige:r Partner:in"
+      }
+    },
+    "timeline": {
+      "title": "Zeitleiste",
+      "add-story": "Geschichte hinzufügen",
+      "family": "Familie",
+      "family-hint": "Geburten und Todesfälle in der Familie zu Lebzeiten dieser Person",
+      "family-born": "{{relation}} {{name}} geboren",
+      "family-died": "{{relation}} {{name}} gestorben",
+      "empty": "Noch nichts erfasst."
+    },
+    "research": {
+      "gaps-title": "Angaben ohne Beleg",
+      "add-task": "Aufgabe hinzufügen",
+      "task-title": "Beleg finden: {{field}} von {{name}}"
     }
   },
   "tree-view": {

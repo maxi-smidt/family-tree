@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   FileCheck,
@@ -26,30 +26,26 @@ import { useCanEditEvidence } from "./useCanEditEvidence";
 
 type Props = {
   member: Member;
-  field: CitableField;
-  /** "badge" sits next to a field label; "input" next to a form input. */
-  variant?: "badge" | "input";
-  className?: string;
+  /** Fields that are shown as one fact, such as birth date and birthplace. */
+  fields: CitableField[];
+  /** Only read the evidence; adding and changing it belongs to edit mode. */
+  readOnly?: boolean;
 };
 
-/** The documents cited for one field of a person: a count that opens the
- *  list, with "Add evidence" for people who may edit. Nothing shows to
- *  readers when a field has no evidence. */
-export const FieldEvidence = ({
-  member,
-  field,
-  variant = "badge",
-  className,
-}: Props) => {
+/**
+ * The documents cited for a fact about a person: "2 sources" opens the list.
+ * Without any it offers "Add evidence" to people who may edit, and nothing to
+ * readers.
+ */
+export const FieldEvidence = ({ member, fields, readOnly = false }: Props) => {
   const { t } = useTranslation(undefined, { keyPrefix: "sheet.evidence" });
   const all = useCitationStore((s) => s.citations);
-  const citations = useMemo(
-    () => all.filter((c) => c.memberId === member.id && c.field === field),
-    [all, member.id, field],
+  const citations = all.filter(
+    (c) => c.memberId === member.id && fields.includes(c.field),
   );
-  const canEdit = useCanEditEvidence();
+  const canEdit = useCanEditEvidence() && !readOnly;
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<CitableField | null>(null);
   const [editing, setEditing] = useState<MemberFieldCitation | null>(null);
   const [reading, setReading] = useState<MemberFieldCitation | null>(null);
   const [portalContainer, setPortalContainer] = useState<HTMLElement>();
@@ -57,8 +53,10 @@ export const FieldEvidence = ({
 
   if (citations.length === 0 && !canEdit) return null;
 
-  const fieldName = t(`field-lower.${field}`);
-  const count = citations.length;
+  const cited = fields.filter((f) => citations.some((c) => c.field === f));
+  const names = (list: CitableField[]) =>
+    list.map((f) => t(`field-lower.${f}`)).join(", ");
+  const sourceCount = new Set(citations.map((c) => c.documentId)).size;
 
   const handleOpenChange = (next: boolean) => {
     if (next) {
@@ -72,101 +70,98 @@ export const FieldEvidence = ({
     setOpen(next);
   };
 
-  const startAdding = () => {
+  const startAdding = (field: CitableField) => {
     setOpen(false);
-    setAdding(true);
+    setAdding(field);
   };
 
-  const trigger =
-    count === 0 ? (
-      <Button
-        type="button"
-        variant="outline"
-        size={variant === "input" ? "icon-sm" : "icon-xs"}
-        aria-label={t("add-for", { field: fieldName })}
-        title={t("add-for", { field: fieldName })}
-        className={cn(
-          "shrink-0 border-dashed text-muted-foreground shadow-none",
-          variant === "badge" &&
-            "h-5 w-auto rounded-full px-1.5 text-[11px] font-medium opacity-0 group-hover/evidence:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100",
-          className,
-        )}
-        onClick={startAdding}
-      >
-        <Plus className="size-3" />
-        {variant === "badge" && t("add-short")}
-      </Button>
-    ) : (
-      <Button
-        type="button"
-        variant="ghost"
-        size={variant === "input" ? "sm" : "icon-xs"}
-        aria-label={t("count-label", { field: fieldName, count: count })}
-        title={t("count-label", { field: fieldName, count: count })}
-        className={cn(
-          "shrink-0 gap-1 bg-primary-soft text-primary hover:bg-primary-soft/80 hover:text-primary",
-          variant === "badge"
-            ? "h-[18px] w-auto rounded-full px-1.5 text-[11px] font-semibold"
-            : "h-8 px-2 text-xs font-semibold",
-          citations.some((c) => c.quoteFound === false) &&
-            "bg-warning-soft text-warning hover:bg-warning-soft/80 hover:text-warning",
-          className,
-        )}
-      >
-        <FileCheck className="size-3" />
-        {count}
-      </Button>
-    );
+  const countLabel = t("count-label", {
+    count: sourceCount,
+    field: names(cited),
+  });
+  const addLabel = t("add-for", { field: names(fields) });
 
   return (
     <span ref={anchorRef} className="inline-flex">
-      {count === 0 ? (
-        trigger
+      {sourceCount === 0 ? (
+        <Button
+          type="button"
+          variant="outline"
+          aria-label={addLabel}
+          title={addLabel}
+          className="h-5 shrink-0 gap-0.5 rounded-full border-dashed px-1.5 text-[11px] font-medium text-muted-foreground shadow-none has-[>svg]:px-1.5 pointer-coarse:h-7"
+          onClick={() => startAdding(fields[0])}
+        >
+          <Plus className="size-3" />
+          {t("add-short")}
+        </Button>
       ) : (
         <Popover open={open} onOpenChange={handleOpenChange}>
-          <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+          <PopoverTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label={countLabel}
+              title={countLabel}
+              className={cn(
+                "h-5 shrink-0 gap-1 rounded-full bg-primary-soft px-1.5 text-[11px] font-semibold text-primary hover:bg-primary-soft/80 hover:text-primary has-[>svg]:px-1.5 pointer-coarse:h-7",
+                citations.some((c) => c.quoteFound === false) &&
+                  "bg-warning-soft text-warning hover:bg-warning-soft/80 hover:text-warning",
+              )}
+            >
+              <FileCheck className="size-3" />
+              {t("source-count", { count: sourceCount })}
+            </Button>
+          </PopoverTrigger>
           <PopoverContent
-            align="start"
+            align="end"
             portalContainer={portalContainer}
-            className="flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-2.5 p-3"
+            className="flex max-h-[60vh] w-[min(24rem,calc(100vw-2rem))] flex-col gap-3 overflow-y-auto p-3"
           >
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="text-sm font-semibold">
-                {t("title", { field: fieldName })}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {t("source-count", { count: count })}
-              </p>
-            </div>
-            <ul className="flex max-h-[50vh] flex-col gap-2 overflow-y-auto">
-              {citations.map((citation) => (
-                <CitationCard
-                  key={citation.id}
-                  citation={citation}
-                  canEdit={canEdit}
-                  onRead={() => {
-                    setOpen(false);
-                    setReading(citation);
-                  }}
-                  onEdit={() => {
-                    setOpen(false);
-                    setEditing(citation);
-                  }}
-                />
-              ))}
-            </ul>
-            {canEdit && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="border-dashed shadow-none"
-                onClick={startAdding}
-              >
-                <Plus />
-                {t("add")}
-              </Button>
-            )}
+            {cited.map((field) => {
+              const list = citations.filter((c) => c.field === field);
+              return (
+                <section key={field} className="flex flex-col gap-2.5">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <p className="text-sm font-semibold">
+                      {t("title", { field: names([field]) })}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {t("source-count", { count: list.length })}
+                    </p>
+                  </div>
+                  <ul className="flex flex-col gap-2">
+                    {list.map((citation) => (
+                      <CitationCard
+                        key={citation.id}
+                        citation={citation}
+                        canEdit={canEdit}
+                        onRead={() => {
+                          setOpen(false);
+                          setReading(citation);
+                        }}
+                        onEdit={() => {
+                          setOpen(false);
+                          setEditing(citation);
+                        }}
+                      />
+                    ))}
+                  </ul>
+                  {canEdit && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="border-dashed shadow-none"
+                      onClick={() => startAdding(field)}
+                    >
+                      <Plus />
+                      {t("add")}
+                    </Button>
+                  )}
+                </section>
+              );
+            })}
           </PopoverContent>
         </Popover>
       )}
@@ -175,12 +170,12 @@ export const FieldEvidence = ({
           open
           onOpenChange={(next) => {
             if (!next) {
-              setAdding(false);
+              setAdding(null);
               setEditing(null);
             }
           }}
           memberId={member.id}
-          field={field}
+          field={editing?.field ?? adding ?? undefined}
           citation={editing ?? undefined}
         />
       )}

@@ -289,7 +289,7 @@ describe("useWorkspaceStore — connect / selectTree", () => {
     expect(useMemberStore.getState().pendingLocateMemberId).toBe("member-b");
     expect(useMemberSheetStore.getState().openSheets[TREE_B.id]).toEqual({
       memberId: "member-b",
-      tab: "identity",
+      tab: "overview",
       mode: "view",
     });
   });

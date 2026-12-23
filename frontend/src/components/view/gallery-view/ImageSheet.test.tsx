@@ -77,7 +77,7 @@ const IMAGE_WITH_UNKNOWN_FACE: GalleryImage = {
 };
 
 const FROM_PANEL = {
-  "tree-1": { memberId: "someone", tab: "identity", mode: "view" },
+  "tree-1": { memberId: "someone", tab: "overview", mode: "view" },
 } as const;
 
 describe("ImageSheet", () => {
@@ -424,7 +424,7 @@ describe("ImageSheet", () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(useMemberSheetStore.getState().openSheets["tree-1"]).toEqual({
       memberId: MEMBER.id,
-      tab: "identity",
+      tab: "overview",
       mode: "view",
     });
     expect(
