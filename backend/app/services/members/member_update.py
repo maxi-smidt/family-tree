@@ -8,8 +8,6 @@ gives the document save path).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import (
@@ -33,32 +31,28 @@ from app.services.media.storage import (
 )
 from app.services.media.storage_usage import check_media_quota
 from app.services.media.visibility import require_read_media
-from app.services.members.member_access import get_member
 from app.services.members.member_vitals import sync_parent_slots, sync_vital_event
 from app.services.system.settings_service import get_media_limits
 from app.services.unit_of_work import UnitOfWork
-from app.services.workspaces.visibility import resolve_access_context
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 # Positional/internal fields excluded from the before/after activity diff.
 _DIFF_SKIP_FIELDS = {"position_x", "position_y", "is_collapsed", "image_data"}
 
 
-@dataclass(frozen=True)
-class MemberUpdateResult:
-    member: Member
-
-
 def update_member(
-    db: Session, *, tree: Workspace, user: User, member_id: str, payload: MemberUpdate
-) -> MemberUpdateResult:
+    db: Session,
+    *,
+    tree: Workspace,
+    user: User,
+    member: Member,
+    context: WorkspaceAccessContext,
+    payload: MemberUpdate,
+) -> None:
     """Apply *payload* to one member and every downstream effect as one unit.
 
-    Raises ``NotFoundError``, ``QuotaExceeded`` or ``PayloadTooLargeError`` on
-    invalid input or an over-quota image — always before the member row
-    itself is committed.
+    Validate the image and enforce its quota before committing the member.
     """
-    member = get_member(db, tree, member_id)
-    context = resolve_access_context(db, tree, user)
     changes = payload.model_dump(exclude_unset=True)
     paternal_changed = "paternal_parent_id" in changes
     maternal_changed = "maternal_parent_id" in changes
@@ -123,6 +117,7 @@ def update_member(
             member.date_of_birth,
             member.birthplace,
             user=user,
+            context=context,
             previous_date=previous_birth[0],
             previous_location=previous_birth[1],
         )
@@ -134,6 +129,7 @@ def update_member(
             member.date_of_death,
             member.cemetery,
             user=user,
+            context=context,
             previous_date=previous_death[0],
             previous_location=previous_death[1],
         )
@@ -184,4 +180,3 @@ def update_member(
             )
         uow.after_commit(lambda: invalidate_stats(tree.id))
     db.refresh(member)
-    return MemberUpdateResult(member=member)

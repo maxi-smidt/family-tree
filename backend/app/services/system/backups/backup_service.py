@@ -99,7 +99,14 @@ from app.models import (
     WorkspaceUserState,
 )
 from app.models.backup import BackupRecord
-from app.schemas.backup import BackupBundle, MediaItem
+from app.schemas.backup import (
+    BACKUP_FORMAT,
+    BACKUP_VERSION,
+    BackupBundle,
+    MediaItem,
+    UnsafeBackupPathError,
+    safe_media_relative,
+)
 from app.services.crypto_export import decrypt_bundle
 from app.services.media.storage import MEDIA_URL_PREFIX
 from app.services.members.member_search import normalize_member_name
@@ -119,8 +126,6 @@ from app.services.unit_of_work import UnitOfWork
 
 logger = logging.getLogger("app.backup_service")
 
-BACKUP_VERSION = 2
-BACKUP_FORMAT = "family-tree-instance-backup"
 BACKUP_DIR: Path = settings.APP_DATA_PATH / "backups"
 
 # Streaming archive batching and defensive ceilings (see streaming_archive.py
@@ -230,14 +235,10 @@ def _file_digest(raw: bytes) -> str:
 
 
 def _safe_media_relative(path: str) -> PurePosixPath:
-    relative = PurePosixPath(path)
-    if (
-        relative.is_absolute()
-        or not relative.parts
-        or any(part in {"", ".", ".."} for part in relative.parts)
-    ):
-        raise BackupValidationError("Backup contains an unsafe media path")
-    return relative
+    try:
+        return safe_media_relative(path)
+    except UnsafeBackupPathError as exc:
+        raise BackupValidationError(str(exc)) from exc
 
 
 def _collect_media() -> list[MediaItem]:
@@ -1096,8 +1097,7 @@ def _media_root_is_empty(media_root: Path) -> bool:
 
 def _database_is_empty(db: Session) -> bool:
     return all(
-        db.scalar(select(func.count()).select_from(model)) == 0
-        for model in BACKUP_MODELS
+        db.scalar(select(func.count()).select_from(model)) == 0 for model in BACKUP_MODELS
     )
 
 

@@ -33,18 +33,17 @@ router = APIRouter(prefix="/friends", tags=["friends"])
 _SEARCH_LIMIT = 20
 
 
-def _friendships_for(db: Session, user_id: str, *, status: str) -> list[Friendship]:
-    return list(
-        db.scalars(
-            select(Friendship).where(
-                (Friendship.status == status)
-                & or_(
-                    Friendship.requester_id == user_id,
-                    Friendship.addressee_id == user_id,
-                )
-            )
-        ).all()
+def _friends_for(db: Session, user_id: str, *conditions) -> list[FriendOut]:
+    """Load each relationship and its opposite user in one query."""
+    rows = db.execute(
+        select(Friendship, User)
+        .outerjoin(User, friendships.friendship_pair(user_id, User.id))
+        .where(
+            or_(Friendship.requester_id == user_id, Friendship.addressee_id == user_id),
+            *conditions,
+        )
     )
+    return [friendships.to_friend_out(row, user_id, other) for row, other in rows]
 
 
 def _notify_revoked_memberships(
@@ -84,8 +83,7 @@ def list_friends(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = _friendships_for(db, user.id, status="accepted")
-    out = [friendships.to_friend_out(db, row, user.id) for row in rows]
+    out = _friends_for(db, user.id, Friendship.status == "accepted")
     out.sort(key=lambda f: f.username.lower())
     return out
 
@@ -95,12 +93,9 @@ def list_incoming(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = db.scalars(
-        select(Friendship).where(
-            (Friendship.status == "pending") & (Friendship.addressee_id == user.id)
-        )
-    ).all()
-    return [friendships.to_friend_out(db, row, user.id) for row in rows]
+    return _friends_for(
+        db, user.id, Friendship.status == "pending", Friendship.addressee_id == user.id
+    )
 
 
 @router.get("/outgoing", response_model=list[FriendOut])
@@ -108,12 +103,9 @@ def list_outgoing(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    rows = db.scalars(
-        select(Friendship).where(
-            (Friendship.status == "pending") & (Friendship.requester_id == user.id)
-        )
-    ).all()
-    return [friendships.to_friend_out(db, row, user.id) for row in rows]
+    return _friends_for(
+        db, user.id, Friendship.status == "pending", Friendship.requester_id == user.id
+    )
 
 
 @router.get("/search", response_model=list[UserSearchResult])
@@ -127,12 +119,13 @@ def search_users(
     term = q.strip()
     if not term:
         return []
-    matches = db.scalars(
-        select(User)
+    matches = db.execute(
+        select(User, Friendship)
+        .outerjoin(Friendship, friendships.friendship_pair(user.id, User.id))
         .where(
             func.lower(User.username).contains(term.lower()),
             User.id != user.id,
-            User.id.not_in(friendships.accepted_friend_ids(db, user.id)),
+            Friendship.status.is_distinct_from("accepted"),
             User.is_active.is_(True),
             User.deletion_requested_at.is_(None),
         )
@@ -140,8 +133,7 @@ def search_users(
         .limit(_SEARCH_LIMIT)
     ).all()
     results: list[UserSearchResult] = []
-    for match in matches:
-        friendship = friendships.get_friendship(db, user.id, match.id)
+    for match, friendship in matches:
         direction = None
         if friendship is not None and friendship.status == "pending":
             direction = "incoming" if friendship.addressee_id == user.id else "outgoing"
@@ -169,10 +161,6 @@ def send_request(
     if target.id == user.id:
         raise HTTPException(status_code=400, detail="You cannot friend yourself")
 
-    existing = friendships.get_friendship(db, user.id, target.id)
-    if existing is not None and existing.status == "blocked":
-        raise HTTPException(status_code=403, detail="Friend request not allowed")
-
     friendship = friendships.send_request(db, user, target)
     if friendship.status == "pending" and friendship.addressee_id == target.id:
         event_bus.publish(
@@ -188,7 +176,7 @@ def send_request(
                 requester_id=user.id, requester_username=user.username
             ),
         )
-    return friendships.to_friend_out(db, friendship, user.id)
+    return friendships.to_friend_out(friendship, user.id, target)
 
 
 @router.get("/{user_id}/profile-image/{filename}")
@@ -244,7 +232,7 @@ def accept_request(
             )
         )
     db.refresh(friendship)
-    return friendships.to_friend_out(db, friendship, user.id)
+    return friendships.to_friend_out(friendship, user.id, db.get(User, user_id))
 
 
 @router.post("/{user_id}/decline", status_code=204)

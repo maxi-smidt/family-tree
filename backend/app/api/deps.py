@@ -133,48 +133,32 @@ def _resolve_workspace(
     if tree is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
 
+    # Even an explicit viewer grant cannot limit an admin.
+    if user is not None and user.is_admin:
+        return tree
+    role = role_for(db, tree, user) if user is not None else None
+    if role is not None:
+        if write and role == "viewer":
+            raise HTTPException(status_code=403, detail="Read-only access to this tree")
+        return tree
+
+    # Anonymous visitors and signed-in nonmembers use the same public grant.
+    if not write:
+        if _public_access_ok(db, tree, public_token):
+            return tree
+        if tree.public_role == "viewer":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="public_password_required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
     if user is None:
-        # Anonymous requests succeed only for a read against an active public
-        # grant — workspace-wide, or (#984) a token proving a section-scoped
-        # link's own password. *Which* records that reaches is narrowed later
-        # by the WorkspaceAccessContext built from the same grant.
-        if not write:
-            if _public_access_ok(db, tree, public_token):
-                return tree
-            if tree.public_role == "viewer":
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="public_password_required",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Not authenticated",
             headers={"WWW-Authenticate": "Bearer"},
         )
-
-    # Admins always have full read/write access, regardless of any explicit
-    # (possibly read-only) membership they were granted.
-    if user.is_admin:
-        return tree
-
-    # Authenticated users: check role. Public workspaces are still accessible to
-    # authenticated users who have no explicit membership.
-    role = role_for(db, tree, user)
-    if role is None:
-        if not write:
-            if _public_access_ok(db, tree, public_token):
-                return tree
-            if tree.public_role == "viewer":
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="public_password_required",
-                    headers={"WWW-Authenticate": "Bearer"},
-                )
-        raise HTTPException(status_code=403, detail="No access to this tree")
-    if write and role == "viewer":
-        raise HTTPException(status_code=403, detail="Read-only access to this tree")
-    return tree
+    raise HTTPException(status_code=403, detail="No access to this tree")
 
 
 def get_readable_workspace(

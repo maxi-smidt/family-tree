@@ -25,6 +25,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from fastapi import UploadFile
+from fastapi.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.schemas.setting import MediaLimits
@@ -203,12 +204,10 @@ def _safe_original_files(path: Path) -> list[Path]:
 
 
 _DOCUMENT_UPLOAD_CHUNK_SIZE = 1024 * 1024
-_DOCUMENT_UPLOAD_TEMP_PREFIX = ".document-upload-"
-_DOCUMENT_UPLOAD_TEMP_SUFFIX = ".tmp"
-
 _IMAGE_UPLOAD_CHUNK_SIZE = 1024 * 1024
+_DOCUMENT_UPLOAD_TEMP_PREFIX = ".document-upload-"
 _IMAGE_UPLOAD_TEMP_PREFIX = ".image-upload-"
-_IMAGE_UPLOAD_TEMP_SUFFIX = ".tmp"
+_UPLOAD_TEMP_SUFFIX = ".tmp"
 
 
 def _document_type(filename: str, declared_mime: str | None) -> tuple[str, str]:
@@ -281,14 +280,14 @@ async def store_document_upload(
     stored_name = f"{uuid4().hex}.{ext}"
     tree_dir = _tree_media_dir(workspace_id)
     temp_path: Path | None = None
-    digest = hashlib.sha256()
+    digest = hashlib.sha256() if expected_checksum is not None else None
     size = 0
 
     try:
         with tempfile.NamedTemporaryFile(
             mode="wb",
             prefix=_DOCUMENT_UPLOAD_TEMP_PREFIX,
-            suffix=_DOCUMENT_UPLOAD_TEMP_SUFFIX,
+            suffix=_UPLOAD_TEMP_SUFFIX,
             dir=tree_dir,
             delete=False,
         ) as temp_file:
@@ -300,10 +299,11 @@ async def store_document_upload(
                         "File exceeds the "
                         f"{limits.max_document_bytes // (1024 * 1024)} MB limit."
                     )
-                digest.update(chunk)
+                if digest is not None:
+                    digest.update(chunk)
                 temp_file.write(chunk)
 
-        if expected_checksum is not None and digest.hexdigest() != expected_checksum:
+        if digest is not None and digest.hexdigest() != expected_checksum:
             raise ChecksumMismatch("Upload checksum does not match file data")
 
         os.replace(temp_path, tree_dir / stored_name)
@@ -315,8 +315,9 @@ async def store_document_upload(
         raise
 
 
-def _cleanup_upload_temps(prefix: str, suffix: str) -> None:
-    """Remove ``<prefix>*<suffix>`` temp files under every tree's media dir."""
+def cleanup_upload_temps() -> None:
+    """Remove interrupted document and image uploads in a single pass."""
+    prefixes = (_DOCUMENT_UPLOAD_TEMP_PREFIX, _IMAGE_UPLOAD_TEMP_PREFIX)
     root = settings.media_root
     if not root.is_dir():
         return
@@ -327,21 +328,13 @@ def _cleanup_upload_temps(prefix: str, suffix: str) -> None:
     for tree_dir in tree_dirs:
         if not tree_dir.is_dir():
             continue
-        for temp_path in tree_dir.glob(f"{prefix}*{suffix}"):
+        for temp_path in tree_dir.glob(f"*{_UPLOAD_TEMP_SUFFIX}"):
+            if not temp_path.name.startswith(prefixes):
+                continue
             try:
                 temp_path.unlink(missing_ok=True)
             except OSError:
                 pass
-
-
-def cleanup_document_upload_temps() -> None:
-    """Remove incomplete document-upload files left by an interrupted worker."""
-    _cleanup_upload_temps(_DOCUMENT_UPLOAD_TEMP_PREFIX, _DOCUMENT_UPLOAD_TEMP_SUFFIX)
-
-
-def cleanup_image_upload_temps() -> None:
-    """Remove incomplete image-upload files left by an interrupted worker."""
-    _cleanup_upload_temps(_IMAGE_UPLOAD_TEMP_PREFIX, _IMAGE_UPLOAD_TEMP_SUFFIX)
 
 
 def delete_media(value: str | None) -> None:
@@ -676,7 +669,7 @@ async def store_image_upload(
         with tempfile.NamedTemporaryFile(
             mode="wb",
             prefix=_IMAGE_UPLOAD_TEMP_PREFIX,
-            suffix=_IMAGE_UPLOAD_TEMP_SUFFIX,
+            suffix=_UPLOAD_TEMP_SUFFIX,
             dir=tree_dir,
             delete=False,
         ) as temp_file:
@@ -691,36 +684,25 @@ async def store_image_upload(
                 temp_file.write(chunk)
 
         exif_date_taken = (
-            _extract_exif_date_taken(temp_path) if extract_exif_date else None
+            await run_in_threadpool(_extract_exif_date_taken, temp_path)
+            if extract_exif_date
+            else None
         )
-
         if mode == "original":
-            _validate_image_dimensions(temp_path, limits)
+            await run_in_threadpool(_validate_image_dimensions, temp_path, limits)
             filename = f"{stem}.{orig_ext}"
             os.replace(temp_path, tree_dir / filename)
-            temp_path = None
-            return f"{MEDIA_URL_PREFIX}/{workspace_id}/{filename}", exif_date_taken
-
-        if mode == "both":
-            display_raw, display_ext = _normalize_image(temp_path, orig_ext, limits)
-            display_filename = f"{stem}.{display_ext}"
-            (tree_dir / display_filename).write_bytes(display_raw)
-            # Move the streamed original into the originals/ subdir under the
-            # same stem, so delete/copy/move helpers keep the pair together.
-            os.replace(temp_path, _originals_dir(workspace_id) / f"{stem}.{orig_ext}")
-            temp_path = None
-            return (
-                f"{MEDIA_URL_PREFIX}/{workspace_id}/{display_filename}",
-                exif_date_taken,
+        else:
+            display_raw, display_ext = await run_in_threadpool(
+                _normalize_image, temp_path, orig_ext, limits
             )
-
-        # Default: "compressed". The display WebP is a fresh file, so the
-        # streamed original temp file is no longer needed — remove it.
-        display_raw, display_ext = _normalize_image(temp_path, orig_ext, limits)
-        filename = f"{stem}.{display_ext}"
-        (tree_dir / filename).write_bytes(display_raw)
-        temp_path.unlink(missing_ok=True)
-        temp_path = None
+            filename = f"{stem}.{display_ext}"
+            (tree_dir / filename).write_bytes(display_raw)
+            if mode == "both":
+                # Keep the original under the same stem as the display image.
+                os.replace(temp_path, _originals_dir(workspace_id) / f"{stem}.{orig_ext}")
+            else:
+                temp_path.unlink(missing_ok=True)
         return f"{MEDIA_URL_PREFIX}/{workspace_id}/{filename}", exif_date_taken
     except BaseException:
         if temp_path is not None:

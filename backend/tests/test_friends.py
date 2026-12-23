@@ -4,7 +4,8 @@ Unfriend/block's shared-tree revocation side effects (WorkspaceMembership deleti
 SSE events, notifications) are covered in test_unfriend_revoke_events.py.
 """
 
-from tests.conftest import API, auth, befriend, make_user
+from app.api.routes.friends import list_friends, search_users
+from tests.conftest import API, auth, befriend, count_queries, make_user
 
 
 def _send(client, sender, username):
@@ -168,3 +169,23 @@ def test_block_gates_requests_and_unblock_restores(client, db):
     unblock = client.delete(f"{API}/friends/{bob.id}/block", headers=auth(alice))
     assert unblock.status_code == 204
     assert _send(client, bob, "alice").status_code == 201
+
+
+def test_friend_list_and_search_load_both_directions_in_one_query(db, owner):
+    befriend(db, owner, make_user(db, "person_b", password=None))
+    befriend(db, make_user(db, "person_a", password=None), owner)
+    befriend(db, make_user(db, "person_c", password=None), owner, "pending")
+    befriend(db, owner, make_user(db, "person_d", password=None), "pending")
+    make_user(db, "person_e", password=None)
+
+    friends, queries = count_queries(db, list_friends, owner, db)
+    assert [friend.username for friend in friends] == ["person_a", "person_b"]
+    assert queries == 1
+
+    results, queries = count_queries(db, search_users, "person", owner, db)
+    assert [(hit.username, hit.direction) for hit in results] == [
+        ("person_c", "incoming"),
+        ("person_d", "outgoing"),
+        ("person_e", None),
+    ]
+    assert queries == 1

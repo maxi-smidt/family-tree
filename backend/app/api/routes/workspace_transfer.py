@@ -1,7 +1,5 @@
 """Ownership transfer, with a short undo window."""
 
-from datetime import UTC, datetime
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -17,8 +15,8 @@ from app.services.event_bus import publish_workspace_event
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.workspace_access import list_tree_access
 from app.services.workspaces.workspace_transfer import (
-    TRANSFER_UNDO_WINDOW_SECONDS,
     undo_deadline,
+    within_undo_window,
 )
 
 router = APIRouter(prefix="/workspaces", tags=["workspaces"])
@@ -140,11 +138,7 @@ def revert_transfer(
             status_code=403, detail="Not authorised to revert this transfer"
         )
 
-    transferred_at = datetime.fromisoformat(tree.ownership_transferred_at)
-    if transferred_at.tzinfo is None:
-        transferred_at = transferred_at.replace(tzinfo=UTC)
-    elapsed = (datetime.now(UTC) - transferred_at).total_seconds()
-    if elapsed > TRANSFER_UNDO_WINDOW_SECONDS:
+    if not within_undo_window(tree):
         raise HTTPException(status_code=410, detail="Undo window has expired")
 
     # Remove retained-access membership the previous owner may have received.

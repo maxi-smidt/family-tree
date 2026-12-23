@@ -20,6 +20,7 @@ module is the model and resolver it consumes.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from sqlalchemy import select
@@ -97,7 +98,7 @@ def user_grants(db: Session, workspace_id: str, user_id: str) -> list[Grant]:
     return grants
 
 
-def _applicable(grants: list[Grant], section_id: str | None) -> list[Grant]:
+def _applicable(grants: Sequence[Grant], section_id: str | None) -> list[Grant]:
     """Grants that cover ``section_id``.
 
     A workspace-wide grant always applies. A section-scoped grant applies
@@ -126,7 +127,7 @@ def _best(grants: list[Grant]) -> Grant | None:
     )
 
 
-def resolve_grant(grants: list[Grant], section_id: str | None) -> Grant | None:
+def resolve_grant(grants: Sequence[Grant], section_id: str | None) -> Grant | None:
     """Public entry point for #984: the grant governing ``section_id`` from an
     already-fetched grant list, without a further DB round-trip.
 
@@ -151,7 +152,7 @@ def effective_grant(
     return _best(_applicable(grants, section_id))
 
 
-def best_grant(db: Session, workspace_id: str, user_id: str) -> Grant | None:
+def best_grant(grants: Sequence[Grant]) -> Grant | None:
     """The single highest-role grant among *all* of this user's grants,
     regardless of scope — role and restrictions from that one grant only.
 
@@ -159,14 +160,11 @@ def best_grant(db: Session, workspace_id: str, user_id: str) -> Grant | None:
     answer used by ``role_for`` and the workspace summary card. Which grant
     applies to a specific section/record is a finer question #984 answers.
     """
-    grants = user_grants(db, workspace_id, user_id)
-    if not grants:
-        return None
-    return max(grants, key=lambda g: _ROLE_RANK.get(g.role, 0))
+    return max(grants, key=lambda g: _ROLE_RANK.get(g.role, 0), default=None)
 
 
 def best_role(db: Session, workspace_id: str, user_id: str) -> str | None:
-    grant = best_grant(db, workspace_id, user_id)
+    grant = best_grant(user_grants(db, workspace_id, user_id))
     return grant.role if grant is not None else None
 
 

@@ -25,17 +25,14 @@ from app.models import (
 from app.models.user import User
 from app.services.events import delete_event_with_undo
 from app.services.provenance import origin_section, scope_of
-from app.services.workspaces.visibility import (
-    WorkspaceAccessContext,
-    resolve_access_context,
-)
+from app.services.workspaces.visibility import WorkspaceAccessContext
 
 # Which member field each mirrored event type follows.
 VITAL_DATE_FIELDS = {"birth": "date_of_birth", "death": "date_of_death"}
 
 
 def event_updates_allowed(
-    db: Session, tree: Workspace, user: User, section_id: str | None = None
+    context: WorkspaceAccessContext, section_id: str | None = None
 ) -> bool:
     """Whether this editor may change events originating in ``section_id``.
 
@@ -43,15 +40,12 @@ def event_updates_allowed(
     hidden from or read-only for an editor, per grant. A member save must never
     fail or reach past that level because of the derived vital events.
     """
-    context = resolve_access_context(db, tree, user)
     return context.can_write_scope(section_id, domain="events")
 
 
-def _event_writable(db: Session, tree: Workspace, user: User, event: Event) -> bool:
+def _event_writable(db: Session, context: WorkspaceAccessContext, event: Event) -> bool:
     scope = scope_of(db, ContentType.EVENT, event.id)
-    return event_updates_allowed(
-        db, tree, user, scope.section_id if scope is not None else None
-    )
+    return event_updates_allowed(context, scope.section_id if scope is not None else None)
 
 
 def _other_linked_members(
@@ -139,6 +133,7 @@ def sync_vital_event(
     location: str | None,
     *,
     user: User,
+    context: WorkspaceAccessContext,
     previous_date: str | None,
     previous_location: str | None,
 ) -> bool:
@@ -153,7 +148,7 @@ def sync_vital_event(
     if not date_changed and (location or None) == (previous_location or None):
         return False
     existing = own_vital_event(db, tree, member, event_type, previous_date)
-    if existing is not None and not _event_writable(db, tree, user, existing):
+    if existing is not None and not _event_writable(db, context, existing):
         return False
     if not date:
         # Clearing the date removes the event, but never one other people are
@@ -179,7 +174,7 @@ def sync_vital_event(
             existing.location = location
             changed = True
         return changed
-    if not event_updates_allowed(db, tree, user, origin_section(db)):
+    if not event_updates_allowed(context, origin_section(db)):
         return False
     event = Event(
         id=str(uuid4()),
@@ -263,6 +258,7 @@ def sync_merged_vitals(
     plans: list[MergeVitals],
     *,
     user: User,
+    context: WorkspaceAccessContext,
 ) -> None:
     """Drop the pair's duplicate birth/death event and align the one that stays.
 
@@ -272,7 +268,7 @@ def sync_merged_vitals(
     db.flush()
     for plan in plans:
         duplicate = plan.duplicate
-        if duplicate is not None and _event_writable(db, tree, user, duplicate):
+        if duplicate is not None and _event_writable(db, context, duplicate):
             delete_event_with_undo(db, tree=tree, user=user, event=duplicate)
             db.flush()
         date = getattr(merged, VITAL_DATE_FIELDS[plan.event_type])
@@ -286,6 +282,7 @@ def sync_merged_vitals(
             date,
             merged.birthplace if plan.event_type == "birth" else merged.cemetery,
             user=user,
+            context=context,
             previous_date=plan.recorded_date,
             previous_location=plan.recorded_location,
         )

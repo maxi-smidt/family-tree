@@ -23,7 +23,7 @@ class UnsafeBackupPathError(ValueError):
     """Raised when a backup contains a media path that leaves the media root."""
 
 
-def _safe_media_relative(path: str) -> PurePosixPath:
+def safe_media_relative(path: str) -> PurePosixPath:
     """Return a relative POSIX path, rejecting absolute or traversal paths."""
     relative = PurePosixPath(path)
     if (
@@ -46,7 +46,7 @@ class MediaItem(BaseModel):
     @field_validator("path")
     @classmethod
     def _path_is_safe(cls, value: str) -> str:
-        _safe_media_relative(value)
+        safe_media_relative(value)
         return value
 
     @field_validator("data")

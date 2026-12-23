@@ -16,6 +16,7 @@ from app.models import (
     WorkspaceSectionGrant,
 )
 from app.services.members.member_vitals import event_updates_allowed, sync_vital_event
+from app.services.workspaces.visibility import resolve_access_context
 from tests.conftest import API, add_member, auth, make_tree, make_user, share
 
 
@@ -42,6 +43,7 @@ def _sync(db, tree, member, user, date, location, previous=(None, None)):
         date,
         location,
         user=user,
+        context=resolve_access_context(db, tree, user),
         previous_date=previous[0],
         previous_location=previous[1],
     )
@@ -101,13 +103,13 @@ def test_event_updates_allowed_false_when_editor_is_restricted(db):
         )
     )
     db.commit()
-    assert event_updates_allowed(db, tree, editor) is False
+    assert event_updates_allowed(resolve_access_context(db, tree, editor)) is False
 
 
 def test_event_updates_allowed_true_by_default(db):
     user = make_user(db, "alice")
     tree = make_tree(db, user)
-    assert event_updates_allowed(db, tree, user) is True
+    assert event_updates_allowed(resolve_access_context(db, tree, user)) is True
 
 
 # ---------------------------------------------------------------------------

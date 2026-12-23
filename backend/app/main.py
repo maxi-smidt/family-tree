@@ -33,8 +33,7 @@ from app.db.session import engine
 from app.services.collaboration import presence_service
 from app.services.media.storage import (
     InvalidImageURL,
-    cleanup_document_upload_temps,
-    cleanup_image_upload_temps,
+    cleanup_upload_temps,
 )
 from app.services.system.authentik import init_oauth
 from app.services.system.backups.backup_scheduler import backup_schedule_loop
@@ -112,8 +111,7 @@ async def lifespan(app: FastAPI):
     async def _startup() -> None:
         nonlocal sweeper, backup_scheduler
         init_oauth()
-        cleanup_document_upload_temps()
-        cleanup_image_upload_temps()
+        await run_in_threadpool(cleanup_upload_temps)
         # Off the event loop and thread, so it doesn't block ASGI request
         # handling: Alembic upgrades can take a while, and /api/health must
         # stay reachable throughout (#1020). StartupGateMiddleware below
@@ -311,4 +309,3 @@ async def health_ready():
     if body["status"] == "error":
         return JSONResponse(status_code=503, content=body)
     return body
-

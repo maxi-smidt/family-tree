@@ -447,40 +447,31 @@ def revoke_access_batch(
             )
 
 
-@router.patch(
-    "/{workspace_id}/access/{user_id}/restrictions",
-    response_model=list[WorkspaceMemberOut],
-)
-def update_member_restrictions(
-    user_id: str,
-    payload: MemberRestrictionsUpdate,
-    section_id: str | None = Query(default=None),
-    tree: Workspace = Depends(get_readable_workspace),
-    user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
-):
-    if tree.owner_id != user.id and not user.is_admin:
-        raise HTTPException(
-            status_code=403, detail="Only the owner can manage restrictions"
-        )
-    invalid = set(payload.restrictions) - RESTRICTABLE_DOMAINS
-    if invalid:
-        raise HTTPException(status_code=400, detail=f"Invalid domains: {sorted(invalid)}")
+def _require_grant(
+    db: Session, workspace_id: str, user_id: str, section_id: str | None
+) -> WorkspaceMembership | WorkspaceSectionGrant:
     if section_id is None:
-        grant = db.get(WorkspaceMembership, (tree.id, user_id))
+        grant = db.get(WorkspaceMembership, (workspace_id, user_id))
     else:
-        grant = _section_grant(db, tree.id, user_id, section_id)
+        grant = _section_grant(db, workspace_id, user_id, section_id)
     if grant is None:
         raise HTTPException(status_code=404, detail="Membership not found")
-    before_restrictions = list(grant.restrictions or [])
-    if section_id is None:
-        grant.restrictions = payload.restrictions or None
-    else:
-        update_section_grant(grant, restrictions=payload.restrictions)
-    after_restrictions = list(grant.restrictions or [])
-    target_user = db.get(User, user_id)
-    logged = before_restrictions != after_restrictions
+    return grant
+
+
+def _finish_grant_update(
+    db: Session,
+    tree: Workspace,
+    user: User,
+    user_id: str,
+    section_id: str | None,
+    *,
+    before: dict,
+    after: dict,
+) -> list[WorkspaceMemberOut]:
+    logged = before != after
     if logged:
+        target_user = db.get(User, user_id)
         record_activity(
             db,
             workspace_id=tree.id,
@@ -490,8 +481,8 @@ def update_member_restrictions(
             target_id=user_id,
             target_label=target_user.username if target_user else None,
             details={
-                "before": {"restrictions": before_restrictions},
-                "after": {"restrictions": after_restrictions},
+                "before": before,
+                "after": after,
                 **({"section_id": section_id} if section_id else {}),
             },
         )
@@ -511,7 +502,44 @@ def update_member_restrictions(
                     db, tree, "activity.entry_added", {"workspace_id": tree.id}
                 )
             )
-    return list_access(tree=tree, db=db)
+    return list_tree_access(db, tree)
+
+
+@router.patch(
+    "/{workspace_id}/access/{user_id}/restrictions",
+    response_model=list[WorkspaceMemberOut],
+)
+def update_member_restrictions(
+    user_id: str,
+    payload: MemberRestrictionsUpdate,
+    section_id: str | None = Query(default=None),
+    tree: Workspace = Depends(get_readable_workspace),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if tree.owner_id != user.id and not user.is_admin:
+        raise HTTPException(
+            status_code=403, detail="Only the owner can manage restrictions"
+        )
+    invalid = set(payload.restrictions) - RESTRICTABLE_DOMAINS
+    if invalid:
+        raise HTTPException(status_code=400, detail=f"Invalid domains: {sorted(invalid)}")
+    grant = _require_grant(db, tree.id, user_id, section_id)
+    before_restrictions = list(grant.restrictions or [])
+    if section_id is None:
+        grant.restrictions = payload.restrictions or None
+    else:
+        update_section_grant(grant, restrictions=payload.restrictions)
+    after_restrictions = list(grant.restrictions or [])
+    return _finish_grant_update(
+        db,
+        tree,
+        user,
+        user_id,
+        section_id,
+        before={"restrictions": before_restrictions},
+        after={"restrictions": after_restrictions},
+    )
 
 
 @router.put(
@@ -534,12 +562,7 @@ def update_member_levels(
         role, restrictions, read_only = grant_fields_from_levels(payload.levels)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    if section_id is None:
-        grant = db.get(WorkspaceMembership, (tree.id, user_id))
-    else:
-        grant = _section_grant(db, tree.id, user_id, section_id)
-    if grant is None:
-        raise HTTPException(status_code=404, detail="Membership not found")
+    grant = _require_grant(db, tree.id, user_id, section_id)
 
     before = levels_of(grant.role, grant.restrictions, grant.read_only)
     if section_id is None:
@@ -551,37 +574,12 @@ def update_member_levels(
             grant, role=role, restrictions=restrictions, read_only=read_only
         )
     after = levels_of(grant.role, grant.restrictions, grant.read_only)
-    logged = before != after
-    if logged:
-        target_user = db.get(User, user_id)
-        record_activity(
-            db,
-            workspace_id=tree.id,
-            actor=user,
-            action="update",
-            target_type="share",
-            target_id=user_id,
-            target_label=target_user.username if target_user else None,
-            details={
-                "before": {"levels": before},
-                "after": {"levels": after},
-                **({"section_id": section_id} if section_id else {}),
-            },
-        )
-    with UnitOfWork(db) as uow:
-        uow.after_commit(
-            lambda: publish_workspace_event(
-                db,
-                tree,
-                "workspace.access_changed",
-                {"workspace_id": tree.id},
-                extra_user_ids=[user_id],
-            )
-        )
-        if logged:
-            uow.after_commit(
-                lambda: publish_workspace_event(
-                    db, tree, "activity.entry_added", {"workspace_id": tree.id}
-                )
-            )
-    return list_access(tree=tree, db=db)
+    return _finish_grant_update(
+        db,
+        tree,
+        user,
+        user_id,
+        section_id,
+        before={"levels": before},
+        after={"levels": after},
+    )

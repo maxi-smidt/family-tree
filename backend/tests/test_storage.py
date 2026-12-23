@@ -25,8 +25,7 @@ from app.services.media.storage import (
     ImageTooLarge,
     InvalidImageURL,
     UnsupportedImageType,
-    cleanup_document_upload_temps,
-    cleanup_image_upload_temps,
+    cleanup_upload_temps,
     copy_media_to_workspace,
     delete_media,
     media_url_to_data_url,
@@ -512,21 +511,36 @@ def test_streamed_document_rejects_bad_checksum_and_removes_temp_file(
     assert not list(tree_dir.glob(".document-upload-*.tmp"))
 
 
-def test_startup_cleanup_removes_interrupted_document_uploads(tmp_path, monkeypatch):
+def test_streamed_document_skips_hash_without_checksum(tmp_path, monkeypatch):
     from app.core.config import settings
 
     monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
-    tree_dir = tmp_path / "media" / _TREE_ID
+    monkeypatch.setattr(hashlib, "sha256", lambda: pytest.fail("unnecessary checksum"))
+    upload = ChunkedUpload("notes.txt", "text/plain", b"hello")
+    url, _, size = asyncio.run(
+        store_document_upload(_TREE_ID, "notes.txt", upload, _LIMITS)
+    )
+    assert size == 5
+    assert (
+        settings.media_root / url.removeprefix(f"{MEDIA_URL_PREFIX}/")
+    ).read_bytes() == b"hello"
+
+
+def test_startup_cleanup_removes_only_interrupted_uploads(tmp_path, monkeypatch):
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    tree_dir = settings.media_root / _TREE_ID
     tree_dir.mkdir(parents=True)
-    interrupted = tree_dir / ".document-upload-partial.tmp"
-    interrupted.write_bytes(b"partial")
-    retained = tree_dir / "record.txt"
-    retained.write_bytes(b"complete")
+    retained = {"record.txt", "keep.webp", "other.tmp", ".image-upload-final.webp"}
+    interrupted = {".document-upload-partial.tmp", ".image-upload-partial.tmp"}
+    for name in retained | interrupted:
+        (tree_dir / name).write_bytes(b"data")
 
-    cleanup_document_upload_temps()
+    cleanup_upload_temps()
 
-    assert not interrupted.exists()
-    assert retained.read_bytes() == b"complete"
+    assert {path.name for path in tree_dir.iterdir()} == retained
+    assert all((tree_dir / name).read_bytes() == b"data" for name in retained)
 
 
 # ---------------------------------------------------------------------------
@@ -679,20 +693,3 @@ def test_streamed_images_complete_under_concurrent_near_limit_uploads(
     }
     assert stored == {png_a, png_b}
     assert not list((tmp_path / "media" / _TREE_ID).glob(".image-upload-*.tmp"))
-
-
-def test_startup_cleanup_removes_interrupted_image_uploads(tmp_path, monkeypatch):
-    from app.core.config import settings
-
-    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
-    tree_dir = tmp_path / "media" / _TREE_ID
-    tree_dir.mkdir(parents=True)
-    interrupted = tree_dir / ".image-upload-partial.tmp"
-    interrupted.write_bytes(b"partial")
-    retained = tree_dir / "keep.webp"
-    retained.write_bytes(b"complete")
-
-    cleanup_image_upload_temps()
-
-    assert not interrupted.exists()
-    assert retained.read_bytes() == b"complete"

@@ -26,7 +26,21 @@ def tree_out(
     last_opened: str | None | _Unset = _UNSET,
 ) -> WorkspaceOut:
     out = WorkspaceOut.model_validate(tree)
-    out.role = role_for(db, tree, user) if user is not None else "viewer"
+    if user is None:
+        out.role = "viewer"
+    else:
+        context = resolve_access_context(db, tree, user)
+        if tree.owner_id == user.id or user.is_admin:
+            # An admin may have an explicit viewer or editor role on this tree.
+            out.role = role_for(db, tree, user)
+        else:
+            # Role and restrictions must come from the same grant.
+            grant = best_grant(context.grants)
+            out.role = grant.role if grant else None
+            out.restrictions = list(grant.restrictions) if grant else []
+            out.read_only = list(grant.read_only) if grant else []
+        if out.role in ("owner", "editor"):
+            out.can_create_sections = context.can_write_scope(None, domain="tree")
     if shared_count is None:
         shared_count = db.scalar(
             select(func.count())
@@ -34,18 +48,7 @@ def tree_out(
             .where(WorkspaceMembership.workspace_id == tree.id)
         )
     out.shared_count = shared_count or 0
-    if user is not None and out.role not in ("owner",) and not user.is_admin:
-        # From the same grant role_for used (#993) — never a synthesis of
-        # one grant's role with another's restrictions.
-        grant = best_grant(db, tree.id, user.id)
-        out.restrictions = list(grant.restrictions) if grant else []
-        out.read_only = list(grant.read_only) if grant else []
     out.public_password_protected = tree.public_password_hash is not None
-    out.can_create_sections = (
-        user is not None
-        and out.role in ("owner", "editor")
-        and resolve_access_context(db, tree, user).can_write_scope(None, domain="tree")
-    )
     if isinstance(last_opened, _Unset):
         last_opened = (
             workspace_last_opened(db, tree.id, user.id) if user is not None else None

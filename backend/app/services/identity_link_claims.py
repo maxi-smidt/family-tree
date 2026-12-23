@@ -14,14 +14,12 @@ refactoring that already-tested lifecycle code.
 """
 
 import logging
-from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
-from app.core.config import settings
 from app.core.exceptions import AccessDeniedError, ConflictError, InvalidInputError
 from app.db.base import new_uuid, utcnow_iso
 from app.models.family import Member
@@ -45,8 +43,10 @@ from app.services.identity_links import (
     _apply_verification_if_ready,
     _canonical_pair,
     _display_name,
+    _expiry,
     _notify_decision,
     _notify_pending_owners,
+    _past_expiry,
     _record_event,
     get_link_between,
 )
@@ -54,17 +54,6 @@ from app.services.unit_of_work import UnitOfWork
 from app.services.workspace_roles import role_for
 
 logger = logging.getLogger(__name__)
-
-
-def _expiry(now: str) -> str:
-    dt = datetime.fromisoformat(now)
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
-    return (dt + timedelta(days=settings.IDENTITY_LINK_PROPOSAL_EXPIRY_DAYS)).isoformat()
-
-
-def _past_expiry(claim: IdentityLinkClaim) -> bool:
-    return claim.expires_at is not None and claim.expires_at < utcnow_iso()
 
 
 def _expire_single(db: Session, claim: IdentityLinkClaim) -> None:
@@ -139,9 +128,7 @@ def propose_claim(
             # Someone else already has a pending claim for this exact pair —
             # refreshing it would let a second proposer silently rewrite
             # another user's note/expiry under the first proposer's name.
-            raise ConflictError(
-                "An identity link claim to this user is already pending"
-            )
+            raise ConflictError("An identity link claim to this user is already pending")
         existing.note = note
         existing.expires_at = _expiry(now)
         with UnitOfWork(db):
@@ -258,7 +245,7 @@ def decline_claim(
         raise AccessDeniedError("Only the recipient may decline an identity link claim")
     if claim.status != IdentityLinkClaimStatus.PENDING:
         raise ConflictError("Identity link claim is not pending")
-    if _past_expiry(claim):
+    if _past_expiry(claim.expires_at):
         _expire_single(db, claim)
         raise ConflictError("Identity link claim has expired")
 
@@ -302,12 +289,10 @@ def complete_claim(
     creation and recording the completing owner's pick as their own.
     """
     if claim.target_user_id != actor.id:
-        raise AccessDeniedError(
-            "Only the recipient may complete an identity link claim"
-        )
+        raise AccessDeniedError("Only the recipient may complete an identity link claim")
     if claim.status != IdentityLinkClaimStatus.PENDING:
         raise ConflictError("Identity link claim is not pending")
-    if _past_expiry(claim):
+    if _past_expiry(claim.expires_at):
         _expire_single(db, claim)
         raise ConflictError("Identity link claim has expired")
     if target_workspace.owner_id != actor.id and not actor.is_admin:

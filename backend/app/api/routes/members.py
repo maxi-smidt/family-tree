@@ -13,7 +13,6 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import (
     get_current_user,
-    get_current_user_optional,
     get_readable_workspace,
     get_readable_workspace_public,
     get_workspace_access,
@@ -61,7 +60,6 @@ from app.services.media.visibility import require_read_media
 from app.services.members.member_access import (
     PUBLIC_MEMBER_COLUMNS,
     public_member_payloads,
-    public_only,
 )
 from app.services.members.member_access import (
     get_member as get_member_row,
@@ -86,6 +84,7 @@ from app.services.saved_views.saved_views import degrade_saved_views_for_member
 from app.services.system.settings_service import get_media_limits
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces import search_cursor
+from app.services.workspaces.cursor import visibility_fingerprint
 from app.services.workspaces.neighborhood import (
     ALL_GENERATIONS,
     MAX_NEIGHBORHOOD_NODES,
@@ -101,7 +100,6 @@ from app.services.workspaces.neighborhood import (
 from app.services.workspaces.neighborhood_cursor import (
     decode_cursor,
     encode_cursor,
-    visibility_fingerprint,
 )
 from app.services.workspaces.search import (
     count_workspace_search,
@@ -118,7 +116,6 @@ router = APIRouter(prefix="/workspaces/{workspace_id}", tags=["members"])
 def list_members(
     pagination: Pagination = Depends(pagination_params),
     tree: Workspace = Depends(get_readable_workspace_public),
-    user: User | None = Depends(get_current_user_optional),
     context: WorkspaceAccessContext = Depends(get_workspace_access),
     db: Session = Depends(get_db),
     surface: bool = Query(False),
@@ -127,7 +124,7 @@ def list_members(
     member_filter = context.member_filter()
     if member_filter is not None:
         filters.append(member_filter)
-    if public_only(db, tree, user):
+    if context.via_public:
         stmt = select(*PUBLIC_MEMBER_COLUMNS).where(*filters).order_by(Member.id)
         rows = db.execute(apply_pagination(stmt, pagination)).all()
         return JSONResponse(content=public_member_payloads(rows))
@@ -238,6 +235,16 @@ def create_member(
     return member
 
 
+def _editable_members_by_id(
+    db: Session, tree: Workspace, context: WorkspaceAccessContext, ids: list[str]
+) -> dict[str, Member]:
+    stmt = select(Member).where(Member.workspace_id == tree.id, Member.id.in_(ids))
+    editable = context.editable_member_filter()
+    if editable is not None:
+        stmt = stmt.where(editable)
+    return {member.id: member for member in db.scalars(stmt)}
+
+
 @router.patch("/members/positions", status_code=204)
 def update_member_positions(
     payload: list[MemberPositionUpdate],
@@ -253,14 +260,7 @@ def update_member_positions(
     """
     if not payload:
         return
-    ids = [p.id for p in payload]
-    members = {
-        m.id: m
-        for m in db.scalars(
-            select(Member).where(Member.workspace_id == tree.id, Member.id.in_(ids))
-        )
-        if context.can_write_member(db, m.id, mode="edit")
-    }
+    members = _editable_members_by_id(db, tree, context, [p.id for p in payload])
     with UnitOfWork(db) as uow:
         for p in payload:
             member = members.get(p.id)
@@ -289,14 +289,7 @@ def update_member_collapsed(
     """
     if not payload:
         return
-    ids = [p.id for p in payload]
-    members = {
-        m.id: m
-        for m in db.scalars(
-            select(Member).where(Member.workspace_id == tree.id, Member.id.in_(ids))
-        )
-        if context.can_write_member(db, m.id, mode="edit")
-    }
+    members = _editable_members_by_id(db, tree, context, [p.id for p in payload])
     with UnitOfWork(db):
         for p in payload:
             member = members.get(p.id)
@@ -338,7 +331,7 @@ def merge_members(
         payload.fields,
         locked_fields=locked_area_fields(db, context, keep, remove),
     )
-    sync_merged_vitals(db, tree, merged, vitals, user=user)
+    sync_merged_vitals(db, tree, merged, vitals, user=user, context=context)
 
     label = " ".join(filter(None, [merged.first_name, merged.last_name])) or None
     record_activity(
@@ -380,14 +373,13 @@ def search_members(
     q: str = Query(..., min_length=1, max_length=200),
     limit: int = Query(20, ge=1, le=50),
     tree: Workspace = Depends(get_readable_workspace_public),
-    user: User | None = Depends(get_current_user_optional),
     context: WorkspaceAccessContext = Depends(get_workspace_access),
     db: Session = Depends(get_db),
 ):
     """Full-text name search scoped to the tree.  Declared before
     ``/members/{member_id}`` so the literal ``search`` path is not captured
     as a member id."""
-    public = public_only(db, tree, user)
+    public = context.via_public
     columns = PUBLIC_MEMBER_COLUMNS if public else MEMBER_SURFACE_COLUMNS
     filters = [Member.workspace_id == tree.id, member_name_search_clause(q)]
     member_filter = context.member_filter()
@@ -445,7 +437,7 @@ def search_workspace(
     search_rate_limiter.record_hit(rate_key)
 
     with statement_timeout(db, settings.SEARCH_QUERY_TIMEOUT_MS):
-        visibility = search_cursor.visibility_fingerprint(context)
+        visibility = visibility_fingerprint(context)
         revision = search_revision(db, tree.id)
         offset = 0
         if cursor is not None:
@@ -505,7 +497,6 @@ def get_neighborhood(
     budget: int = Query(MAX_NEIGHBORHOOD_NODES, ge=1, le=MAX_NEIGHBORHOOD_NODES),
     cursor: str | None = Query(None),
     tree: Workspace = Depends(get_readable_workspace_public),
-    user: User | None = Depends(get_current_user_optional),
     context: WorkspaceAccessContext = Depends(get_workspace_access),
     db: Session = Depends(get_db),
 ):
@@ -570,15 +561,9 @@ def get_neighborhood(
             # to nothing, or name only sections/members the caller cannot read.
             return _empty_neighborhood(total_count)
 
-        if (
-            db.scalar(
-                select(Member.id).where(
-                    Member.id == root_id, Member.workspace_id == tree.id
-                )
-            )
-            is None
-            or not context.can_read_member(db, root_id)
-        ):
+        if db.scalar(
+            select(Member.id).where(Member.id == root_id, Member.workspace_id == tree.id)
+        ) is None or not context.can_read_member(db, root_id):
             raise HTTPException(status_code=404, detail="Root member not found")
 
         query = NeighborhoodQuery(
@@ -602,7 +587,7 @@ def get_neighborhood(
 
         page = collect_neighborhood_page(db, tree.id, query, offset)
 
-        public = public_only(db, tree, user)
+        public = context.via_public
         columns = PUBLIC_MEMBER_COLUMNS if public else MEMBER_SURFACE_COLUMNS
         member_rows = db.execute(
             select(*columns)
@@ -683,11 +668,10 @@ def get_neighborhood(
 def get_member(
     member_id: str,
     tree: Workspace = Depends(get_readable_workspace_public),
-    user: User | None = Depends(get_current_user_optional),
     context: WorkspaceAccessContext = Depends(get_workspace_access),
     db: Session = Depends(get_db),
 ):
-    if public_only(db, tree, user):
+    if context.via_public:
         raise HTTPException(status_code=404, detail="Member not found")
     context.require_read_member(db, member_id)
     member = MemberOut.model_validate(get_member_row(db, tree, member_id))
@@ -730,15 +714,12 @@ def update_member(
     db: Session = Depends(get_db),
 ):
     context.require_write_member(db, member_id, mode="edit")
-    payload = authorize_area_fields(
-        db, context, get_member_row(db, tree, member_id), payload
+    member = get_member_row(db, tree, member_id)
+    payload = authorize_area_fields(db, context, member, payload)
+    update_member_service(
+        db, tree=tree, user=user, member=member, context=context, payload=payload
     )
-    result = update_member_service(
-        db, tree=tree, user=user, member_id=member_id, payload=payload
-    )
-    return member_field_mask(db, context, member_id).one(
-        MemberOut.model_validate(result.member)
-    )
+    return member_field_mask(db, context, member_id).one(MemberOut.model_validate(member))
 
 
 @router.delete("/members/{member_id}", status_code=204)

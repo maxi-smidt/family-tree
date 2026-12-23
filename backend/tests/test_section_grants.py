@@ -23,7 +23,16 @@ from app.services.workspaces.public_links import (
     revoke_section_public_link,
     set_section_public_link_password,
 )
-from tests.conftest import API, add_member, auth, befriend, make_tree, make_user
+from tests.conftest import (
+    API,
+    add_member,
+    auth,
+    befriend,
+    count_queries,
+    make_tree,
+    make_user,
+    share,
+)
 
 
 def _section(db, tree, name="Section") -> Section:
@@ -186,9 +195,7 @@ def test_section_scoped_editor_cannot_write_outside_permitted_sections(client, d
     assert denied.status_code == 400, denied.text
 
 
-def test_workspace_wide_viewer_grant_does_not_unlock_writes_to_every_section(
-    client, db
-):
+def test_workspace_wide_viewer_grant_does_not_unlock_writes_to_every_section(client, db):
     """A workspace-wide *viewer* grant must not be misread as "no section
     restriction" just because it has no section_id — only an editor-level
     grant (workspace-wide or scoped) may widen permitted_section_ids."""
@@ -580,6 +587,12 @@ def test_section_public_link_unlocks_only_its_own_section(client, db):
     ids = {m["id"] for m in members.json()}
     assert ids == {"m-in"}
 
+    # Signing in without a grant must not upgrade a section link to a full profile.
+    visitor = make_user(db, "visitor", password=None)
+    for access in (headers, headers | auth(visitor)):
+        detail = client.get(f"{API}/workspaces/{tree.id}/members/m-in", headers=access)
+        assert detail.status_code == 404
+
     # No token at all still gets nothing: the workspace-wide link is disabled.
     no_token = client.get(f"{API}/workspaces/{tree.id}")
     assert no_token.status_code == 401
@@ -635,9 +648,7 @@ def test_scope_audience_narrows_to_section_grant_holders(db):
 # ---------------------------------------------------------------------------
 
 
-def test_relation_crossing_scope_is_excluded_even_though_one_end_is_visible(
-    client, db
-):
+def test_relation_crossing_scope_is_excluded_even_though_one_end_is_visible(client, db):
     """A relation is only listed when *both* endpoints are visible — it must
     never surface as a placeholder edge into an out-of-scope member."""
     from tests.conftest import add_member
@@ -654,8 +665,14 @@ def test_relation_crossing_scope_is_excluded_even_though_one_end_is_visible(
 
     from app.models import Relation
 
-    db.add(Relation(workspace_id=tree.id, from_member_id="m-in", to_member_id="m-out",
-                     relation_type="partner"))
+    db.add(
+        Relation(
+            workspace_id=tree.id,
+            from_member_id="m-in",
+            to_member_id="m-out",
+            relation_type="partner",
+        )
+    )
     db.commit()
 
     res = client.get(f"{API}/workspaces/{tree.id}/relations", headers=auth(bob))
@@ -762,9 +779,7 @@ def test_content_filter_ignores_an_unrestricted_scoped_grant_for_workspace_wide_
     assert workspace_wide_event not in ids
 
 
-def test_content_filter_restriction_in_one_section_does_not_leak_into_another(
-    client, db
-):
+def test_content_filter_restriction_in_one_section_does_not_leak_into_another(client, db):
     """Two purely section-scoped grants, one restricted and one not — only
     the unrestricted section's content of that domain is visible."""
     alice = make_user(db, "alice")
@@ -868,9 +883,7 @@ def test_section_scoped_editor_cannot_read_a_section_outside_their_grant(client,
     assert denied_deps.status_code == 404
 
 
-def test_section_scoped_editor_cannot_list_members_of_an_out_of_scope_section(
-    client, db
-):
+def test_section_scoped_editor_cannot_list_members_of_an_out_of_scope_section(client, db):
     alice = make_user(db, "alice")
     bob = make_user(db, "bob")
     tree = make_tree(db, alice)
@@ -1137,3 +1150,60 @@ def test_non_owner_cannot_share_a_section(client, db):
         json={"username": "bob", "role": "viewer", "section_ids": [section.id]},
     )
     assert res.status_code == 403
+
+
+def test_layout_updates_only_editable_members(client, db, tree):
+    editor = make_user(db, "layout-editor", password=None)
+    writable = _section(db, tree, "Editable")
+    readonly = _section(db, tree, "Read only")
+    _grant(db, tree, writable, editor)
+    _grant(db, tree, readonly, editor, role="viewer")
+    members = [
+        add_member(db, tree, key, position_x=0, is_collapsed=False)
+        for key in ("both", "viewer", "unassigned")
+    ]
+    db.add_all(
+        [
+            SectionMember(section_id=writable.id, member_id="both"),
+            SectionMember(section_id=readonly.id, member_id="both"),
+            SectionMember(section_id=readonly.id, member_id="viewer"),
+        ]
+    )
+    db.commit()
+
+    for endpoint, fields in (
+        ("positions", {"positionX": 42, "positionY": 7}),
+        ("collapsed", {"isCollapsed": True}),
+    ):
+        response = client.patch(
+            f"{API}/workspaces/{tree.id}/members/{endpoint}",
+            headers=auth(editor),
+            json=[{"id": member.id, **fields} for member in members],
+        )
+        assert response.status_code == 204, response.text
+    db.expire_all()
+    assert [(m.position_x, m.is_collapsed) for m in members] == [
+        (42, True),
+        (0, False),
+        (0, False),
+    ]
+
+
+def test_access_and_summary_fetch_grants_once(db, tree):
+    from app.services.workspaces.workspace_access import list_tree_access
+    from app.services.workspaces.workspace_view import tree_out
+
+    section = _section(db, tree)
+    for index in range(4):
+        editor = make_user(db, f"editor{index}", password=None)
+        share(db, tree, editor, "viewer")
+        _grant(db, tree, section, editor, restrictions=["stories"])
+
+    access, queries = count_queries(db, list_tree_access, db, tree)
+    assert len(access) == 9
+    assert queries <= 3  # Owner plus one query per type of grant.
+    summary, queries = count_queries(db, tree_out, db, tree, editor, 4, None)
+    assert summary.role == "editor"
+    assert summary.restrictions == ["stories"]
+    assert not summary.can_create_sections
+    assert queries <= 2

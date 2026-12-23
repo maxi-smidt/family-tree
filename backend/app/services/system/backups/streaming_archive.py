@@ -28,6 +28,7 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from app.core.config import settings
+from app.schemas.backup import UnsafeBackupPathError, safe_media_relative
 from app.services.crypto_export import derive_key
 
 MAGIC = b"FTBK"
@@ -56,14 +57,12 @@ class BackupValidationError(ValueError):
 
 def safe_relative_media_path(path: str) -> PurePosixPath:
     """Return a relative POSIX path, rejecting absolute paths or traversal."""
-    relative = PurePosixPath(path)
-    if (
-        relative.is_absolute()
-        or not relative.parts
-        or any(part in {"", ".", ".."} for part in relative.parts)
-    ):
-        raise BackupValidationError("Backup archive contains an unsafe media path")
-    return relative
+    try:
+        return safe_media_relative(path)
+    except UnsafeBackupPathError as exc:
+        raise BackupValidationError(
+            "Backup archive contains an unsafe media path"
+        ) from exc
 
 
 class ArchiveWriter:
