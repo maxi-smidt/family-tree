@@ -3,24 +3,27 @@ import { useTaskStore } from "@/hooks/useTaskStore";
 import { Button } from "@/components/ui/button";
 import { CheckCircle2, Circle, Plus, Pencil, Trash2 } from "lucide-react";
 import { TaskDialog } from "./TaskDialog";
-import { RECORD_SECTION_IDS, RecordSectionCard } from "./RecordSectionCard";
+import { PanelSection } from "./PanelSection";
 import { useTranslation } from "react-i18next";
 import { useContentManager } from "@/hooks/useContentManager";
-import { compareTasks } from "@/types/task";
+import { compareTasks, type ResearchTask } from "@/types/task";
+import { cn } from "@/lib/utils";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
 
 type Props = {
   member: Member;
+  canEdit: boolean;
 };
 
-export const MemberTasks = ({ member }: Props) => {
+export const MemberTasks = ({ member, canEdit }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet.tasks",
   });
-  const { getTasksByMember, removeTask, setTaskDone } = useTaskStore();
+  const allTasks = useTaskStore((s) => s.tasks);
+  const removeTask = useTaskStore((s) => s.removeTask);
+  const setTaskDone = useTaskStore((s) => s.setTaskDone);
 
   const {
-    items: tasks,
     isDialogOpen,
     setIsDialogOpen,
     editingItem: editingTask,
@@ -30,88 +33,110 @@ export const MemberTasks = ({ member }: Props) => {
     handleDelete,
     openDeleteDialog,
     closeDeleteDialog,
-  } = useContentManager({
-    getItems: getTasksByMember,
-    removeItem: removeTask,
-    memberId: member.id,
-  });
+  } = useContentManager<ResearchTask>(removeTask);
 
-  const sortedTasks = [...tasks].sort(compareTasks);
+  const tasks = allTasks
+    .filter((task) => task.linkedMemberIds.includes(member.id))
+    .sort(compareTasks);
 
   return (
     <>
-      <RecordSectionCard
-        sectionId={RECORD_SECTION_IDS.tasks}
+      <PanelSection
         title={t("title")}
-        headerActions={
-          <Button size="sm" variant="ghost" type="button" onClick={handleAdd}>
-            <Plus />
-            {t("add")}
-          </Button>
+        count={tasks.length}
+        actions={
+          canEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={handleAdd}
+            >
+              <Plus />
+              {t("add")}
+            </Button>
+          )
         }
       >
         {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground italic">
-            {t("no-tasks")}
-          </p>
+          <p className="text-sm text-muted-foreground">{t("no-tasks")}</p>
         ) : (
-          <div className="space-y-2 mt-2">
-            {sortedTasks.map((task) => (
-              <div
-                key={task.id}
-                className="flex items-start gap-2 border rounded-lg p-2 bg-accent/50"
-              >
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  type="button"
-                  aria-label={task.done ? t("mark-open") : t("mark-done")}
-                  title={task.done ? t("mark-open") : t("mark-done")}
-                  onClick={() => void setTaskDone(task.id, !task.done)}
+          <ul className="divide-y rounded-xl border bg-card">
+            {tasks.map((task) => {
+              const Icon = task.done ? CheckCircle2 : Circle;
+              const icon = (
+                <Icon
+                  aria-hidden="true"
+                  className={cn(
+                    "size-4",
+                    task.done ? "text-success" : "text-muted-foreground",
+                  )}
+                />
+              );
+              return (
+                <li
+                  key={task.id}
+                  className="flex items-start gap-1 px-2 py-1.5"
                 >
-                  {task.done ? (
-                    <CheckCircle2 className="text-green-600" />
+                  {canEdit ? (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      type="button"
+                      aria-label={task.done ? t("mark-open") : t("mark-done")}
+                      title={task.done ? t("mark-open") : t("mark-done")}
+                      onClick={() => void setTaskDone(task.id, !task.done)}
+                    >
+                      {icon}
+                    </Button>
                   ) : (
-                    <Circle className="text-muted-foreground" />
+                    <span className="grid size-8 shrink-0 place-items-center">
+                      {icon}
+                    </span>
                   )}
-                </Button>
-                <div className="flex-1 min-w-0 py-1">
-                  <p
-                    className={`text-sm font-medium ${task.done ? "line-through text-muted-foreground" : ""}`}
-                  >
-                    {task.title}
-                  </p>
-                  {task.notes && (
-                    <p className="text-xs text-muted-foreground mt-0.5 whitespace-pre-wrap">
-                      {task.notes}
+                  <div className="min-w-0 flex-1 py-1.5">
+                    <p
+                      className={cn(
+                        "text-sm font-medium",
+                        task.done && "text-muted-foreground line-through",
+                      )}
+                    >
+                      {task.title}
                     </p>
+                    {task.notes && (
+                      <p className="mt-0.5 text-xs whitespace-pre-wrap text-muted-foreground">
+                        {task.notes}
+                      </p>
+                    )}
+                  </div>
+                  {canEdit && (
+                    <div className="flex shrink-0">
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        type="button"
+                        aria-label={t("edit")}
+                        onClick={() => handleEdit(task)}
+                      >
+                        <Pencil />
+                      </Button>
+                      <Button
+                        size="icon-sm"
+                        variant="ghost"
+                        type="button"
+                        aria-label={t("delete")}
+                        onClick={() => openDeleteDialog(task)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </div>
                   )}
-                </div>
-                <div className="flex shrink-0">
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    type="button"
-                    aria-label={t("edit")}
-                    onClick={() => handleEdit(task)}
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    type="button"
-                    aria-label={t("delete")}
-                    onClick={() => openDeleteDialog(task)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
-      </RecordSectionCard>
+      </PanelSection>
 
       <TaskDialog
         open={isDialogOpen}

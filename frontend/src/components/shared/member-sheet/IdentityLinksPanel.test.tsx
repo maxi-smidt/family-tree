@@ -49,7 +49,7 @@ describe("IdentityLinksPanel inside the member edit form", () => {
     const onSubmit = vi.fn((e: React.FormEvent) => e.preventDefault());
     render(
       <form onSubmit={onSubmit}>
-        <IdentityLinksPanel member={MEMBER as Member} />
+        <IdentityLinksPanel member={MEMBER as Member} editing />
       </form>,
     );
 
@@ -62,7 +62,7 @@ describe("IdentityLinksPanel inside the member edit form", () => {
   it("never renders a submit button", () => {
     const { container } = render(
       <form>
-        <IdentityLinksPanel member={MEMBER as Member} />
+        <IdentityLinksPanel member={MEMBER as Member} editing />
       </form>,
     );
     for (const button of container.querySelectorAll("button")) {

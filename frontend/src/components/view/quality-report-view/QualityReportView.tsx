@@ -65,7 +65,7 @@ function PeopleChips({ ids }: { ids: string[] }) {
 
 /** Quality findings are fixed with sources and documents. */
 const openRecords = (memberId: string) =>
-  openMember(memberId, { tab: "records" });
+  openMember(memberId, { tab: "media" });
 
 function IssueCard({
   issue,

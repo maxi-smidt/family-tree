@@ -25,10 +25,12 @@ test("a person opens over the current page and closes back to it", async ({
   // From the list, including editing.
   await openView(page, "People");
   await page.getByRole("button", { name: "Hans Hofer", exact: true }).click();
-  await expect(panel.getByText("Hans Hofer")).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { name: "Hans Hofer" }),
+  ).toBeVisible();
   await expect(page).toHaveURL(at("list", hans.id));
   await panel.getByRole("button", { name: "Edit", exact: true }).click();
-  await panel.getByLabel("First Name", { exact: true }).fill("Johann");
+  await panel.getByLabel("First name", { exact: true }).fill("Johann");
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(at("list"));
@@ -42,14 +44,17 @@ test("a person opens over the current page and closes back to it", async ({
   await expect(panel).toBeVisible();
   await expect(page).toHaveURL(at("timeline", hans.id));
   await page.reload();
-  await expect(panel.getByText("Johann Hofer")).toBeVisible();
+  await expect(
+    panel.getByRole("heading", { name: "Johann Hofer" }),
+  ).toBeVisible();
   await page.goBack();
   await expect(panel).toHaveCount(0);
   await expect(page).toHaveURL(at("timeline"));
 
   // On purpose, to the person's place in the tree.
   await page.getByRole("button", { name: "Johann Hofer died" }).click();
-  await panel.getByRole("button", { name: "Show in tree" }).click();
+  await panel.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Show in tree" }).click();
   await expect(panel).toHaveCount(0);
   await expect(
     page.locator(`.react-flow__node[data-id="${hans.id}"]`),

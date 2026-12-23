@@ -1,32 +1,37 @@
-import { Member } from "@/types/member";
-import { useDocumentStore } from "@/hooks/useDocumentStore";
-import { Button } from "@/components/ui/button";
-import {
-  ChevronDown,
-  ChevronRight,
-  FileText,
-  Plus,
-  Pencil,
-  Trash2,
-} from "lucide-react";
 import { useState } from "react";
-import { DocumentDialog } from "./DocumentDialog";
-import { DocumentFileList } from "./DocumentFiles";
-import { RECORD_SECTION_IDS, RecordSectionCard } from "./RecordSectionCard";
-import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
 import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { useCitationStore } from "@/hooks/useCitationStore";
+import { useDocumentStore } from "@/hooks/useDocumentStore";
+import { CITABLE_FIELDS } from "@/types/citation";
+import type { Document } from "@/types/document";
+import type { Member } from "@/types/member";
 import { formatDate, sortByDateDesc } from "@/utils/dateUtils";
-import { Document } from "@/types/document";
+import { DocumentDialog } from "./DocumentDialog";
+import { DocumentFileReaderTrigger } from "./DocumentFileTextDialog";
+import { DocumentFileList } from "./DocumentFiles";
+import { PanelSection } from "./PanelSection";
 
 type Props = {
   member: Member;
+  /** Offer adding, editing and deleting. */
+  canEdit: boolean;
 };
 
-export const MemberDocuments = ({ member }: Props) => {
+/** The person's documents: what each is cited for, and a way to read it. */
+export const MemberDocuments = ({ member, canEdit }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.member-sheet.documents",
   });
-  const { getDocumentsForMember, removeDocument } = useDocumentStore();
+  const { t: tEvidence } = useTranslation(undefined, {
+    keyPrefix: "sheet.evidence",
+  });
+  const allDocuments = useDocumentStore((s) => s.documents);
+  const removeDocument = useDocumentStore((s) => s.removeDocument);
+  const citations = useCitationStore((s) => s.citations);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [editingDocument, setEditingDocument] = useState<Document | null>(null);
   const [documentToDelete, setDocumentToDelete] = useState<Document | null>(
@@ -35,16 +40,11 @@ export const MemberDocuments = ({ member }: Props) => {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set());
 
   const documents = sortByDateDesc(
-    getDocumentsForMember(member.id),
+    allDocuments.filter((doc) => doc.memberIds.includes(member.id)),
     (doc) => doc.documentDate,
   );
 
-  const handleAdd = () => {
-    setEditingDocument(null);
-    setIsDialogOpen(true);
-  };
-
-  const handleEdit = (doc: Document) => {
+  const openDialog = (doc: Document | null) => {
     setEditingDocument(doc);
     setIsDialogOpen(true);
   };
@@ -59,102 +59,140 @@ export const MemberDocuments = ({ member }: Props) => {
   const toggleExpanded = (id: string) => {
     setExpandedIds((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (!next.delete(id)) next.add(id);
       return next;
     });
   };
 
+  const citedFor = (doc: Document) =>
+    CITABLE_FIELDS.filter((field) =>
+      citations.some(
+        (c) =>
+          c.memberId === member.id &&
+          c.documentId === doc.id &&
+          c.field === field,
+      ),
+    )
+      .map((field) => tEvidence(`field-lower.${field}`))
+      .join(", ");
+
   return (
     <>
-      <RecordSectionCard
-        sectionId={RECORD_SECTION_IDS.documents}
+      <PanelSection
         title={t("title")}
-        headerActions={
-          <Button size="sm" variant="ghost" type="button" onClick={handleAdd}>
-            <Plus />
-            {t("add")}
-          </Button>
+        count={documents.length}
+        actions={
+          canEdit && (
+            <Button
+              size="sm"
+              variant="outline"
+              type="button"
+              onClick={() => openDialog(null)}
+            >
+              <Plus />
+              {t("add")}
+            </Button>
+          )
         }
       >
         {documents.length === 0 ? (
-          <p className="text-sm text-muted-foreground italic">
-            {t("no-documents")}
-          </p>
+          <p className="text-sm text-muted-foreground">{t("no-documents")}</p>
         ) : (
-          <div className="space-y-2 mt-2">
+          <ul className="divide-y overflow-hidden rounded-xl border bg-card">
             {documents.map((doc) => {
               const isExpanded = expandedIds.has(doc.id);
+              const Chevron = isExpanded ? ChevronDown : ChevronRight;
+              const uploads = doc.files.filter((file) => file.kind === "file");
+              const facts = citedFor(doc);
               return (
-                <div
-                  key={doc.id}
-                  className="border rounded-lg p-3 hover:bg-accent/50 transition-colors"
-                >
+                <li key={doc.id} className="px-3 py-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <button
                       type="button"
                       aria-expanded={isExpanded}
                       onClick={() => toggleExpanded(doc.id)}
-                      className="flex items-start gap-2 flex-1 min-w-0 text-left"
+                      className="flex min-w-0 flex-1 cursor-pointer items-start gap-2 text-left"
                     >
-                      {isExpanded ? (
-                        <ChevronDown className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-                      ) : (
-                        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-                      )}
-                      <FileText className="w-4 h-4 text-muted-foreground shrink-0 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p
-                          className="font-medium text-sm truncate"
+                      <Chevron
+                        aria-hidden="true"
+                        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span
+                          className="block truncate text-sm font-semibold"
                           title={doc.title}
                         >
                           {doc.title}
-                        </p>
-                        {doc.documentDate && (
-                          <p className="text-xs text-muted-foreground">
-                            {formatDate(doc.documentDate)}
-                          </p>
+                        </span>
+                        <span className="block truncate text-xs text-muted-foreground">
+                          {[
+                            doc.documentDate && formatDate(doc.documentDate),
+                            tEvidence("files", { count: doc.files.length }),
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                        {facts && (
+                          <span className="block text-xs text-muted-foreground">
+                            {t("cited-for", { facts })}
+                          </span>
                         )}
-                      </div>
+                      </span>
                     </button>
-                    <div className="flex gap-1 shrink-0">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        type="button"
-                        onClick={() => handleEdit(doc)}
-                      >
-                        <Pencil />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        type="button"
-                        onClick={() => setDocumentToDelete(doc)}
-                      >
-                        <Trash2 />
-                      </Button>
+                    <div className="flex shrink-0 items-center gap-1">
+                      {uploads.some((file) => file.hasText) && (
+                        <Badge variant="muted">{tEvidence("has-text")}</Badge>
+                      )}
+                      {uploads.length > 0 && (
+                        <DocumentFileReaderTrigger
+                          documentId={doc.id}
+                          file={uploads[0]}
+                        >
+                          <Button size="sm" variant="outline" type="button">
+                            {t("read")}
+                          </Button>
+                        </DocumentFileReaderTrigger>
+                      )}
+                      {canEdit && (
+                        <>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            type="button"
+                            aria-label={t("edit")}
+                            onClick={() => openDialog(doc)}
+                          >
+                            <Pencil />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            type="button"
+                            aria-label={t("delete-dialog.title")}
+                            onClick={() => setDocumentToDelete(doc)}
+                          >
+                            <Trash2 />
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
                   {isExpanded && (
                     <div className="pl-6">
                       {doc.description && (
-                        <p className="text-xs text-muted-foreground mt-1 whitespace-pre-wrap">
+                        <p className="mt-1 text-xs whitespace-pre-wrap text-muted-foreground">
                           {doc.description}
                         </p>
                       )}
                       <DocumentFileList documentId={doc.id} files={doc.files} />
                     </div>
                   )}
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
-      </RecordSectionCard>
+      </PanelSection>
 
       <DocumentDialog
         open={isDialogOpen}

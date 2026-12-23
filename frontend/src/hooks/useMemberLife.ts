@@ -6,6 +6,8 @@ import { computeAge } from "@/utils/memberAge";
 export interface MemberLife {
   /** "Born 28 Feb 1976 in Wien", or null when neither date nor place is known. */
   born: string | null;
+  /** "12 Mar 1891 – 4 Nov 1967"; "Born 28 Feb 1976" for the living. */
+  dates: string | null;
   /** "Living · 50 years" / "† 2 Nov 1994 · aged 73" / "Deceased". */
   status: string;
   /** "50 years" for the living, "aged 73" for the deceased. */
@@ -34,6 +36,12 @@ export function useMemberLife(member: Member): MemberLife {
   const { age: years } = computeAge(member);
   const deathDate = member.date.death ? formatDate(member.date.death) : null;
 
+  const dates = !deceased
+    ? date && t("born", { date })
+    : date || deathDate
+      ? `${date ?? "?"} – ${deathDate ?? "?"}`
+      : null;
+
   const status = deceased
     ? deathDate
       ? years !== null
@@ -51,5 +59,5 @@ export function useMemberLife(member: Member): MemberLife {
         ? t("aged", { count: years })
         : t("years", { count: years });
 
-  return { born, status, age, deceased };
+  return { born, dates, status, age, deceased };
 }

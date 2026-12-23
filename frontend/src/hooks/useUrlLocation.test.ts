@@ -126,7 +126,7 @@ describe("useUrlLocation", () => {
     act(() =>
       useMemberSheetStore.getState().setOpenSheet(TREE_ID, {
         memberId: "m2",
-        tab: "identity",
+        tab: "overview",
         mode: "view",
       }),
     );
@@ -135,13 +135,13 @@ describe("useUrlLocation", () => {
     act(() =>
       useMemberSheetStore.getState().setOpenSheet(TREE_ID, {
         memberId: "m2",
-        tab: "life",
+        tab: "timeline",
         mode: "view",
       }),
     );
     expect(pushSpy).toHaveBeenCalledTimes(2);
     expect(replaceSpy).toHaveBeenCalledTimes(1);
-    expect(window.location.search).toBe("?focus=m2&member=m2&tab=life");
+    expect(window.location.search).toBe("?focus=m2&member=m2&tab=timeline");
 
     // Going to another page closes the person first.
     act(() => useActiveViewStore.getState().setActiveView("list-view"));
@@ -198,7 +198,7 @@ describe("useUrlLocation", () => {
     await waitFor(() =>
       expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toEqual({
         memberId: "m7",
-        tab: "records",
+        tab: "timeline",
         mode: "view",
       }),
     );
@@ -211,7 +211,7 @@ describe("useUrlLocation", () => {
       undefined,
     );
     await waitFor(() =>
-      expect(window.location.search).toBe("?focus=m7&member=m7&tab=records"),
+      expect(window.location.search).toBe("?focus=m7&member=m7&tab=timeline"),
     );
   });
 

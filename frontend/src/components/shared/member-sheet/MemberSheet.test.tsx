@@ -1,158 +1,251 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useDocumentStore } from "@/hooks/useDocumentStore";
+import { useEventStore } from "@/hooks/useEventStore";
+import { useGalleryStore } from "@/hooks/useGalleryStore";
+import { useIdentityLinkStore } from "@/hooks/useIdentityLinkStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
+import { useMemberStore } from "@/hooks/useMemberStore";
+import { useStoryStore } from "@/hooks/useStoryStore";
+import { useTaskStore } from "@/hooks/useTaskStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import type { Member } from "@/types/member";
+import { createMember, type Member } from "@/types/member";
 import type { Workspace } from "@/types/workspace";
-import type { MemberSheetTab } from "@/utils/memberSheetState";
+import type { MemberSheetState } from "@/utils/memberSheetState";
 import { MemberSheet } from "./MemberSheet";
 
-// EditMode/ViewMode carry heavy subtrees (map inputs, markdown editor, child
-// domain panels). Stub them down to the tab contract MemberSheet drives, so
-// these tests exercise MemberSheet's own tab routing rather than those
-// components' internals.
-type TabStubProps = {
-  activeTab: MemberSheetTab;
-  onTabChange: (tab: MemberSheetTab) => void;
-};
-
-vi.mock("./EditMode", () => ({
-  SUBMIT_INTENT: "intent",
-  ADD_ANOTHER: "add-another",
-  EditMode: ({ activeTab, onTabChange }: TabStubProps) => (
-    <div>
-      <span data-testid="edit-active-tab">{activeTab}</span>
-      <button type="button" onClick={() => onTabChange("life")}>
-        edit-go-life
-      </button>
-    </div>
-  ),
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
 }));
 
-vi.mock("./ViewMode", () => ({
-  ViewMode: ({ activeTab, onTabChange }: TabStubProps) => (
-    <div>
-      <span data-testid="view-active-tab">{activeTab}</span>
-      <button type="button" onClick={() => onTabChange("life")}>
-        view-go-life
-      </button>
-    </div>
-  ),
-}));
-
-// The sheet lazily refreshes secondary-domain stores and fetches full member
-// detail when it opens for a saved member. Stub those hooks so mounting doesn't
-// fire real network requests; `initialized: true` short-circuits every
-// deferred load, and fetchMemberDetail resolves to a no-op.
-vi.mock("@/hooks/useMemberStore", () => {
-  const state = {
-    removeMember: vi.fn(),
-    fetchMemberDetail: vi.fn(() => Promise.resolve({ id: "member-1" })),
-    members: [],
-    detailLoadedIds: new Set<string>(),
-    detailEpoch: 0,
-  };
-  return {
-    useMemberStore: (selector?: (s: typeof state) => unknown) =>
-      selector ? selector(state) : state,
-  };
-});
-vi.mock("@/hooks/useEventStore", () => ({
-  useEventStore: () => ({ refreshEvents: vi.fn(), initialized: true }),
-}));
-vi.mock("@/hooks/useStoryStore", () => ({
-  useStoryStore: () => ({ refreshStories: vi.fn(), initialized: true }),
-}));
-vi.mock("@/hooks/useTaskStore", () => ({
-  useTaskStore: () => ({ refreshTasks: vi.fn(), initialized: true }),
-}));
-vi.mock("@/hooks/useDocumentStore", () => ({
-  useDocumentStore: () => ({ refreshDocuments: vi.fn(), initialized: true }),
-}));
-vi.mock("@/hooks/useGalleryStore", () => ({
-  useGalleryStore: () => ({ refreshGalleryImages: vi.fn(), initialized: true }),
-}));
-
-const TREE: Workspace = { id: "tree-1", name: "Workspace", role: "owner" };
-
-const MEMBER: Member = {
-  id: "member-1",
+const ADA: Member = {
+  ...createMember({ x: 0, y: 0 }),
+  id: "ada",
   gender: "f",
-  academicTitle: null,
   firstName: "Ada",
-  middleNames: null,
-  baptismalName: null,
   lastName: "Lovelace",
-  maidenName: null,
-  imageData: null,
-  deceased: false,
-  adopted: false,
-  date: { birth: "1815-12-10", death: null },
-  parents: { paternalParent: null, maternalParent: null },
-  additionalData: null,
-  birthplace: null,
-  hometown: null,
-  cemetery: null,
-  placesLived: [],
-  isCollapsed: false,
-  position: { x: 0, y: 0 },
+  deceased: true,
+  date: { birth: "1815-12-10", death: "1852-12-27" },
+  parents: { paternalParent: "george", maternalParent: null },
+};
+const GEORGE: Member = {
+  ...createMember({ x: 0, y: 0 }),
+  id: "george",
+  gender: "m",
+  firstName: "George",
+  lastName: "Byron",
+  deceased: true,
+  date: { birth: "1788-01-22", death: "1824-04-19" },
 };
 
-const NEW_MEMBER: Member = { ...MEMBER, id: "temp-new-1", firstName: "" };
+const EVENT = {
+  id: "event-1",
+  eventType: "marriage",
+  date: "1835-07-08",
+  location: "London",
+  description: null,
+  linkedMemberIds: ["ada"],
+  documentIds: [],
+  createdAt: "2024-01-01T00:00:00Z",
+};
+const STORY = {
+  id: "story-1",
+  title: "The engine",
+  content: "She wrote the notes.",
+  date: "1843",
+  linkedMemberIds: ["ada"],
+  documentIds: [],
+  createdAt: "2024-01-01T00:00:00Z",
+  updatedAt: "2024-01-01T00:00:00Z",
+};
+const TASK = {
+  id: "task-1",
+  title: "Find the baptism",
+  notes: "",
+  done: false,
+  doneAt: null,
+  linkedMemberIds: ["ada"],
+  createdAt: "2024-01-01T00:00:00Z",
+};
 
-const openInEditMode = () =>
-  useMemberSheetStore.getState().setOpenSheet(TREE.id, {
-    memberId: MEMBER.id,
-    tab: "identity",
-    mode: "edit",
+const tree = (changes: Partial<Workspace> = {}) =>
+  useWorkspaceStore.setState({
+    isReady: true,
+    selectedTree: { id: "tree-1", name: "Family", role: "owner", ...changes },
   });
 
-describe("MemberSheet tab switching", () => {
-  beforeEach(() => {
-    useMemberSheetStore.setState({ openSheets: {} });
-    useWorkspaceStore.setState({ selectedTree: TREE });
+const open = (
+  sheet: Partial<MemberSheetState> = {},
+  { member = ADA, canEdit = true } = {},
+) => {
+  useMemberSheetStore.setState({
+    openSheets: {
+      "tree-1": {
+        memberId: member.id,
+        tab: "overview",
+        mode: "view",
+        ...sheet,
+      },
+    },
   });
+  render(
+    <MemberSheet isOpen onClose={() => {}} member={member} canEdit={canEdit} />,
+  );
+};
 
+const tabNames = () =>
+  screen.queryAllByRole("tab").map((tab) => tab.textContent);
+const addButtons = () =>
+  screen
+    .queryAllByRole("button", { name: /^Add/ })
+    .map((button) => button.textContent);
+const openMenu = async () => {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "More actions" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  await screen.findByRole("menu");
+};
+
+beforeEach(() => {
+  tree();
+  useMemberStore.setState({
+    members: [ADA, GEORGE],
+    detailLoadedIds: new Set(["ada", "george", "x"]),
+    fetchMemberDetail: vi.fn().mockResolvedValue(undefined),
+  });
+  useEventStore.setState({ events: [EVENT], initialized: true });
+  useStoryStore.setState({ stories: [STORY], initialized: true });
+  useTaskStore.setState({ tasks: [TASK], initialized: true });
+  useDocumentStore.setState({ documents: [], initialized: true });
+  useGalleryStore.setState({ galleryImages: [], initialized: true });
+  useIdentityLinkStore.setState({
+    linksByMember: {},
+    claimsByMember: {},
+    loadForMember: vi.fn().mockResolvedValue(undefined),
+  });
+});
+
+describe("MemberSheet", () => {
   it("offers no way out of a new member's form that drops the input", () => {
     render(
-      <MemberSheet isOpen onClose={() => {}} member={NEW_MEMBER} isNewMember />,
+      <MemberSheet
+        isOpen
+        onClose={() => {}}
+        member={{ ...ADA, id: "temp-new-1", firstName: "" }}
+        isNewMember
+      />,
     );
 
-    expect(screen.queryByRole("button", { name: "Done" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "View" })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Save and add another" }),
     ).toBeVisible();
   });
 
-  it("persists a saved member's tab to the sheet store", async () => {
-    openInEditMode();
-    render(<MemberSheet isOpen onClose={() => {}} member={MEMBER} canEdit />);
-
-    // Saved members show a brief spinner while detail loads; wait it out.
-    fireEvent.click(await screen.findByText("edit-go-life"));
-
-    expect(useMemberSheetStore.getState().openSheets[TREE.id]).toMatchObject({
-      memberId: MEMBER.id,
-      tab: "life",
-      mode: "edit",
-    });
-    expect(screen.getByTestId("edit-active-tab")).toHaveTextContent("life");
+  it("titles the panel with the person", () => {
+    open();
+    expect(screen.getByRole("dialog", { name: "Ada Lovelace" })).toBeVisible();
+    expect(screen.getByText(/1815 – .*1852 · aged 37/)).toBeVisible();
   });
 
-  it("forces view mode and hides the edit toggle when canEdit is false", async () => {
-    openInEditMode();
-    render(
-      <MemberSheet isOpen onClose={() => {}} member={MEMBER} canEdit={false} />,
+  it("leaves tabs without content out while reading", () => {
+    // Citing documents and adding tasks is for editors.
+    tree({ role: "viewer" });
+    open({}, { canEdit: false });
+    expect(tabNames()).toEqual(["Overview", "Timeline4", "Research1"]);
+  });
+
+  it("has no tabs for someone nothing else is known about", () => {
+    tree({ role: "viewer" });
+    open(
+      { tab: "media" },
+      {
+        member: { ...ADA, id: "x", date: { birth: "", death: null } },
+        canEdit: false,
+      },
+    );
+    expect(tabNames()).toEqual([]);
+    expect(screen.getByText("Key facts")).toBeVisible();
+    // The link still says what was asked for.
+    expect(useMemberSheetStore.getState().openSheets["tree-1"].tab).toBe(
+      "media",
+    );
+  });
+
+  it("offers adding things only while editing", () => {
+    open({ tab: "timeline" });
+    expect(addButtons()).toEqual([]);
+    expect(screen.queryByRole("button", { name: "Edit event" })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(addButtons()).toEqual(["Add event", "Add story"]);
+    expect(screen.getByRole("button", { name: "Edit event" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Edit" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
     );
 
-    expect(await screen.findByTestId("view-active-tab")).toBeInTheDocument();
-    expect(screen.queryByTestId("edit-active-tab")).not.toBeInTheDocument();
-    // Only the mocked ViewMode's own "view-go-life" button and the header's
-    // close button should render; the edit/view toggle is omitted entirely
-    // when effectiveCanEdit is false.
-    expect(screen.getAllByRole("button")).toHaveLength(2);
-    expect(
-      screen.queryByRole("button", { name: /^edit$/i }),
-    ).not.toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Sources/ }), {
+      button: 0,
+    });
+    expect(addButtons()).toEqual(["Add photo", "Add"]);
+    expect(useMemberSheetStore.getState().openSheets["tree-1"]).toMatchObject({
+      tab: "media",
+      mode: "edit",
+    });
+  });
+
+  it("keeps view-only areas readable while editing the rest", () => {
+    tree({ role: "editor", read_only: ["stories", "gallery", "sources"] });
+    open({ tab: "timeline", mode: "edit" });
+
+    expect(addButtons()).toEqual(["Add event"]);
+    expect(screen.getByText("The engine")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Edit story" })).toBeNull();
+    expect(screen.queryByRole("tab", { name: /Sources/ })).toBeNull();
+  });
+
+  it("shows the family's births and deaths only on request", () => {
+    open({ tab: "timeline" });
+    expect(screen.queryByText("Father George died")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Family/ }));
+    expect(screen.getByText("Father George died")).toBeVisible();
+    // Born before her, so not part of her life.
+    expect(screen.queryByText("Father George born")).toBeNull();
+  });
+
+  it("keeps what was typed while looking at another tab", async () => {
+    open({ mode: "edit" });
+    fireEvent.change(screen.getByLabelText("First name"), {
+      target: { value: "Augusta" },
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: /Timeline/ }), {
+      button: 0,
+    });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Overview" }), {
+      button: 0,
+    });
+    expect(screen.getByLabelText("First name")).toHaveValue("Augusta");
+  });
+
+  it("asks before deleting from the menu", async () => {
+    open();
+    await openMenu();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Delete person…" }));
+    await waitFor(() =>
+      expect(screen.getByRole("alertdialog")).toBeInTheDocument(),
+    );
+  });
+
+  it("forces view mode when the person can't be edited", async () => {
+    open({ mode: "edit" }, { canEdit: false });
+
+    expect(screen.queryByLabelText("First name")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    await openMenu();
+    expect(screen.getByRole("menuitem", { name: "Copy link" })).toBeVisible();
+    expect(screen.queryByRole("menuitem", { name: /Delete/ })).toBeNull();
   });
 });

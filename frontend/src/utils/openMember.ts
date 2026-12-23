@@ -19,7 +19,7 @@ interface OpenMemberOptions {
  */
 export function openMember(
   memberId: string,
-  { tab = "identity", mode = "view", locate = false }: OpenMemberOptions = {},
+  { tab = "overview", mode = "view", locate = false }: OpenMemberOptions = {},
 ) {
   const workspaceId = useWorkspaceStore.getState().selectedTree?.id;
   if (!workspaceId) return;

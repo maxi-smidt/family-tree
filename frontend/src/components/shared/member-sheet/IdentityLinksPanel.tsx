@@ -16,9 +16,14 @@ import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { Member } from "@/types/member";
 import { IdentityLink, IdentityLinkClaim } from "@/types/identityLink";
+import { PanelSection } from "./PanelSection";
 import { ProposeIdentityLinkDialog } from "./ProposeIdentityLinkDialog";
 
-type Props = { member: Member };
+type Props = {
+  member: Member;
+  /** Offer proposing a link, and say so when there is none yet. */
+  editing: boolean;
+};
 
 // Stable references so the zustand selectors below don't return a fresh
 // array on every render when there's nothing cached yet (which would defeat
@@ -28,7 +33,7 @@ const EMPTY_CLAIMS: IdentityLinkClaim[] = [];
 
 /** Verified/pending cross-workspace identity links plus outgoing claims for
  *  one member (#1014). See app.services.identity_links / identity_link_claims. */
-export const IdentityLinksPanel = ({ member }: Props) => {
+export const IdentityLinksPanel = ({ member, editing }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "sheet.identity-links",
   });
@@ -79,7 +84,7 @@ export const IdentityLinksPanel = ({ member }: Props) => {
         .getState()
         .setOpenSheet(link.counterpart.workspace_id, {
           memberId: link.counterpart.member_id,
-          tab: "identity",
+          tab: "overview",
           mode: "view",
         });
     });
@@ -90,25 +95,26 @@ export const IdentityLinksPanel = ({ member }: Props) => {
   const isEmpty =
     verified.length === 0 && pending.length === 0 && pendingClaims.length === 0;
 
+  if (isEmpty && !editing) return null;
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <h3 className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
-          {t("title")}
-        </h3>
-        {canPropose && (
+    <PanelSection
+      title={t("title")}
+      actions={
+        editing &&
+        canPropose && (
           <Button
             type="button"
             variant="outline"
             size="sm"
             onClick={() => setProposeOpen(true)}
           >
-            <Link2 className="h-4 w-4" />
+            <Link2 />
             {t("propose")}
           </Button>
-        )}
-      </div>
-
+        )
+      }
+    >
       {isEmpty ? (
         <p className="text-sm text-muted-foreground">{t("none")}</p>
       ) : (
@@ -265,6 +271,6 @@ export const IdentityLinksPanel = ({ member }: Props) => {
         cancelText={t("confirm-cancel")}
         confirmText={t("reject-or-cancel")}
       />
-    </div>
+    </PanelSection>
   );
 };
