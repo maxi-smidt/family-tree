@@ -7,6 +7,7 @@ import {
   CircleAlert,
   Ellipsis,
   Eye,
+  GitFork,
   Link,
   MapPin,
   Network,
@@ -71,6 +72,7 @@ interface PersonToolbarProps {
   showName: boolean;
   onModeChange: (mode: MemberSheetMode) => void;
   onShowInTree?: () => void;
+  onShowBranch?: () => void;
   onShowOnMap?: () => void;
   onDelete: () => void;
   onClose: () => void;
@@ -85,6 +87,7 @@ export function PersonToolbar({
   showName,
   onModeChange,
   onShowInTree,
+  onShowBranch,
   onShowOnMap,
   onDelete,
   onClose,
@@ -121,6 +124,12 @@ export function PersonToolbar({
           <DropdownMenuItem onSelect={onShowInTree}>
             <Network />
             {t("show-in-tree")}
+          </DropdownMenuItem>
+        )}
+        {onShowBranch && (
+          <DropdownMenuItem onSelect={onShowBranch}>
+            <GitFork />
+            {t("show-branch")}
           </DropdownMenuItem>
         )}
         {onShowOnMap && (

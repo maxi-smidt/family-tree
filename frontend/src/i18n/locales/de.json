@@ -275,12 +275,12 @@
       "toast-error-name": "Bitte gib einen Namen für den neuen Arbeitsbereich an."
     },
     "tab-settings": {
-      "title": "Tabs anpassen",
-      "description": "Ordne Tabs per Drag-and-drop neu an und blende sie ein oder aus.",
+      "title": "Seitenleiste anpassen",
+      "description": "Ziehe Seiten, um sie zu sortieren, und blende aus, was du nicht brauchst.",
       "reset": "Auf Standard zurücksetzen",
       "toggle-visibility": "Sichtbarkeit umschalten",
       "drag-handle": "Zum Sortieren ziehen",
-      "last-tab-hint": "Mindestens ein Tab muss sichtbar bleiben."
+      "last-tab-hint": "Mindestens eine Seite muss sichtbar bleiben."
     }
   },
   "gallery-view": {
@@ -528,7 +528,7 @@
       "open": "Personen, Orte und Ereignisse suchen",
       "placeholder": "Personen, Orte, Ereignisse suchen",
       "title": "Suche",
-      "description": "Finde eine Person, einen Ort, ein Ereignis, einen Bereich, eine gespeicherte Ansicht oder ein Dokument (auch über den Text seiner Dateien) in diesem Arbeitsbereich, wechsle in einen anderen Arbeitsbereich oder springe zu einer Seite.",
+      "description": "Finde eine Person, einen Ort, ein Ereignis, einen Bereich, eine gespeicherte Ansicht oder ein Dokument (auch über den Text seiner Dateien) in diesem Arbeitsbereich, finde Personen in deinen anderen Arbeitsbereichen, wechsle in einen anderen Arbeitsbereich oder springe zu einer Seite.",
       "empty": "Nichts gefunden.",
       "people": "Personen",
       "places": "Orte",
@@ -550,7 +550,13 @@
       "documents-similar": "Dokumente (ähnliche Schreibweisen)",
       "document-file-page": "{{file}} · S. {{page}}",
       "document-matches_one": "{{count}} Treffer",
-      "document-matches_other": "{{count}} Treffer"
+      "document-matches_other": "{{count}} Treffer",
+      "searching": "Suche läuft…",
+      "people-in": "Personen in {{name}}",
+      "unnamed": "Person ohne Namen",
+      "nee": "geb. {{name}}",
+      "nee_male": "geb. {{name}}",
+      "nee_female": "geb. {{name}}"
     }
   },
   "list-view": {
@@ -1048,7 +1054,8 @@
         "timeline": "Zeitleiste",
         "media": "Quellen & Medien",
         "research": "Recherche"
-      }
+      },
+      "show-branch": "Nur diesen Zweig zeigen"
     },
     "markdown-editor": {
       "toolbar-label": "Markdown-Formatierungsleiste",
@@ -1305,14 +1312,10 @@
     "canvas-label": "Stammbaum-Leinwand",
     "access-revoked": "\"{{name}}\" ist nicht mehr verfügbar – die Freigabe wurde möglicherweise aufgehoben oder der Arbeitsbereich gelöscht.",
     "search": {
-      "placeholder": "Mitglieder suchen…",
-      "no-results": "Keine Mitglieder gefunden",
-      "current-tree": "Aktueller Arbeitsbereich",
-      "other-workspaces": "Weitere zugängliche Arbeitsbereiche",
-      "other-workspaces-searching": "Weitere Arbeitsbereiche werden durchsucht…",
-      "open-other-tree": "{{tree}} öffnen und {{member}} anzeigen",
+      "placeholder": "Personen suchen…",
+      "no-results": "Niemand gefunden",
       "open-error": "Dieser Arbeitsbereich konnte nicht geöffnet werden – er ist möglicherweise nicht mehr mit dir geteilt.",
-      "unnamed": "Unbenanntes Mitglied",
+      "unnamed": "Person ohne Namen",
       "nee": "geb. {{name}}",
       "nee_male": "geb. {{name}}",
       "nee_female": "geb. {{name}}",
@@ -1327,38 +1330,28 @@
       "fit-view": "Sicht anpassen",
       "keyboard-navigation-hint": "Pfeiltasten zum Navigieren · Umschalt für größere Schritte",
       "minimap": "Übersichtskarte",
-      "show-minimap": "Übersichtskarte einblenden",
-      "hide-minimap": "Übersichtskarte ausblenden",
       "lock-canvas": "Leinwand sperren",
-      "unlock-canvas": "Leinwand entsperren",
-      "arrange-members": "Baum anordnen",
+      "arrange-members": "Baum anordnen…",
       "arrange-confirm-title": "Baum anordnen?",
       "arrange-confirm-description": "Das automatische Layout verschiebt die Personenkarten auf der Leinwand. Fortfahren?",
       "arrange-confirm-cancel": "Abbrechen",
       "arrange-confirm-confirm": "Anordnen",
-      "collapse-children": "Kinder einklappen",
-      "expand-children": "Kinder ausklappen",
       "expand-all-children": "Alle Kinder ausklappen",
       "add-person": "Person hinzufügen",
-      "remove-person": "Ausgewählte Person entfernen",
-      "select-relation": "Sichtbare Beziehungen",
-      "disable-disease-mode": "Krankheitsmodus deaktivieren",
-      "enable-disease-mode": "Krankheitsmodus aktivieren",
       "enable-connection-mode": "Verbindung finden",
       "disable-connection-mode": "Verbindungssuche beenden",
       "connection-path-not-found": "Zwischen den ausgewählten Personen wurde kein Verbindungspfad gefunden.",
       "connection-path-partial": "Einige ausgewählte Personen sind nicht verbunden.",
       "enable-selection-mode": "Mehrere auswählen",
-      "disable-selection-mode": "Auswahl beenden",
       "export-image": "Stammbaum als Bild exportieren",
-      "focus-here": "Nachbarschaft auf diese Person fokussieren",
-      "depth-increase": "Nachbarschaftstiefe erhöhen",
-      "depth-decrease": "Nachbarschaftstiefe verringern",
-      "enable-task-indicators": "Offene Recherche-Aufgaben anzeigen",
-      "disable-task-indicators": "Offene Recherche-Aufgaben ausblenden",
-      "more-actions": "Weitere Aktionen",
-      "create-section-here": "Bereich hiervon erstellen",
-      "toolbar": "Werkzeuge"
+      "toolbar": "Werkzeuge",
+      "view": "Ansicht",
+      "show": "Im Stammbaum anzeigen",
+      "conditions": "Genetische Erkrankungen",
+      "open-tasks": "Offene Recherche-Aufgaben",
+      "relations": "Beziehungslinien",
+      "more-generations": "Mehr Generationen",
+      "fewer-generations": "Weniger Generationen"
     },
     "persistence": {
       "collapse-error": "Einklappstatus konnte nicht gespeichert werden. Der Stammbaum wurde wiederhergestellt.",
@@ -1385,8 +1378,15 @@
     },
     "selection": {
       "selected-count": "{{count}} ausgewählt",
-      "clear": "Zurücksetzen",
-      "hint": "Klicke auf eine Person, um sie hinzuzufügen oder zu entfernen"
+      "clear": "Auswahl aufheben",
+      "hint": "Klicke Personen an oder ziehe über sie, um mehrere auszuwählen",
+      "actions": "Ausgewählte Personen",
+      "show-branch": "Nur diesen Zweig zeigen",
+      "collapse-children": "Kinder einklappen",
+      "expand-children": "Kinder ausklappen",
+      "create-section": "Bereich erstellen",
+      "remove": "Entfernen",
+      "done": "Fertig"
     },
     "connection": {
       "kinship": {
@@ -2074,7 +2074,9 @@
       "logout": "Abmelden",
       "settings": "Einstellungen",
       "role-admin": "Administrator",
-      "role-member": "Mitglied"
+      "role-member": "Mitglied",
+      "waiting_one": "{{count}} offene Anfrage",
+      "waiting_other": "{{count}} offene Anfragen"
     },
     "friends": {
       "title": "Freunde",
@@ -2525,7 +2527,7 @@
       "both": "Beides (Anzeige + Original)"
     },
     "tabs": {
-      "section": "Tab-Layout"
+      "section": "Seitenleiste"
     },
     "two-factor": {
       "section": "Zwei-Faktor-Authentifizierung"
@@ -2598,39 +2600,20 @@
   },
   "workspace-nav": {
     "aria-label": "Arbeitsbereich-Navigation",
-    "expand": "Navigation einblenden",
-    "collapse": "Navigation ausblenden",
-    "explore": "Entdecken",
     "sections": "Bereiche",
-    "no-sections": "Noch keine Bereiche",
     "section-actions": "Aktionen für {{name}}",
     "share-section": "Bereich teilen",
     "rename": "Umbenennen",
     "delete": "Löschen",
     "saved-views": "Gespeicherte Ansichten",
-    "no-saved-views": "Noch keine gespeicherten Ansichten",
     "saved-view-actions": "Aktionen für {{name}}",
     "edit": "Bearbeiten",
     "duplicate": "Duplizieren",
     "duplicate-name": "{{name}} (Kopie)",
     "duplicate-error": "Die gespeicherte Ansicht konnte nicht dupliziert werden.",
-    "search": {
-      "placeholder": "Diesen Arbeitsbereich durchsuchen…",
-      "clear": "Suche löschen",
-      "searching": "Suche läuft…",
-      "error": "Suche fehlgeschlagen — bitte erneut versuchen.",
-      "no-results": "Keine Mitglieder gefunden",
-      "unnamed": "Unbenanntes Mitglied",
-      "nee": "geb. {{name}}",
-      "nee_male": "geb. {{name}}",
-      "nee_female": "geb. {{name}}",
-      "unassigned": "Ohne Bereich",
-      "show-more": "Mehr anzeigen",
-      "loading-more": "Wird geladen…"
-    },
     "create-section": {
       "title": "Bereich erstellen",
-      "description": "Bereiche organisieren nur den Arbeitsbereich — beim Erstellen werden nie Personen, Beziehungen, Medien oder Dokumente kopiert, verschoben oder gelöscht.",
+      "description": "Ein Bereich ist eine Gruppe von Personen, die du einzeln teilen kannst, zum Beispiel mit einer Seite der Familie. Alle bleiben im Stammbaum; nichts wird kopiert oder verschoben.",
       "name-label": "Name",
       "seed-label": "Mit einer Person starten (optional)",
       "seed-placeholder": "Person auswählen…",
@@ -2680,30 +2663,31 @@
       "deleting": "Wird gelöscht…"
     },
     "saved-view-form": {
-      "title-create": "Gespeicherte Ansicht erstellen",
+      "title-create": "Ansicht speichern",
       "title-edit": "Gespeicherte Ansicht bearbeiten",
-      "description": "Eine gespeicherte Ansicht speichert eine Fokusperson, enthaltene Bereiche und die Traversierungstiefe — sie ist nur eine gespeicherte Sichtweise auf die kanonischen Daten dieses Arbeitsbereichs, keine Kopie davon.",
+      "description": "Eine gespeicherte Ansicht merkt sich, welcher Teil des Stammbaums gezeigt wird, damit du dorthin zurückkehren kannst. Sie ist keine Kopie: Änderungen an Personen gelten überall.",
       "name-label": "Name",
-      "focus-label": "Fokusperson",
+      "focus-label": "Wessen Zweig",
       "focus-placeholder": "Person auswählen…",
       "focus-no-results": "Keine passenden Mitglieder",
-      "sections-label": "Enthaltene Bereiche",
+      "sections-label": "Gezeigte Bereiche",
       "no-sections": "Noch keine Bereiche — diese Ansicht deckt den gesamten Arbeitsbereich ab.",
-      "ancestor-depth-label": "Vorfahrentiefe",
-      "descendant-depth-label": "Nachkommentiefe",
+      "ancestor-depth-label": "Generationen nach oben",
+      "descendant-depth-label": "Generationen nach unten",
       "include-partners-label": "Partner einschließen",
       "stale-conflict": "Diese Ansicht wurde an anderer Stelle geändert, seit du sie geöffnet hast. Schließe und öffne sie erneut, um die aktuelle Version vor dem Speichern zu sehen.",
       "create-error": "Die gespeicherte Ansicht konnte nicht erstellt werden.",
       "edit-error": "Die gespeicherte Ansicht konnte nicht gespeichert werden.",
       "cancel": "Abbrechen",
-      "create": "Erstellen",
       "save": "Speichern",
-      "scope-label": "Anzeigen",
+      "scope-label": "Aus",
       "scope-workspace": "Ganzer Arbeitsbereich",
       "scope-sections": "Ausgewählte Bereiche",
       "sections-required": "Wähle mindestens einen Bereich oder zeige den ganzen Arbeitsbereich.",
-      "all-ancestors": "Alle Generationen nach oben",
-      "all-descendants": "Alle Generationen nach unten"
+      "all-ancestors": "Alle Vorfahren",
+      "all-descendants": "Alle Nachkommen",
+      "branch-of": "Zweig von {{name}}",
+      "options": "Was gezeigt wird"
     },
     "delete-saved-view": {
       "title": "\"{{name}}\" löschen?",
@@ -2741,7 +2725,22 @@
       "added": "Hinzugefügt"
     },
     "whole-family": "Ganze Familie",
-    "open-menu": "Ansicht: {{name}} — Abschnitte und gespeicherte Ansichten"
+    "open-menu": "Ansicht: {{name}} — Bereiche und gespeicherte Ansichten",
+    "branch-of": "Zweig von {{name}}",
+    "save-this-view": "Diese Ansicht speichern",
+    "show-whole-family": "Ganze Familie zeigen",
+    "sections-hint": "Gruppen von Personen, die du einzeln teilen kannst.",
+    "saved-views-hint": "Teile des Stammbaums, zu denen du zurückkehren willst. Nur du siehst sie.",
+    "saved-views-how": "Teile des Stammbaums, zu denen du zurückkehren willst. Wähle eine Person, dann „Nur diesen Zweig zeigen“ und „Diese Ansicht speichern“.",
+    "search": {
+      "clear": "Suche löschen",
+      "searching": "Suche läuft…",
+      "no-results": "Keine Mitglieder gefunden",
+      "unnamed": "Unbenanntes Mitglied",
+      "nee": "geb. {{name}}",
+      "nee_male": "geb. {{name}}",
+      "nee_female": "geb. {{name}}"
+    }
   },
   "identity-links-view": {
     "title": "Identitätsverknüpfungen",

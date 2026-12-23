@@ -21,8 +21,16 @@ import {
 import { useVisibleViews } from "@/hooks/useVisibleViews";
 import { useUnsavedChangesStore } from "@/hooks/useUnsavedChangesStore";
 import { useIncomingFriendCount } from "@/hooks/useFriendStore";
-import { useIncomingIdentityClaimCount } from "@/hooks/useIdentityLinkStore";
-import { MEDIA_VIEW, type ViewId } from "@/lib/tabs";
+import {
+  useHasIdentityLinks,
+  useIncomingIdentityClaimCount,
+} from "@/hooks/useIdentityLinkStore";
+import {
+  ACCOUNT_VIEWS,
+  IDENTITY_LINKS_VIEW,
+  MEDIA_VIEW,
+  type ViewId,
+} from "@/lib/tabs";
 
 export interface NavEntry {
   key: string;
@@ -54,7 +62,7 @@ export const NAV_GROUPS: {
   },
   {
     id: "workspace",
-    views: ["database-management-view", "friends-view", "identity-links-view"],
+    views: ["database-management-view"],
   },
 ];
 
@@ -74,8 +82,9 @@ const ICONS: Record<ViewId, LucideIcon> = {
 
 /**
  * The navigable destinations (views, with Media split into Gallery and
- * Documents), grouped as in the sidebar. Shared by the sidebar navigation and
- * the search palette's "Go to" section so both list the same places.
+ * Documents), grouped as in the sidebar, plus the account menu's own pages.
+ * Shared by the navigation and the search palette's "Go to" section so both
+ * list the same places.
  */
 export function useNavEntries(onNavigate?: () => void) {
   const { t } = useTranslation(undefined, { keyPrefix: "layout" });
@@ -87,6 +96,7 @@ export function useNavEntries(onNavigate?: () => void) {
   const { visible, galleryAvailable, documentsAvailable } = useVisibleViews();
   const friendCount = useIncomingFriendCount();
   const identityCount = useIncomingIdentityClaimCount();
+  const hasIdentityLinks = useHasIdentityLinks();
   const labels: Record<ViewId, string> = {
     "tree-view": t("main-panel.tree"),
     "list-view": t("main-panel.list"),
@@ -161,5 +171,13 @@ export function useNavEntries(onNavigate?: () => void) {
     entries: entriesFor(group.views),
   })).filter((group) => group.entries.length > 0);
 
-  return { groups, open, isActive };
+  // Identity links only mean something once there is one, or a request.
+  const account = entriesFor(
+    ACCOUNT_VIEWS.filter(
+      (view) =>
+        view !== IDENTITY_LINKS_VIEW || hasIdentityLinks || activeView === view,
+    ),
+  );
+
+  return { groups, account, open, isActive };
 }

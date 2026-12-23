@@ -76,10 +76,7 @@ export function readStoreLocation(): AppLocation | null {
     ? { kind: "saved-view", id: members.activeSavedViewId }
     : members.focusSectionIds?.length
       ? { kind: "section", id: members.focusSectionIds[0] }
-      : {
-          kind: "explore",
-          focusId: members.windowed ? members.focusRootId : null,
-        };
+      : { kind: "explore", focusId: members.branchRootId };
   const sheet = useMemberSheetStore.getState().openSheets[selectedTree.id];
   return {
     workspaceId: selectedTree.id,

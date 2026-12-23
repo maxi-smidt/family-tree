@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Copy,
   FolderTree,
+  GitFork,
   Layers,
   MoreHorizontal,
   Pencil,
@@ -33,7 +34,6 @@ import { useWorkspaceNavStore } from "@/hooks/useWorkspaceNavStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
-import { WorkspaceSearchBox } from "@/components/view/tree-view/nav/WorkspaceSearchBox";
 import { CreateSectionDialog } from "@/components/view/tree-view/nav/CreateSectionDialog";
 import { RenameSectionDialog } from "@/components/view/tree-view/nav/RenameSectionDialog";
 import { DeleteSectionDialog } from "@/components/view/tree-view/nav/DeleteSectionDialog";
@@ -43,30 +43,24 @@ import { SavedViewFormDialog } from "@/components/view/tree-view/nav/SavedViewFo
 import { DeleteSavedViewDialog } from "@/components/view/tree-view/nav/DeleteSavedViewDialog";
 import { SectionDB } from "@/types/section";
 import { SavedViewDB } from "@/types/savedView";
-import { WorkspaceSearchHitDB } from "@/types/member";
+import { memberFullName } from "@/components/shared/MemberChip";
+import { showWholeFamily } from "@/utils/memberBranch";
 
 interface WorkspaceNavigationPanelProps {
   workspaceId: string;
   canWrite: boolean;
-  /** Rendered on a narrow canvas: the trigger shows only its icon. */
-  compact?: boolean;
 }
 
 /**
- * Workspace navigation tree (#988): Explore / Sections / Saved views, plus
- * workspace-wide search. Selecting a section opens it as a focused,
- * section-scoped neighborhood on the canvas (#989); "Explore" returns to the
- * unscoped workspace view. Selecting a saved view re-centers on its focus
- * person. Creating/editing/duplicating/deleting saved views (#1013) mirrors
- * the section actions below.
- *
- * Rendered as a "Whole family ▾" menu floating on the canvas rather than a
- * second sidebar next to the app navigation.
+ * Who the canvas shows (#988): the whole family, one person's branch, a
+ * section or a saved view. A "Whole family ▾" menu on the canvas, rather than
+ * a second sidebar next to the app navigation, picks and manages them. While
+ * only part of the family is shown, the way back sits next to it, and a
+ * branch can be saved as a view.
  */
 export const WorkspaceNavigationPanel = ({
   workspaceId,
   canWrite,
-  compact = false,
 }: WorkspaceNavigationPanelProps) => {
   const { t } = useTranslation(undefined, { keyPrefix: "workspace-nav" });
   const [menuOpen, setMenuOpen] = useState(false);
@@ -110,34 +104,28 @@ export const WorkspaceNavigationPanel = ({
   const selectedSavedViewId = useWorkspaceNavStore(
     (s) => s.selectedSavedViewId,
   );
-  const selectExplore = useWorkspaceNavStore((s) => s.selectExplore);
   const selectSection = useWorkspaceNavStore((s) => s.selectSection);
   const selectSavedView = useWorkspaceNavStore((s) => s.selectSavedView);
 
-  const setFocusRoot = useMemberStore((s) => s.setFocusRoot);
   const applySavedView = useMemberStore((s) => s.applySavedView);
   const focusSection = useMemberStore((s) => s.focusSection);
-  const exitFocus = useMemberStore((s) => s.exitFocus);
   const focusRootId = useMemberStore((s) => s.focusRootId);
   const focusSectionIds = useMemberStore((s) => s.focusSectionIds);
-  const focusMember = (memberId: string) => void setFocusRoot(memberId);
+  const branchRoot = useMemberStore((s) =>
+    s.branchRootId
+      ? s.members.find((member) => member.id === s.branchRootId)
+      : undefined,
+  );
 
   const handleSelectExplore = () => {
     setMenuOpen(false);
-    selectExplore();
-    void exitFocus();
+    void showWholeFamily();
   };
 
   const handleSelectSection = (sectionId: string) => {
     setMenuOpen(false);
     selectSection(sectionId);
     void focusSection(sectionId);
-  };
-
-  const handleSelectSearchHit = (hit: WorkspaceSearchHitDB) => {
-    setMenuOpen(false);
-    selectExplore();
-    focusMember(hit.id);
   };
 
   const handleSelectSavedView = (viewId: string) => {
@@ -184,23 +172,17 @@ export const WorkspaceNavigationPanel = ({
     }
   };
 
+  const isPartial = mode !== "explore" || !!branchRoot;
+
   const listContent = (
     <>
-      <div className="border-b p-2">
-        <WorkspaceSearchBox
-          workspaceId={workspaceId}
-          onSelectHit={handleSelectSearchHit}
-        />
-      </div>
-
       <div className="flex-1 overflow-y-auto p-2">
         <button
           type="button"
           onClick={handleSelectExplore}
           className={cn(
             "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent hover:text-accent-foreground",
-            mode === "explore" &&
-              "bg-accent font-medium text-accent-foreground",
+            !isPartial && "bg-accent font-medium text-accent-foreground",
           )}
         >
           <Layers className="h-4 w-4" />
@@ -232,13 +214,11 @@ export const WorkspaceNavigationPanel = ({
               </Button>
             )}
           </div>
+          <p className="px-2 pb-1 text-xs text-muted-foreground">
+            {t("sections-hint")}
+          </p>
           {sectionsOpen && (
             <ul>
-              {sections.length === 0 && (
-                <li className="px-2 py-1 text-xs text-muted-foreground">
-                  {t("no-sections")}
-                </li>
-              )}
               {sections.map((section) => (
                 <li key={section.id} className="group flex items-center">
                   <button
@@ -332,13 +312,13 @@ export const WorkspaceNavigationPanel = ({
               </Button>
             )}
           </div>
+          <p className="px-2 pb-1 text-xs text-muted-foreground">
+            {canWrite && views.length === 0
+              ? t("saved-views-how")
+              : t("saved-views-hint")}
+          </p>
           {viewsOpen && (
             <ul>
-              {views.length === 0 && (
-                <li className="px-2 py-1 text-xs text-muted-foreground">
-                  {t("no-saved-views")}
-                </li>
-              )}
               {views.map((view) => (
                 <li key={view.id} className="group flex items-center">
                   <button
@@ -428,7 +408,10 @@ export const WorkspaceNavigationPanel = ({
       <SavedViewFormDialog
         open={savedViewForm !== null}
         view={savedViewForm?.view ?? null}
-        initialFocusMemberId={focusRootId}
+        initialFocusMemberId={
+          // A large tree is shown around someone nobody chose.
+          mode === "explore" ? (branchRoot?.id ?? null) : focusRootId
+        }
         initialSectionIds={focusSectionIds ?? []}
         onOpenChange={(open) => !open && setSavedViewForm(null)}
         onSaved={handleSavedViewSaved}
@@ -448,12 +431,20 @@ export const WorkspaceNavigationPanel = ({
       : mode === "saved-view"
         ? (views.find((v) => v.id === selectedSavedViewId)?.name ??
           t("whole-family"))
-        : t("whole-family");
+        : branchRoot
+          ? t("branch-of", { name: memberFullName(branchRoot) })
+          : t("whole-family");
   const CurrentIcon =
-    mode === "section" ? FolderTree : mode === "saved-view" ? Bookmark : Layers;
+    mode === "section"
+      ? FolderTree
+      : mode === "saved-view"
+        ? Bookmark
+        : branchRoot
+          ? GitFork
+          : Layers;
 
   return (
-    <>
+    <div className="flex flex-wrap items-center justify-center gap-2">
       <Popover open={menuOpen} onOpenChange={setMenuOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -464,7 +455,7 @@ export const WorkspaceNavigationPanel = ({
             title={currentLabel}
           >
             <CurrentIcon className="text-muted-foreground" />
-            {!compact && <span className="truncate">{currentLabel}</span>}
+            <span className="truncate">{currentLabel}</span>
             <ChevronDown className="text-muted-foreground" />
           </Button>
         </PopoverTrigger>
@@ -476,7 +467,27 @@ export const WorkspaceNavigationPanel = ({
           {listContent}
         </PopoverContent>
       </Popover>
+      {mode === "explore" && branchRoot && canWrite && (
+        <Button
+          variant="outline"
+          className="bg-card shadow-xs"
+          onClick={() => setSavedViewForm({ view: null })}
+        >
+          <Bookmark className="text-muted-foreground" />
+          {t("save-this-view")}
+        </Button>
+      )}
+      {isPartial && (
+        <Button
+          variant="outline"
+          className="bg-card shadow-xs"
+          onClick={handleSelectExplore}
+        >
+          <Layers className="text-muted-foreground" />
+          {t("show-whole-family")}
+        </Button>
+      )}
       {dialogs}
-    </>
+    </div>
   );
 };

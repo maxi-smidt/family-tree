@@ -201,3 +201,15 @@ export const useIdentityLinkStore = create<IdentityLinkState>((set, get) => ({
 /** Reactive selector for the global Identity Links tab's badge count. */
 export const useIncomingIdentityClaimCount = (): number =>
   useIdentityLinkStore((s) => s.incomingClaims.length);
+
+/** Whether the user has any identity link, or a request in either direction. */
+export const useHasIdentityLinks = (): boolean =>
+  useIdentityLinkStore(
+    (s) =>
+      s.workspaceLinks.length > 0 ||
+      s.incomingClaims.length > 0 ||
+      s.outgoingClaims.length > 0 ||
+      // Just proposed from a person's panel.
+      Object.values(s.linksByMember).some((links) => links.length > 0) ||
+      Object.values(s.claimsByMember).some((claims) => claims.length > 0),
+  );

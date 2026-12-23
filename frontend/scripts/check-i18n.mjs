@@ -72,6 +72,7 @@ const DYNAMIC_KEY_PREFIXES = [
   "sheet.new-relative.title.",
   "sheet.new-relative.connect-hint.",
   "tree-view.search.nee_",
+  "layout.search.nee_",
   "workspace-nav.search.nee_",
 ];
 

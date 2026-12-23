@@ -137,7 +137,7 @@ export const MainPanel = () => {
     }
   }, [user, loadLegalDocuments]);
 
-  // Keep the navigation badges (Friends, Identity links)
+  // Keep the account menu's badges (Friends, Identity links)
   // accurate without opening those views.
   useEffect(() => {
     if (user) void loadIncomingFriends();
@@ -146,6 +146,19 @@ export const MainPanel = () => {
   useEffect(() => {
     if (user) void loadIdentityClaimInbox();
   }, [user, loadIdentityClaimInbox]);
+
+  // Whether the account menu lists Identity links depends on there being one.
+  // Only owners may see a workspace's links.
+  const loadWorkspaceLinks = useIdentityLinkStore((s) => s.loadWorkspaceLinks);
+  const ownedTreeId = useWorkspaceStore((s) =>
+    s.selectedTree?.role === "owner" ? s.selectedTree.id : null,
+  );
+  useEffect(() => {
+    if (!user || !ownedTreeId) return;
+    loadWorkspaceLinks(ownedTreeId).catch(() => {
+      // Without them the page only shows up a little later.
+    });
+  }, [user, ownedTreeId, loadWorkspaceLinks]);
 
   const { visible, loaded } = useVisibleViews();
 

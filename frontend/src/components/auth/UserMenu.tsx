@@ -14,6 +14,8 @@ import { useAdminViewStore } from "@/hooks/useAdminViewStore";
 import { useUserSettingsViewStore } from "@/hooks/useUserSettingsViewStore";
 import { ChangePasswordDialog } from "@/components/auth/ChangePasswordDialog";
 import { AccountAvatar } from "@/components/auth/AccountAvatar";
+import { useOptionalSidebar } from "@/components/ui/sidebar";
+import { useNavEntries } from "@/hooks/useNavEntries";
 import { useTranslation } from "react-i18next";
 
 export const UserMenu = () => {
@@ -23,6 +25,11 @@ export const UserMenu = () => {
   const openAdmin = useAdminViewStore((s) => s.openAdmin);
   const openSettings = useUserSettingsViewStore((s) => s.openSettings);
   const [passwordOpen, setPasswordOpen] = useState(false);
+  const sidebar = useOptionalSidebar();
+  const { account, open, isActive } = useNavEntries(() =>
+    sidebar?.setOpenMobile(false),
+  );
+  const waiting = account.reduce((sum, entry) => sum + (entry.badge ?? 0), 0);
 
   if (!user) return null;
 
@@ -55,12 +62,39 @@ export const UserMenu = () => {
                     : t("role-member")}
               </span>
             </span>
+            {waiting > 0 && (
+              <span
+                aria-label={t("waiting", { count: waiting })}
+                className="ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-md bg-primary-soft px-1 text-xs font-medium text-primary tabular-nums"
+              >
+                {waiting}
+              </span>
+            )}
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" className="w-56">
           <DropdownMenuLabel className="truncate">
             {profileName}
           </DropdownMenuLabel>
+          <DropdownMenuSeparator />
+          {account.map((entry) => {
+            const Icon = entry.icon;
+            return (
+              <DropdownMenuItem
+                key={entry.key}
+                aria-current={isActive(entry) ? "page" : undefined}
+                onClick={() => open(entry)}
+              >
+                <Icon className="h-4 w-4" />
+                {entry.label}
+                {!!entry.badge && (
+                  <span className="ml-auto text-xs font-medium text-primary tabular-nums">
+                    {entry.badge}
+                  </span>
+                )}
+              </DropdownMenuItem>
+            );
+          })}
           <DropdownMenuSeparator />
           {user.auth_provider === "local" && (
             <DropdownMenuItem onClick={() => setPasswordOpen(true)}>

@@ -2,9 +2,8 @@ import { useTabPreferences } from "@/hooks/useTabPreferences";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { filterViewsByRestrictions } from "@/lib/contentRestrictions";
 import {
+  ACCOUNT_VIEWS,
   DATABASE_MANAGEMENT_VIEW,
-  FRIENDS_VIEW,
-  IDENTITY_LINKS_VIEW,
   TREE_VIEW,
   resolveTabs,
   type ViewId,
@@ -15,14 +14,13 @@ import {
 export const NO_TREE_VIEWS: ViewId[] = [
   TREE_VIEW,
   DATABASE_MANAGEMENT_VIEW,
-  FRIENDS_VIEW,
-  IDENTITY_LINKS_VIEW,
+  ...ACCOUNT_VIEWS,
 ];
 
 /**
  * The views the current user can open right now, in their preferred order,
  * after applying hidden-tab preferences and the open workspace's content
- * restrictions. Shared by the left navigation and MainPanel.
+ * restrictions. The account pages can't be hidden. Shared by the left navigation and MainPanel.
  */
 export function useVisibleViews() {
   const order = useTabPreferences((s) => s.order);
@@ -33,7 +31,7 @@ export function useVisibleViews() {
 
   const { visible: allVisible } = resolveTabs(order, hidden);
   const visible = selectedTree
-    ? filterViewsByRestrictions(allVisible, restrictions)
+    ? [...filterViewsByRestrictions(allVisible, restrictions), ...ACCOUNT_VIEWS]
     : NO_TREE_VIEWS;
 
   return {

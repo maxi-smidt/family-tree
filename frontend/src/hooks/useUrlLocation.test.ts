@@ -71,6 +71,7 @@ beforeEach(() => {
     windowed: true,
     windowedForTreeId: TREE_ID,
     focusRootId: "m1",
+    branchRootId: "m1",
     focusSectionIds: null,
     focusPending: false,
     activeSavedViewId: null,
@@ -117,12 +118,24 @@ describe("useUrlLocation", () => {
     expect(window.history.state).toMatchObject({ __ftLocation: true });
   });
 
+  it("leaves out the person a large tree was opened around by itself", () => {
+    useMemberStore.setState({ branchRootId: null });
+
+    renderHook(() => useUrlLocation());
+
+    expect(window.location.pathname + window.location.search).toBe(
+      "/w/tree-abc/tree",
+    );
+  });
+
   it("adds an entry per real step and replaces for a sheet tab switch", () => {
     renderHook(() => useUrlLocation());
     const pushSpy = vi.spyOn(window.history, "pushState");
     const replaceSpy = vi.spyOn(window.history, "replaceState");
 
-    act(() => useMemberStore.setState({ focusRootId: "m2" }));
+    act(() =>
+      useMemberStore.setState({ focusRootId: "m2", branchRootId: "m2" }),
+    );
     act(() =>
       useMemberSheetStore.getState().setOpenSheet(TREE_ID, {
         memberId: "m2",

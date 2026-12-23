@@ -389,6 +389,10 @@ interface MemberState {
   detailEpoch: number;
   windowed: boolean;
   focusRootId: string | null;
+  // The person whose branch the user chose to look at ("Show only this
+  // branch"). Unlike `focusRootId` it stays null when a large workspace, a
+  // section or a saved view picked its own root.
+  branchRootId: string | null;
   // Section scope (#982/#988) the windowed neighborhood is currently
   // restricted to, or null for the whole workspace. Set by `focusSection`.
   focusSectionIds: string[] | null;
@@ -529,6 +533,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
   detailEpoch: 0,
   windowed: false,
   focusRootId: null,
+  branchRootId: null,
   focusSectionIds: null,
   focusPending: false,
   windowedForTreeId: null,
@@ -664,6 +669,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         detailLoadedIds: new Set<string>(),
         windowed: false,
         focusRootId: null,
+        branchRootId: null,
       });
       return;
     }
@@ -733,6 +739,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       set({
         windowed: false,
         focusRootId: null,
+        branchRootId: null,
         focusSectionIds: null,
         windowedForTreeId: null,
         neighborhoodMemberRows: [],
@@ -837,6 +844,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       windowed: true,
       windowedForTreeId: workspaceId,
       focusRootId: view.focus_member_id,
+      branchRootId: null,
       focusSectionIds: view.section_ids.length ? view.section_ids : null,
       neighborhoodUp: view.ancestor_depth,
       neighborhoodDown: view.descendant_depth,
@@ -861,6 +869,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       focusPending: true,
       windowed: true,
       focusRootId: rootId,
+      branchRootId: rootId,
       focusSectionIds: null,
       windowedForTreeId: workspaceId ?? null,
     });
@@ -883,6 +892,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       // (null here is transitional, not a settled focus) — `focusPending`
       // keeps consumers like browser-history push from treating it as one.
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: sectionId ? [sectionId] : null,
       windowedForTreeId: workspaceId ?? null,
     });
@@ -901,6 +911,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       focusPending: true,
       windowed: false,
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: null,
       windowedForTreeId: null,
       neighborhoodMemberRows: [],
@@ -1086,6 +1097,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       detailLoadedIds: new Set<string>(),
       windowed: false,
       focusRootId: null,
+      branchRootId: null,
       focusSectionIds: null,
       focusPending: false,
       windowedForTreeId: null,
