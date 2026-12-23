@@ -386,6 +386,11 @@
   --xy-background-color: transparent;
 }
 
+/* A new person's card hangs on the pointer until a click places it. */
+.ft-placing .react-flow__pane {
+  cursor: move;
+}
+
 /* Keep React Flow's attribution quiet on the warm canvas (both themes). */
 .ft-tree-canvas .react-flow__attribution {
   background: transparent;

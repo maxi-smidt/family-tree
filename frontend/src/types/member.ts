@@ -1,5 +1,6 @@
 import { Disease } from "./disease";
 import { snapToGrid } from "@/utils/gridUtils";
+import type { RelativeKind } from "@/utils/relatives";
 
 export type Gender = "m" | "f" | "o";
 
@@ -40,7 +41,8 @@ export function isDeceased(member: Pick<Member, "deceased" | "date">): boolean {
 
 export interface Member {
   id: string;
-  gender: Gender;
+  /** Null while nobody recorded it. */
+  gender: Gender | null;
   academicTitle: string | null;
   firstName: string;
   middleNames: string | null;
@@ -87,10 +89,7 @@ export interface Member {
   isMerged?: boolean;
   onEdit?: () => void;
   onView?: () => void;
-  onAddChild?: () => void;
-  onAddParent?: () => void;
-  onAddLeft?: () => void;
-  onAddRight?: () => void;
+  onAddRelative?: (kind: RelativeKind) => void;
   [key: string]: unknown;
 }
 
@@ -121,7 +120,7 @@ export class MemberObject {
 
 export interface MemberDB {
   id: string;
-  gender: string;
+  gender: string | null;
   academicTitle: string | null;
   firstName: string;
   middleNames: string | null;
@@ -188,7 +187,7 @@ export interface RelationDB {
 }
 
 export interface MemberUpdate {
-  gender?: Gender;
+  gender?: Gender | null;
   academicTitle?: string | null;
   firstName?: string;
   middleNames?: string | null;
@@ -229,7 +228,7 @@ export function mapMemberFromDB(
 ): Member {
   return {
     id: row.id,
-    gender: (row.gender as Gender) || "o",
+    gender: (row.gender as Gender) || null,
     academicTitle: row.academicTitle ?? null,
     firstName: row.firstName,
     middleNames: row.middleNames,
@@ -301,7 +300,7 @@ export function mapMemberToDB(member: Member): MemberDB {
 export function createMember(position: { x: number; y: number }): Member {
   return {
     id: crypto.randomUUID(),
-    gender: "o",
+    gender: null,
     academicTitle: null,
     firstName: "",
     middleNames: null,

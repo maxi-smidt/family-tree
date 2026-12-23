@@ -2,25 +2,19 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Pencil, UserPlus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { memberFullName } from "@/components/shared/MemberChip";
 import { useMemberLife } from "@/hooks/useMemberLife";
+import { AddRelativeMenu } from "@/components/view/tree-view/AddRelativeMenu";
 import type { Member } from "@/types/member";
+import type { RelativeKind } from "@/utils/relatives";
 
 interface MemberPeekCardProps {
   member: Member;
   canEdit: boolean;
   onView: () => void;
   onEdit: () => void;
-  onAddParent: () => void;
-  onAddPartner: () => void;
-  onAddChild: () => void;
+  onAddRelative: (kind: RelativeKind) => void;
   onClose: () => void;
 }
 
@@ -34,9 +28,7 @@ export function MemberPeekCard({
   canEdit,
   onView,
   onEdit,
-  onAddParent,
-  onAddPartner,
-  onAddChild,
+  onAddRelative,
   onClose,
 }: MemberPeekCardProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "tree-view.peek" });
@@ -108,28 +100,15 @@ export function MemberPeekCard({
             >
               <Pencil />
             </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="icon-lg"
-                  aria-label={t("add-relative")}
-                >
-                  <UserPlus />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" side="top">
-                <DropdownMenuItem onSelect={onAddParent}>
-                  {t("add-parent")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onAddPartner}>
-                  {t("add-partner")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={onAddChild}>
-                  {t("add-child")}
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <AddRelativeMenu member={member} onAdd={onAddRelative} side="top">
+              <Button
+                variant="outline"
+                size="icon-lg"
+                aria-label={t("add-relative")}
+              >
+                <UserPlus />
+              </Button>
+            </AddRelativeMenu>
           </>
         )}
       </div>

@@ -268,7 +268,7 @@ export const ViewMode = ({
               <ItemContent>
                 <ItemTitle>{t("gender-item")}</ItemTitle>
                 <ItemDescription className="capitalize">
-                  {i18n.t(`common.gender.${member.gender}`)}
+                  {i18n.t(`common.gender.${member.gender ?? "unset"}`)}
                 </ItemDescription>
               </ItemContent>
             </Item>

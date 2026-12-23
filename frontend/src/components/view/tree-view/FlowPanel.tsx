@@ -64,6 +64,7 @@ import { useSelectionMode } from "@/hooks/useSelectionMode";
 import { SelectionModeController } from "@/components/view/tree-view/SelectionModeController";
 import { useRelationCreation } from "@/hooks/useRelationCreation";
 import { usePendingMember } from "@/hooks/usePendingMember";
+import { useMemberPlacement } from "@/hooks/useMemberPlacement";
 import { useTranslation } from "react-i18next";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
@@ -166,7 +167,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     [savedRelationTypes, visibleRelationTypes],
   );
   // Locking the canvas also disables per-node edit affordances (pencil,
-  // quick-add, connect handles) and the member sheet's edit toggle, on top of
+  // add relative, connect handles) and the member sheet's edit toggle, on top of
   // the role/mobile read-only gating. Drag/select/connect are gated
   // separately at the ReactFlow level below.
   const isEditReadOnly = isCanvasReadOnly || isLockedScreen;
@@ -300,8 +301,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   const relation = useRelationCreation();
 
   const pending = usePendingMember({
-    onHorizontalRelationReady: relation.startHorizontalRelation,
+    canPlace: canDragLayout && !isLockedScreen,
   });
+  const placingMemberId = pending.placement?.memberId ?? null;
+  const isPlacing = placingMemberId !== null;
   // The sheet follows the sheet store, which the URL drives (#1128). React
   // only when the store names a different member than the one on screen —
   // a link or Back/forward — never when the sheet itself just wrote its own
@@ -464,8 +467,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 connection.isConnectionMode &&
                 connection.hasConnectionPath &&
                 !isUnionConnectionPath,
-              onAddChildToUnion: pending.onAddChildToUnion,
-              isReadOnly: isEditReadOnly,
             },
             draggable: false,
             selectable: false,
@@ -516,8 +517,6 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       connection.hasConnectionPath,
       connection.isConnectionMode,
       hiddenNodeIds,
-      pending.onAddChildToUnion,
-      isEditReadOnly,
     ],
   );
 
@@ -539,10 +538,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     nodes,
     pending.setEditingMemberId,
     pending.setIsEditMode,
-    pending.onAddChild,
-    pending.onAddParent,
-    (id) => pending.onAddHorizontal(id, "left"),
-    (id) => pending.onAddHorizontal(id, "right"),
+    pending.addRelative,
     locator.highlightedNodeId,
     isEditReadOnly,
     connection.connectionSelectedIds,
@@ -555,22 +551,28 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   );
   // On phones a tap opens the pull-up card instead of the name link or the
   // hover actions, and the tapped person keeps the selection ring.
-  const displayNodes = useMemo(
-    () =>
-      isMobile && !publicView
-        ? viewNodes.map((node) => ({
-            ...node,
-            selected: node.id === peekMemberId,
-            data: {
-              ...node.data,
-              disableNameLink: true,
-              onView: undefined,
-              onEdit: undefined,
-            },
-          }))
-        : viewNodes,
-    [isMobile, publicView, viewNodes, peekMemberId],
-  );
+  const displayNodes = useMemo(() => {
+    if (placingMemberId) {
+      // The card under the pointer must not react to it.
+      return viewNodes.map((node) =>
+        node.id === placingMemberId
+          ? { ...node, zIndex: 1000, style: { pointerEvents: "none" as const } }
+          : node,
+      );
+    }
+    return isMobile && !publicView
+      ? viewNodes.map((node) => ({
+          ...node,
+          selected: node.id === peekMemberId,
+          data: {
+            ...node.data,
+            disableNameLink: true,
+            onView: undefined,
+            onEdit: undefined,
+          },
+        }))
+      : viewNodes;
+  }, [isMobile, publicView, viewNodes, peekMemberId, placingMemberId]);
   const peekMember =
     isMobile && peekMemberId
       ? (members.find((m) => m.id === peekMemberId) ?? null)
@@ -625,6 +627,16 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     setSelectedNodes,
     relation.setNewRelation,
   );
+
+  const placementHandlers = useMemberPlacement({
+    memberId: placingMemberId,
+    members,
+    hiddenNodeIds,
+    rfInstance,
+    setNodes,
+    onFinish: pending.finishPlacement,
+    onGone: pending.dropPlacement,
+  });
 
   useEffect(() => {
     setEdges(viewEdges);
@@ -816,9 +828,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
         className="relative min-h-0 w-full flex-1 bg-canvas"
         aria-label={t("tree-view.canvas-label")}
         aria-description={t("tree-view.controls.keyboard-navigation-hint")}
+        {...placementHandlers}
       >
         <ReactFlow
-          className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}`}
+          className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}${isPlacing ? " ft-placing" : ""}`}
           nodes={[...displayNodes, ...unionNodes]}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -866,17 +879,22 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           snapToGrid={true}
           snapGrid={SNAP_GRID}
           nodesDraggable={
-            !connection.isConnectionMode && !isLockedScreen && canDragLayout
+            !connection.isConnectionMode &&
+            !isLockedScreen &&
+            canDragLayout &&
+            !isPlacing
           }
           nodesConnectable={
             !connection.isConnectionMode &&
             !isLockedScreen &&
             !isCanvasReadOnly &&
-            !inSelectionMode
+            !inSelectionMode &&
+            !isPlacing
           }
           elementsSelectable={
-            connection.isConnectionMode ||
-            (!isLockedScreen && !isCanvasReadOnly)
+            !isPlacing &&
+            (connection.isConnectionMode ||
+              (!isLockedScreen && !isCanvasReadOnly))
           }
           nodesFocusable={true}
           autoPanOnNodeFocus={true}
@@ -987,7 +1005,25 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 </div>
               </Panel>
             )}
-          {inSelectionMode && (
+          {pending.placement && (
+            // Below the search box, which reaches the middle on small screens.
+            <Panel position="top-center" className="!top-14">
+              <div
+                role="status"
+                className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md"
+              >
+                <span>
+                  {t("tree-view.placement.hint", {
+                    name: pending.placement.memberName,
+                  })}
+                </span>
+                <span className="text-muted-foreground">
+                  {t("tree-view.placement.keep-hint")}
+                </span>
+              </div>
+            </Panel>
+          )}
+          {inSelectionMode && !isPlacing && (
             <Panel position="top-center" className="!top-2">
               <div className="flex items-center gap-2 rounded-md border bg-background/90 px-3 py-1.5 text-xs shadow-md">
                 <span>
@@ -1099,11 +1135,9 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                     pending.setIsEditMode(false);
                   }}
                   onEdit={() => pending.editExisting(peekMember)}
-                  onAddParent={() => pending.onAddParent(peekMember.id)}
-                  onAddPartner={() =>
-                    pending.onAddHorizontal(peekMember.id, "right")
+                  onAddRelative={(kind) =>
+                    pending.addRelative(kind, peekMember.id)
                   }
-                  onAddChild={() => pending.onAddChild(peekMember.id)}
                   onClose={() => setPeekMemberId(null)}
                 />
               </div>
@@ -1129,6 +1163,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
               isNewMember={pending.isNewMemberSession}
               onDiscardNewMember={pending.discardNewMember}
               onSaveNewMember={pending.saveNewMember}
+              relative={pending.newRelative}
+              onRelativeChange={pending.setNewRelative}
+              onConnectExisting={pending.connectExisting}
+              canAddAnother={pending.canAddAnother}
               onOpenMember={(memberId) => {
                 if (isMobile) setPeekMemberId(memberId);
                 pending.setEditingMemberId(memberId);
@@ -1140,18 +1178,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
             <AddRelationDialog
               isOpen={relation.isDialogOpen}
               onClose={relation.closeDialog}
-              onConfirm={(type) => {
-                // A horizontal add's relation is confirmed here, one step
-                // after the new member itself was saved — check suggestions
-                // for that member now rather than in saveNewMember, which
-                // hasn't created this relation yet (#990).
-                const newMemberId =
-                  relation.pendingHorizontalRelation?.targetId;
-                relation.confirmRelation(type);
-                if (newMemberId) {
-                  void pending.checkSectionSuggestions(newMemberId);
-                }
-              }}
+              onConfirm={relation.confirmRelation}
             />
             <NewMemberSectionPrompt
               memberName={pending.sectionSuggestions?.memberName ?? ""}

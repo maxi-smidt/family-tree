@@ -28,7 +28,6 @@ import {
   Network,
   UserMinus,
   UserPlus,
-  UserRoundPlus,
   Activity,
   ClipboardList,
   Crosshair,
@@ -83,8 +82,6 @@ export const MemberControls = ({
   );
   const {
     isLockedScreen,
-    isFastMode,
-    setIsFastMode,
     isDiseaseMode,
     setIsDiseaseMode,
     showTaskIndicators,
@@ -119,25 +116,6 @@ export const MemberControls = ({
       <ToolbarGroup>
         {/* Relations — hidden in read-only (virtual view) mode */}
         {!readOnly && <RelationControls />}
-
-        {/* View Modes */}
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <ToolbarButton
-              active={isFastMode}
-              onClick={() => setIsFastMode(!isFastMode)}
-              disabled={isLockedScreen}
-              aria-label={
-                isFastMode ? t("disable-quick-add") : t("enable-quick-add")
-              }
-            >
-              <UserRoundPlus className={isFastMode ? "fill-current" : ""} />
-            </ToolbarButton>
-          </TooltipTrigger>
-          <TooltipContent side="top">
-            {isFastMode ? t("disable-quick-add") : t("enable-quick-add")}
-          </TooltipContent>
-        </Tooltip>
       </ToolbarGroup>
       <ToolbarSeparator />
 
