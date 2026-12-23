@@ -52,6 +52,12 @@
   --color-map-cemetery: var(--map-cemetery);
   --color-map-places-lived: var(--map-places-lived);
 
+  --color-viz-a: var(--viz-a);
+  --color-viz-b: var(--viz-b);
+  --color-viz-c: var(--viz-c);
+  --color-viz-d: var(--viz-d);
+  --color-viz-neutral: var(--viz-neutral);
+
   --color-disease-affected: var(--disease-affected);
   --color-disease-affected-bg: var(--disease-affected-bg);
   --color-disease-carrier: var(--disease-carrier);
@@ -142,6 +148,13 @@
   --map-cemetery: oklch(0.6 0.14 152);
   --map-places-lived: oklch(0.627 0.233 303.9);
 
+  /* Visualizations: four hues that stay apart for colour-blind readers */
+  --viz-a: #2f6fd0;
+  --viz-b: #c9780c;
+  --viz-c: #00a07a;
+  --viz-d: #b3264a;
+  --viz-neutral: #57534b;
+
   /* Disease / risk indicators */
   --disease-affected: oklch(0.637 0.208 25.3);
   --disease-affected-bg: oklch(0.637 0.208 25.3 / 0.15);
@@ -223,6 +236,13 @@
   --map-hometown: oklch(0.79 0.12 215.2);
   --map-cemetery: oklch(0.72 0.15 152);
   --map-places-lived: oklch(0.72 0.19 303.9);
+
+  /* Visualizations */
+  --viz-a: #4f8fe8;
+  --viz-b: #d07a2a;
+  --viz-c: #2aa889;
+  --viz-d: #b84590;
+  --viz-neutral: #bdb5a8;
 
   /* Disease / risk indicators */
   --disease-affected: oklch(0.704 0.191 22.2);
@@ -319,6 +339,19 @@
 .leaflet-popup-content-wrapper {
   border-radius: 14px;
   box-shadow: 0 6px 20px rgb(41 33 20 / 0.16);
+}
+.leaflet-tooltip {
+  padding: 4px 8px;
+  border-color: var(--border);
+  border-radius: 8px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+}
+.leaflet-tooltip-left::before {
+  border-left-color: var(--popover);
+}
+.leaflet-tooltip-right::before {
+  border-right-color: var(--popover);
 }
 .leaflet-control-attribution {
   border-top-left-radius: 6px;

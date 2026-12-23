@@ -64,11 +64,23 @@ import {
 } from "@/components/ui/empty";
 import { ViewLayout } from "@/components/layout/ViewLayout";
 import { useTranslation } from "react-i18next";
-import { formatDate, formatDateWithFallback } from "@/utils/dateUtils";
+import { formatDate, formatDateWithFallback, getYear } from "@/utils/dateUtils";
 import { getEventTypeLabel, getEventTypeInfo } from "@/types/eventTypes";
 import { GeocodeCandidate, GeocodeResult } from "@/types/geocode";
 import { Member } from "@/types/member";
 import type { Translate } from "@/i18n/types";
+import {
+  familyMoves,
+  lineageOf,
+  type Coordinate,
+} from "@/lib/family-graph/familyMoves";
+import {
+  FamilyMovesLayer,
+  FamilyMovesLegend,
+  highlightedSince,
+} from "./FamilyMovesLayer";
+import { MapBackdrop } from "./MapBackdrop";
+import "./map.css";
 import { PersonName } from "@/components/shared/PersonName";
 
 // Fix Leaflet default icon paths in bundler environments
@@ -81,11 +93,7 @@ L.Icon.Default.mergeOptions({
 });
 
 type LocationType =
-  | "event"
-  | "birthplace"
-  | "hometown"
-  | "cemetery"
-  | "places-lived";
+  "event" | "birthplace" | "hometown" | "cemetery" | "places-lived";
 
 const LOCATION_COLORS: Record<LocationType, string> = {
   event: "var(--color-map-event)",
@@ -174,54 +182,37 @@ interface UnresolvedLocation {
   usages: UnresolvedUsage[];
 }
 
-const PIN_SIZE = 28; // px, outer diameter of the pin disc
-const BADGE_SIZE = 15; // px, diameter of the count badge
-
-// Builds the divIcon HTML/options for one location marker. A single-type
-// group renders as a solid filled disc in that type's color; a multi-type
-// group renders one disc whose ring is split into equal conic-gradient
-// segments (one per present type, in TYPE_PRIORITY order) around a neutral
-// filled center, so every type present is visible at a glance without
-// stacking separate shapes. A small count badge appears in the top-right
-// corner when the group holds more than one item. The root element carries
-// `role="img"` + `aria-label` (divIcon markup isn't a real DOM node the
-// Marker can annotate directly); the caller passes an already-translated
-// label so screen readers get the user's language.
+// Keep the hit target constant while the visible dot grows with the number
+// of records at the place. Use DOM text for names entered by the family.
 function createGroupIcon(
   types: LocationType[],
   count: number,
   ariaLabel: string,
+  name: string,
+  moves: boolean,
 ) {
-  const ringBackground = typeSwatchBackground(types);
-
-  const badge =
-    count > 1
-      ? `<div style="position:absolute;top:-4px;right:-4px;min-width:${BADGE_SIZE}px;` +
-        `height:${BADGE_SIZE}px;padding:0 3px;border-radius:${BADGE_SIZE}px;` +
-        `background:var(--primary);color:var(--primary-foreground);` +
-        `font-size:9px;font-weight:700;line-height:${BADGE_SIZE}px;text-align:center;` +
-        `box-shadow:0 1px 3px rgba(0,0,0,0.4);">${count > 99 ? "99+" : count}</div>`
-      : "";
-
-  const html =
-    `<div role="img" aria-label="${ariaLabel.replace(/"/g, "&quot;")}" ` +
-    `style="position:relative;width:${PIN_SIZE}px;height:${PIN_SIZE}px;">` +
-    `<div style="width:100%;height:100%;border-radius:50%;background:${ringBackground};` +
-    `box-shadow:0 1px 4px rgba(0,0,0,0.4);display:flex;align-items:center;justify-content:center;">` +
-    `<div style="width:${PIN_SIZE - 8}px;height:${PIN_SIZE - 8}px;border-radius:50%;` +
-    `background:var(--background);"></div>` +
-    `</div>` +
-    badge +
-    `</div>`;
-
+  const size = Math.min(24, Math.round(6 + 4 * Math.sqrt(count)));
+  const pin = document.createElement("span");
+  pin.className = "ft-map-pin";
+  pin.setAttribute("role", "img");
+  pin.setAttribute("aria-label", ariaLabel);
+  pin.style.width = pin.style.height = size + "px";
+  if (!moves) pin.style.background = typeSwatchBackground(types);
+  const label = document.createElement("span");
+  label.className = "ft-map-label";
+  label.setAttribute("aria-hidden", "true");
+  label.textContent = name.split(",")[0].trim() || name;
+  pin.append(label);
   return L.divIcon({
-    html,
-    className: "",
-    iconSize: [PIN_SIZE, PIN_SIZE],
-    iconAnchor: [PIN_SIZE / 2, PIN_SIZE / 2],
-    popupAnchor: [0, -PIN_SIZE / 2],
+    html: pin,
+    className: "ft-map-target",
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    popupAnchor: [0, -size / 2],
   });
 }
+
+const clusterRadius = (zoom: number) => (zoom < 5 ? 34 : zoom < 6 ? 23 : 10);
 
 // Clusters use one accent disc with the count, matching the app's badges
 // rather than Leaflet.markercluster's default green/yellow/orange bubbles.
@@ -230,11 +221,11 @@ function createClusterIcon(cluster: { getChildCount: () => number }) {
   return L.divIcon({
     html: `<div class="ft-map-cluster">${count > 999 ? "999+" : count}</div>`,
     className: "",
-    iconSize: [36, 36],
+    iconSize: [26, 26],
   });
 }
 
-// A small disc mirroring the map markers (see createGroupIcon): a conic-
+// A small disc showing the active filter colors: a conic-
 // gradient ring of the selected location-type colors around a hollow center,
 // or a light-gray disc when nothing is selected. Used as the location-type
 // filter's single combined preview.
@@ -273,10 +264,13 @@ function TypeSwatch({
 
 function FitBounds({
   groups,
+  morePoints,
   fitSignal,
   suppress,
 }: {
   groups: LocationGroup[];
+  // Places without a marker that belong in view, e.g. where a move started.
+  morePoints: Coordinate[];
   fitSignal: number;
   // While a cross-view "show on map" request (#554) is pending/being
   // consumed, `MapFocus` owns the viewport for that one interaction — skip
@@ -304,18 +298,22 @@ function FitBounds({
       lastSignalRef.current = fitSignal;
       return;
     }
-    if (groups.length === 0) return;
+    if (groups.length === 0 && morePoints.length === 0) return;
     const signalChanged = lastSignalRef.current !== fitSignal;
     if (hasFitRef.current && !signalChanged) return;
     const points = groups
       .filter((g) => g.coord.lat !== null && g.coord.lon !== null)
-      .map((g) => [g.coord.lat!, g.coord.lon!] as [number, number]);
+      .map((g) => [g.coord.lat!, g.coord.lon!] as [number, number])
+      .concat(morePoints.map(({ lat, lon }) => [lat, lon]));
     if (points.length > 0) {
-      map.fitBounds(L.latLngBounds(points), { padding: [40, 40], maxZoom: 10 });
+      // Toggling moves adds a legend below the map. Leaflet caches the
+      // previous size until its next resize, which can clip the outer pins.
+      map.invalidateSize();
+      map.fitBounds(L.latLngBounds(points), { padding: [42, 48], maxZoom: 9 });
       hasFitRef.current = true;
       lastSignalRef.current = fitSignal;
     }
-  }, [groups, map, fitSignal, suppress]);
+  }, [groups, morePoints, map, fitSignal, suppress]);
   return null;
 }
 
@@ -831,6 +829,7 @@ export const MapView = () => {
     useState<LocationType[]>(LOCATION_TYPES);
   const [fitSignal, setFitSignal] = useState(0);
   const [showLifePath, setShowLifePath] = useState(true);
+  const [showMoves, setShowMoves] = useState(false);
   const [asOfYear, setAsOfYear] = useState<number | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   // Whether the user has moved the always-visible time slider off its default
@@ -962,13 +961,15 @@ export const MapView = () => {
     }
   }, [pendingMapFocus]);
 
+  // Family moves compare birthplaces, whether or not those have markers.
+  const birthplacesNeeded =
+    showMoves || visibleLocationTypeSet.has("birthplace");
+
   // Gather visible location strings from all sources for geocoding
   const allLocations = useMemo(() => {
     const locs = new Set<string>();
     for (const m of members) {
-      if (visibleLocationTypeSet.has("birthplace") && m.birthplace) {
-        locs.add(m.birthplace);
-      }
+      if (birthplacesNeeded && m.birthplace) locs.add(m.birthplace);
       if (visibleLocationTypeSet.has("hometown") && m.hometown) {
         locs.add(m.hometown);
       }
@@ -987,7 +988,7 @@ export const MapView = () => {
       }
     }
     return [...locs];
-  }, [members, events, visibleLocationTypeSet]);
+  }, [members, events, visibleLocationTypeSet, birthplacesNeeded]);
 
   useEffect(() => {
     if (allLocations.length > 0) resolveLocations(allLocations);
@@ -1214,6 +1215,53 @@ export const MapView = () => {
     isPointDateVisible,
   ]);
 
+  // Family moves: arcs from parents' birthplaces to their children's, growing
+  // with the time slider. With a person selected, only their direct line.
+  const moves = useMemo(() => {
+    if (!showMoves) return null;
+    const locate = (location: string): Coordinate | null => {
+      const c = coords.get(location);
+      if (!c?.resolved || c.lat === null || c.lon === null) return null;
+      return { lat: c.lat, lon: c.lon };
+    };
+    const line =
+      selectedMemberId === "all" ? null : lineageOf(members, selectedMemberId);
+    return familyMoves(
+      line ? members.filter((m) => line.has(m.id)) : members,
+      locate,
+      (child) => isPointDateVisible(child.date.birth),
+    );
+  }, [showMoves, selectedMemberId, members, coords, isPointDateVisible]);
+  const movesSince = moves
+    ? highlightedSince(moves, getYear(effectiveDateTo) ?? maxYear)
+    : null;
+  const movePlaces = useMemo(
+    () => moves?.moves.flatMap(({ from, to }) => [from, to]) ?? [],
+    [moves],
+  );
+  // A move may start outside the selected person's records or the date
+  // filter. Label that endpoint too, without duplicating an existing pin.
+  const unmarkedPlaces = useMemo(() => {
+    const key = (lat: number, lon: number) =>
+      lat.toFixed(5) + "," + lon.toFixed(5);
+    const known = new Set(
+      locationGroups.map(({ coord }) => key(coord.lat!, coord.lon!)),
+    );
+    return movePlaces.filter(({ lat, lon }) => {
+      const id = key(lat, lon);
+      if (known.has(id)) return false;
+      known.add(id);
+      return true;
+    });
+  }, [locationGroups, movePlaces]);
+  const mapEmpty = locationGroups.length === 0 && movePlaces.length === 0;
+
+  const toggleMoves = (show: boolean) => {
+    setShowMoves(show);
+    // Bring both ends of every arc into view.
+    if (show) setFitSignal((s) => s + 1);
+  };
+
   // Leaflet renders the polyline into an SVG overlay, where a raw
   // `var(--token)` string is not guaranteed to resolve as a `stroke` value.
   // Resolve an existing map accent token to a concrete color string once.
@@ -1252,7 +1300,7 @@ export const MapView = () => {
 
     for (const m of members) {
       const name = getMemberLabel(m);
-      if (visibleLocationTypeSet.has("birthplace") && m.birthplace) {
+      if (birthplacesNeeded && m.birthplace) {
         addUsage(m.birthplace, {
           kind: "member",
           fieldLabelKey: "legend-birthplace",
@@ -1307,7 +1355,15 @@ export const MapView = () => {
       location,
       usages,
     }));
-  }, [allLocations, coords, members, events, visibleLocationTypeSet, i18n.t]);
+  }, [
+    allLocations,
+    coords,
+    members,
+    events,
+    visibleLocationTypeSet,
+    birthplacesNeeded,
+    i18n.t,
+  ]);
 
   const noLocationTypesVisible = visibleLocationTypes.length === 0;
 
@@ -1445,19 +1501,29 @@ export const MapView = () => {
               </span>
             </label>
           )}
+          <label className="flex shrink-0 items-center gap-2">
+            <Switch
+              checked={showMoves}
+              onCheckedChange={toggleMoves}
+              aria-label={t("show-moves")}
+            />
+            <span className="text-sm text-muted-foreground">
+              {t("show-moves")}
+            </span>
+          </label>
         </div>
       }
     >
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
-          {locationGroups.length === 0 && loading && !noLocationTypesVisible ? (
+        <div className="ft-family-map relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
+          {mapEmpty && loading && !noLocationTypesVisible ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
               <Spinner className="size-6 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">
                 {t("resolving-locations")}
               </p>
             </div>
-          ) : locationGroups.length === 0 ? (
+          ) : mapEmpty ? (
             <Empty className="min-h-0 flex-1">
               <EmptyHeader>
                 <EmptyMedia variant="icon">
@@ -1487,17 +1553,16 @@ export const MapView = () => {
             <div className="relative z-0 min-h-0 flex-1">
               <MapContainer
                 center={[20, 0]}
+                maxZoom={18}
+                zoomSnap={0.25}
                 zoom={2}
                 style={{ height: "100%", width: "100%" }}
                 scrollWheelZoom
               >
-                <TileLayer
-                  url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-                  detectRetina
-                  attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                />
+                <MapBackdrop t={t} german={i18n.language.startsWith("de")} />
                 <FitBounds
                   groups={locationGroups}
+                  morePoints={movePlaces}
                   fitSignal={fitSignal}
                   suppress={pendingMapFocus !== null}
                 />
@@ -1521,12 +1586,30 @@ export const MapView = () => {
                       }}
                     />
                   )}
+                {moves && (
+                  <FamilyMovesLayer moves={moves} since={movesSince} t={t} />
+                )}
                 <MarkerClusterGroup
                   showCoverageOnHover={false}
                   spiderfyOnMaxZoom
-                  maxClusterRadius={50}
+                  maxClusterRadius={clusterRadius}
                   iconCreateFunction={createClusterIcon}
                 >
+                  {unmarkedPlaces.map(({ name, lat, lon }) => (
+                    <Marker
+                      key={lat + "," + lon}
+                      position={[lat, lon]}
+                      interactive={false}
+                      keyboard={false}
+                      icon={createGroupIcon(
+                        ["birthplace"],
+                        1,
+                        name,
+                        name,
+                        true,
+                      )}
+                    />
+                  ))}
                   {locationGroups.map((group) => {
                     // Group items by location type (birthplace/hometown/etc.)
                     // in TYPE_PRIORITY order, so the popup shows one header per
@@ -1551,6 +1634,7 @@ export const MapView = () => {
                       <Marker
                         key={`${group.coord.lat},${group.coord.lon}`}
                         position={[group.coord.lat!, group.coord.lon!]}
+                        title={group.location}
                         icon={createGroupIcon(
                           group.types,
                           group.items.length,
@@ -1560,6 +1644,8 @@ export const MapView = () => {
                             count: group.items.length,
                             location: group.coord.displayName || group.location,
                           }),
+                          group.location,
+                          showMoves,
                         )}
                         ref={(marker) => {
                           if (marker)
@@ -1621,8 +1707,8 @@ export const MapView = () => {
               <Button
                 variant="outline"
                 size="icon"
-                className="absolute top-3 right-3 z-[500] shadow-sm"
-                disabled={locationGroups.length === 0}
+                className="ft-map-buttons absolute top-3 right-3 z-[500] bg-card! hover:bg-accent! shadow-sm"
+                disabled={mapEmpty}
                 onClick={() => setFitSignal((s) => s + 1)}
                 aria-label={t("fit-to-markers")}
                 title={t("fit-to-markers")}
@@ -1631,11 +1717,12 @@ export const MapView = () => {
               </Button>
             </div>
           )}
-
-          {/* The time slider floats over the map and stays mounted even when
-              sliding back empties it, so the slider itself never disappears. */}
+          {moves && !mapEmpty && (
+            <FamilyMovesLegend moves={moves} since={movesSince} t={t} />
+          )}
+          {/* Keep playback mounted even when sliding back empties the map. */}
           {timeSliderAvailable && asOfYear !== null && (
-            <div className="absolute inset-x-3 bottom-7 z-[500] flex items-center gap-3 rounded-xl border bg-card/95 px-2.5 py-2 shadow-md backdrop-blur">
+            <div className="flex shrink-0 items-center gap-3 border-t bg-card px-3 py-2.5">
               <Button
                 size="icon-sm"
                 className="shrink-0"

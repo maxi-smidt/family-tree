@@ -10,6 +10,8 @@ import { useActiveViewStore } from "./useActiveViewStore";
 import { useMemberSheetStore } from "./useMemberSheetStore";
 import { useMemberStore } from "./useMemberStore";
 import { useSectionStore } from "./useSectionStore";
+import { useVisualizationStore } from "./useVisualizationStore";
+import { makeMember } from "@/test/family";
 import { useWorkspaceNavStore } from "./useWorkspaceNavStore";
 import { useWorkspaceStore } from "./useWorkspaceStore";
 import { WorkspaceService } from "@/services/WorkspaceService";
@@ -226,6 +228,32 @@ describe("useUrlLocation", () => {
     await waitFor(() =>
       expect(window.location.search).toBe("?focus=m7&member=m7&tab=timeline"),
     );
+  });
+
+  it("restores chart focus and an open person independently without changing the tree", async () => {
+    useMemberStore.setState({ members: [makeMember("m2"), makeMember("m3")] });
+    useVisualizationStore.setState({ chart: "fan", focusId: null });
+    renderHook(() => useUrlLocation());
+    const pushSpy = vi.spyOn(window.history, "pushState");
+    const chart = "/w/tree-abc/visualizations?chart=galaxy&focus=m2";
+    const panel = chart + "&member=m3&tab=timeline";
+
+    await act(async () => popTo(panel));
+    expect(useVisualizationStore.getState()).toMatchObject({
+      chart: "galaxy",
+      focusId: "m2",
+    });
+    expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toMatchObject({
+      memberId: "m3",
+      tab: "timeline",
+    });
+    expect(window.location.pathname + window.location.search).toBe(panel);
+
+    await act(async () => popTo(chart));
+    expect(useMemberSheetStore.getState().openSheets[TREE_ID]).toBeUndefined();
+    expect(window.location.pathname + window.location.search).toBe(chart);
+    expect(useMemberStore.getState().branchRootId).toBe("m1");
+    expect(pushSpy).not.toHaveBeenCalled();
   });
 
   it("restores focus and the open member on back/forward without adding entries", async () => {

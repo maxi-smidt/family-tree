@@ -1,0 +1,123 @@
+.ft-family-map {
+  --pin: #1d7f72;
+  --recent: #c01b72;
+  --earlier: #766b64;
+  --atlas-ink: #342d26;
+  --atlas-halo: #f5efe5;
+  --country: #847662;
+}
+.dark .ft-family-map {
+  --pin: #90d0b9;
+  --recent: #f056a6;
+  --earlier: #aaa194;
+  --atlas-ink: #fffaf1;
+  --atlas-halo: #211f1e;
+  --country: #93897b;
+}
+
+.ft-family-map .leaflet-container {
+  background: var(--atlas-halo);
+  font-family: inherit;
+}
+/* Atlas tiles are already drawn in the current theme. Only the street
+   imagery uses the app's dark-mode inversion. */
+.ft-family-map .ft-atlas .leaflet-tile {
+  filter: none;
+}
+.ft-family-map .ft-recent {
+  color: var(--recent);
+  border-color: currentColor;
+}
+.ft-family-map .ft-earlier {
+  color: var(--earlier);
+  border-color: currentColor;
+}
+.ft-family-map path:is(.ft-recent, .ft-earlier) {
+  stroke: currentColor;
+}
+.ft-family-map .ft-map-arrow {
+  fill: currentColor;
+  stroke: var(--atlas-halo) !important;
+}
+.ft-family-map .ft-map-target {
+  display: grid;
+  place-items: center;
+}
+.ft-map-pin {
+  position: relative;
+  display: block;
+  background: var(--pin);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px var(--atlas-halo),
+    0 1px 5px #0004;
+}
+.ft-map-target:is(:hover, :focus-visible) .ft-map-pin {
+  box-shadow:
+    0 0 0 2px var(--atlas-halo),
+    0 0 0 4px var(--pin);
+}
+.ft-family-map .ft-map-cluster {
+  width: 26px;
+  height: 26px;
+  background: var(--pin);
+  color: var(--atlas-halo);
+  box-shadow:
+    0 0 0 2px var(--atlas-halo),
+    0 0 0 5px color-mix(in srgb, var(--pin) 25%, transparent);
+  font-size: 11px;
+}
+.ft-map-label,
+.ft-country-names span {
+  position: absolute;
+  pointer-events: none;
+  white-space: nowrap;
+  width: max-content;
+  line-height: 16px;
+  color: var(--atlas-ink);
+  font-size: 12.5px;
+  font-weight: 800;
+  text-shadow: 0 1px 2px var(--atlas-halo);
+  -webkit-text-stroke: 3px var(--atlas-halo);
+  paint-order: stroke fill;
+}
+.ft-map-label {
+  visibility: hidden;
+  max-width: 165px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.ft-country-names {
+  position: absolute;
+  z-index: -1;
+}
+.ft-country-names span {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.22em;
+  font-weight: 750;
+  color: var(--country);
+  opacity: 0.8;
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+}
+.ft-family-map:has(.ft-atlas) .leaflet-control-attribution {
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 10px;
+}
+.ft-family-map:has(.ft-atlas) .leaflet-control-attribution a {
+  color: inherit;
+}
+.ft-country-names .ft-river-name {
+  font-size: 11px;
+  font-style: italic;
+  text-transform: none;
+  letter-spacing: 0.06em;
+  font-weight: 650;
+  color: #387187;
+  -webkit-text-stroke: 2px var(--atlas-halo);
+}
+.dark .ft-country-names .ft-river-name {
+  color: #81aebe;
+}

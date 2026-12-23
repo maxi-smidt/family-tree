@@ -10,9 +10,12 @@ import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import type { Event } from "@/types/event";
 import type { GeocodeResult } from "@/types/geocode";
 import type { Member } from "@/types/member";
+import { makeMember } from "@/test/family";
 import { MapView } from "./MapView";
 
 const fitBoundsMock = vi.fn();
+
+vi.mock("./MapBackdrop", () => ({ MapBackdrop: () => null }));
 
 vi.mock("leaflet", () => ({
   default: {
@@ -32,12 +35,34 @@ vi.mock("react-leaflet", () => ({
     <div data-testid="map">{children}</div>
   ),
   TileLayer: () => null,
-  Marker: ({ children }: { children: ReactNode }) => (
-    <div data-testid="map-marker">{children}</div>
+  Marker: ({
+    children,
+    interactive,
+  }: {
+    children: ReactNode;
+    interactive?: boolean;
+  }) =>
+    // Arrowheads on the family moves are markers nobody can click.
+    interactive === false ? null : (
+      <div data-testid="map-marker">{children}</div>
+    ),
+  CircleMarker: () => null,
+  Tooltip: ({ children }: { children: ReactNode }) => (
+    <div data-testid="move">{children}</div>
   ),
   Popup: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  Polyline: () => <div data-testid="life-path" />,
-  useMap: () => ({ fitBounds: fitBoundsMock }),
+  // The life path has nothing in it, a family move has its tooltip and popup.
+  Polyline: ({
+    children,
+    interactive,
+  }: {
+    children?: ReactNode;
+    interactive?: boolean;
+  }) =>
+    interactive === false
+      ? null
+      : (children ?? <div data-testid="life-path" />),
+  useMap: () => ({ fitBounds: fitBoundsMock, invalidateSize: vi.fn() }),
 }));
 
 // react-leaflet-cluster's real MarkerClusterGroup needs a live Leaflet map
@@ -349,6 +374,88 @@ describe("MapView location type filters", () => {
     // switches to the playing (pause) state.
     expect(screen.getByText("As of 1990")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+  });
+});
+
+describe("MapView family moves", () => {
+  const born = (
+    id: string,
+    birthplace: string,
+    birth: string,
+    father?: string,
+  ) => makeMember(id, { birthplace, birth, father });
+
+  beforeEach(() => {
+    useMemberStore.setState({
+      members: [
+        born("Josef", "Vienna", "1900"),
+        born("Karl", "Graz", "1930", "Josef"),
+        born("Mia", "Berlin", "1990", "Karl"),
+        born("Otto", "Vienna", "1932", "Josef"),
+      ],
+    });
+    useEventStore.setState({ events: [], initialized: true });
+    useGeocodeStore.setState({
+      coords,
+      pendingCount: 0,
+      resolveLocations: vi.fn(async () => undefined),
+    });
+  });
+
+  const moves = () =>
+    screen.queryAllByTestId("move").map((move) => move.textContent);
+  const showMoves = () =>
+    fireEvent.click(screen.getByRole("switch", { name: "Show family moves" }));
+
+  it("shows them on request, with how many were born elsewhere", () => {
+    render(<MapView />);
+    expect(moves()).toEqual([]);
+
+    showMoves();
+    expect(moves()).toEqual([
+      "Vienna to Graz · 1 person",
+      "Graz to Berlin · 1 person",
+    ]);
+    const legend = screen.getByRole("note", { name: "Family moves" });
+    expect(legend).toHaveTextContent("Born 1960–1990");
+    expect(legend).toHaveTextContent("Earlier");
+    expect(legend).toHaveTextContent(
+      "2 of 3 children were born away from a parent's birthplace.",
+    );
+  });
+
+  it("grows with the time slider", () => {
+    render(<MapView />);
+    showMoves();
+    fireEvent.change(screen.getByRole("slider"), { target: { value: "1950" } });
+    expect(moves()).toEqual(["Vienna to Graz · 1 person"]);
+    expect(
+      screen.getByRole("note", { name: "Family moves" }),
+    ).toHaveTextContent("Born 1900–1930");
+  });
+
+  it("still compares birthplaces while their markers are hidden", () => {
+    render(<MapView />);
+    fireEvent.click(screen.getByRole("button", { name: "Birthplace" }));
+    showMoves();
+    expect(screen.queryAllByTestId("map-marker")).toHaveLength(0);
+    expect(moves()).toHaveLength(2);
+  });
+
+  it("opens the person panel over the map from a move", () => {
+    useNavigationStore.setState({ pendingView: null });
+    useMemberSheetStore.setState({ openSheets: {} });
+    useWorkspaceStore.setState({
+      selectedTree: { id: "tree-1", name: "Family", role: "owner" },
+    });
+    render(<MapView />);
+    showMoves();
+    const popup = screen.getByText("Graz to Berlin").parentElement!;
+    fireEvent.click(within(popup).getByRole("button"));
+    expect(useMemberSheetStore.getState().openSheets["tree-1"]?.memberId).toBe(
+      "Mia",
+    );
+    expect(useNavigationStore.getState().pendingView).toBeNull();
   });
 });
 

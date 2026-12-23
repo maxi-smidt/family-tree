@@ -1,6 +1,7 @@
 /**
  * E2E tests: Alternate content views (#269)
- * list, gallery, timeline, map, activity, statistics, quality report, tab prefs
+ * list, gallery, timeline, map, activity, statistics, visualizations, quality
+ * report, tab prefs
  * Depends on foundation harness (#263).
  */
 
@@ -286,6 +287,50 @@ test("statistics view — fixed widgets ignore saved customization", async ({
   await adminPage.evaluate(() =>
     localStorage.removeItem("app-statistics-settings"),
   );
+});
+
+// ---------------------------------------------------------------------------
+// Visualizations view
+// ---------------------------------------------------------------------------
+
+test("visualizations view — every chart draws, and a reload keeps the chart", async ({
+  adminPage,
+  adminApi,
+  seedTree,
+}) => {
+  const tree = await seedTree("E2E-Visualizations");
+  await seedMinimalFamily(adminApi, tree.id); // Alice is the parent of Charlie
+  const errors = collectPageErrors(adminPage);
+
+  await adminPage.reload({ waitUntil: "networkidle" });
+  await selectTree(adminPage, tree.name);
+  await clickTab(adminPage, /visualizations/i);
+
+  // Charlie has the most known ancestors, so the fan is about them.
+  const fan = adminPage.getByRole("group", { name: "Fan chart" });
+  await fan.getByRole("button", { name: /Alice/ }).click();
+  await expect(
+    adminPage.getByRole("region", { name: "Selected person" }),
+  ).toContainText("Alice");
+
+  const charts = adminPage.getByRole("radiogroup", { name: "Visualization" });
+  for (const [chart, title] of [
+    ["Family river", "Family river"],
+    ["One life", /life, and who was in it/],
+    ["Surnames", "Surname streams"],
+    ["Galaxy", "Relationship galaxy"],
+    ["Generations", "Generations compared"],
+  ] as const) {
+    await charts.getByRole("radio", { name: chart }).click();
+    await expect(adminPage.getByRole("figure", { name: title })).toBeVisible();
+  }
+
+  await expect(adminPage).toHaveURL(/\/visualizations\?chart=generations/);
+  await adminPage.reload({ waitUntil: "networkidle" });
+  await expect(
+    adminPage.getByRole("figure", { name: "Generations compared" }),
+  ).toBeVisible();
+  expectNoUnexpectedPageErrors(errors);
 });
 
 // ---------------------------------------------------------------------------

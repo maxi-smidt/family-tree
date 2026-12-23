@@ -2,12 +2,13 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { toast } from "sonner";
 import i18n from "@/i18n/i18n";
-import { MEDIA_VIEW, TREE_VIEW } from "@/lib/tabs";
+import { MEDIA_VIEW, TREE_VIEW, VISUALIZATIONS_VIEW } from "@/lib/tabs";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useSavedViewStore } from "@/hooks/useSavedViewStore";
 import { useSectionStore } from "@/hooks/useSectionStore";
+import { useVisualizationStore } from "@/hooks/useVisualizationStore";
 import { useWorkspaceNavStore } from "@/hooks/useWorkspaceNavStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import {
@@ -17,6 +18,7 @@ import {
   type AppLocation,
   type CanvasScope,
   type ParsedLocation,
+  type VisualizationLocation,
 } from "@/utils/appLocation";
 
 /** Marks the history entries this app writes, so foreign ones are ignored. */
@@ -65,6 +67,14 @@ let lastWrittenProvisional = false;
 // What the page was opened with, applied once its workspace is ready.
 let pendingInitial: ParsedLocation | null = null;
 
+/** The chart and focus person, unless that person is out of reach here. */
+function readVisualization(): VisualizationLocation {
+  const { chart, focusId } = useVisualizationStore.getState();
+  const { members } = useMemberStore.getState();
+  const reachable = members.some((member) => member.id === focusId);
+  return { chart, focusId: reachable ? focusId : null };
+}
+
 /** The location the stores currently show, or null while it is settling. */
 export function readStoreLocation(): AppLocation | null {
   const { selectedTree, isReady } = useWorkspaceStore.getState();
@@ -84,6 +94,9 @@ export function readStoreLocation(): AppLocation | null {
     mediaSection,
     scope,
     member: sheet ? { id: sheet.memberId, tab: sheet.tab } : null,
+    ...(activeView === VISUALIZATIONS_VIEW && {
+      visualization: readVisualization(),
+    }),
   };
 }
 
@@ -219,6 +232,11 @@ async function applyLocation(location: ParsedLocation) {
   if (location.view === MEDIA_VIEW && location.mediaSection) {
     activeView.setMediaSection(location.mediaSection);
   }
+  if (location.visualization) {
+    const { chart, focusId } = location.visualization;
+    if (chart) useVisualizationStore.getState().setChart(chart);
+    useVisualizationStore.getState().setFocusId(focusId ?? null);
+  }
   // Other pages don't name a canvas scope, so they leave it as it is: going
   // back from a person must not swap the people in the list behind them.
   if (!location.view || location.view === TREE_VIEW) {
@@ -345,6 +363,7 @@ export function useUrlLocation() {
     const unsubscribers = [
       useWorkspaceStore.subscribe(writeLocation),
       useActiveViewStore.subscribe(writeLocation),
+      useVisualizationStore.subscribe(writeLocation),
       useMemberStore.subscribe(writeLocation),
       useMemberSheetStore.subscribe(writeLocation),
     ];
