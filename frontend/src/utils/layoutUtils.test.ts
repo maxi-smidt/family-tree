@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { getLayoutedElements } from "./layoutUtils";
 import { Member } from "@/types/member";
-import { GRID_SIZE } from "@/constants";
+import { GRID_SIZE, NODE_WIDTH } from "@/constants";
+import { makeMember } from "@/test/family";
 
 describe("getLayoutedElements", () => {
   it("should return positions for a single member", () => {
@@ -40,6 +41,28 @@ describe("getLayoutedElements", () => {
     const positions = getLayoutedElements([]);
     expect(Object.keys(positions).length).toBe(0);
   });
+
+  it.each([
+    ["a", "b", "c"],
+    ["1", "2", "3"],
+  ])(
+    "keeps standalone cards clear of the %s–%s–%s row's connector",
+    (a, b, c) => {
+      // With no dates to sort on, the standalone ID sorts between the partners.
+      const positions = getLayoutedElements([
+        makeMember(a, {
+          relations: [
+            { fromMemberId: a, toMemberId: c, relationType: "partner" },
+          ],
+        }),
+        makeMember(b),
+        makeMember(c),
+      ]);
+
+      const right = Math.max(positions[a].x, positions[c].x);
+      expect(positions[b].x).toBeGreaterThanOrEqual(right + NODE_WIDTH);
+    },
+  );
 
   it("should layout siblings close to each other", () => {
     const members: Member[] = [

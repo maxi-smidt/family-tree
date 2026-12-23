@@ -241,7 +241,12 @@ export const getLayoutedElements = (members: Member[]) => {
     }
   });
 
-  dagre.layout(g);
+  // Dagre can interleave isolated cards with a couple, putting the couple's
+  // midpoint handle on top of an unrelated person. Lay out the connected
+  // families first, then give standalone cards their own slots to the right.
+  const standalone = g.sources().filter((id) => g.isLeaf(id));
+  for (const id of standalone) g.removeNode(id);
+  if (g.nodeCount()) dagre.layout(g);
 
   const finalPositions: Record<string, { x: number; y: number }> = {};
 
@@ -373,6 +378,16 @@ export const getLayoutedElements = (members: Member[]) => {
       };
     }
   });
+
+  if (!standalone.length) return finalPositions;
+  let nextX = 0;
+  for (const { x } of Object.values(finalPositions)) {
+    nextX = Math.max(nextX, x + NODE_WIDTH + NODE_SEPARATION);
+  }
+  for (const id of standalone) {
+    finalPositions[id] = { x: Math.round(nextX / GRID_SIZE) * GRID_SIZE, y: 0 };
+    nextX += NODE_WIDTH + NODE_SEPARATION;
+  }
 
   return finalPositions;
 };
