@@ -17,7 +17,7 @@ const INDEX_HTML = path.join(DIST, "index.html");
 const BUDGETS_KB = {
   entry: 90, // the entry chunk (dist/assets/index-*.js)
   vendor: 190, // the shared React/UI runtime chunk (dist/assets/vendor-*.js)
-  initialJs: 360, // every eagerly-loaded .js (entry + its modulepreloads)
+  initialJs: 360, // every eagerly-loaded .js (entry + its modulepreloads) + one language
 };
 
 // Heavy, view-only libraries that must never ship in the initial payload. Each
@@ -71,24 +71,40 @@ async function main() {
   const entry = byPrefix("index-");
   const vendor = byPrefix("vendor-");
   const eagerRows = rows.filter((r) => r.eager).sort((a, b) => b.gzip - a.gzip);
-  const initialGzip = eagerRows.reduce((sum, r) => sum + r.gzip, 0);
+  // Every visit also fetches the texts of one language (src/i18n/i18n.ts), so
+  // the largest one counts towards the initial load.
+  const locales = rows.filter((r) => r.file.startsWith("locale-"));
+  const localeGzip = Math.max(0, ...locales.map((r) => r.gzip));
+  const initialGzip =
+    eagerRows.reduce((sum, r) => sum + r.gzip, 0) + localeGzip;
 
   const failures = [];
+  if (locales.length === 0) {
+    failures.push("no locale-* chunk found — the languages must stay split");
+  }
+  for (const r of locales.filter((locale) => locale.eager)) {
+    failures.push(`${r.file} is loaded eagerly — load only the active language`);
+  }
   const check = (label, gzip, budget) => {
     const ok = gzip <= budget;
     if (!ok) {
       failures.push(`${label}: ${fmt(gzip)} gzip exceeds ${fmt(budget)} budget`);
     }
-    return `${ok ? "✓" : "✗"} ${label.padEnd(26)} ${fmt(gzip).padStart(12)}  (budget ${fmt(budget)})`;
+    return `${ok ? "✓" : "✗"} ${label.padEnd(27)} ${fmt(gzip).padStart(12)}  (budget ${fmt(budget)})`;
   };
 
   console.log("\nInitial-load budget (gzipped)\n");
   if (entry) console.log(check("entry (index)", entry.gzip, BUDGETS_KB.entry));
   if (vendor) console.log(check("vendor", vendor.gzip, BUDGETS_KB.vendor));
-  console.log(check("initial JS (eager total)", initialGzip, BUDGETS_KB.initialJs));
+  console.log(check("initial JS (+ 1 language)", initialGzip, BUDGETS_KB.initialJs));
 
   console.log("\nEager chunks\n");
   for (const r of eagerRows) {
+    console.log(`  ${r.file.padEnd(34)} ${fmt(r.raw).padStart(12)} raw  ${fmt(r.gzip).padStart(11)} gzip`);
+  }
+
+  console.log("\nLanguages (one is loaded at start)\n");
+  for (const r of locales) {
     console.log(`  ${r.file.padEnd(34)} ${fmt(r.raw).padStart(12)} raw  ${fmt(r.gzip).padStart(11)} gzip`);
   }
 

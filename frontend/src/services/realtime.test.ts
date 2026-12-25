@@ -112,13 +112,16 @@ async function waitForEventSource(): Promise<FakeEventSource> {
 }
 
 describe("realtime", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     // Install the fake EventSource globally before each test.
     vi.stubGlobal("EventSource", FakeEventSource);
     FakeEventSource.instance = null;
 
     // Reset module state between tests by re-importing.
     vi.resetModules();
+    // The re-imported i18n has no texts yet.
+    const { switchLanguage } = await import("@/i18n/i18n");
+    await switchLanguage("en");
   });
 
   afterEach(() => {
