@@ -7,6 +7,7 @@ reader modules can share date handling without depending on each other.
 from __future__ import annotations
 
 import re
+from datetime import date
 
 MONTHS: list[str] = [
     "JAN",
@@ -97,3 +98,50 @@ def from_gedcom_date(s: str | None) -> str | None:
     if re.fullmatch(r"\d{4}", s):
         return s
     return s
+
+
+_CALENDAR = re.compile(r"^@#D([A-Z ]+)@\s*")
+# Other calendars count years differently, so their years can't be used as is.
+_USABLE_CALENDARS = {"GREGORIAN", "JULIAN"}
+
+
+def to_event_date(s: str | None) -> tuple[str, bool]:
+    """Reduce a stored date to the ``YYYY[-MM[-DD]]`` that events need.
+
+    Returns that date, or ``""`` when there is none, and whether it still says
+    everything the original did.
+
+    ``"1950-06"``              → ``("1950-06", True)``
+    ``"ABT JUN 1950"``         → ``("1950-06", False)``
+    ``"BET 1950 AND 1955"``    → ``("1950", False)``
+    """
+    if not s or not s.strip():
+        return "", True
+    text = s.strip()
+    exact = True
+    if calendar := _CALENDAR.match(text):
+        if calendar.group(1) not in _USABLE_CALENDARS:
+            return "", False
+        exact = calendar.group(1) == "GREGORIAN"
+        text = text[calendar.end() :]
+
+    first, _, rest = text.partition(" ")
+    if first.upper() in _DATE_QUALIFIERS:
+        exact = False
+        text = rest
+    value = from_gedcom_date(text) or ""
+    if _is_partial_date(value):
+        return value, exact
+    year = re.search(r"\b\d{4}\b", text)
+    return (year.group() if year else ""), False
+
+
+def _is_partial_date(value: str) -> bool:
+    match = re.fullmatch(r"(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?", value)
+    if match is None:
+        return False
+    try:
+        date(int(match.group(1)), int(match.group(2) or 1), int(match.group(3) or 1))
+    except ValueError:
+        return False
+    return True

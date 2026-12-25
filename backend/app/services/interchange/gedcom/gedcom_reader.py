@@ -1,8 +1,8 @@
-"""GEDCOM 5.5.1 parsing: GEDCOM text → member/relation dicts.
+"""GEDCOM 5.5.1 parsing: GEDCOM text → member/relation/event dicts.
 
 ``parse_gedcom`` is the public entry point; it builds a record tree via
-``gedcom_records`` and then walks it in three focused passes (individuals,
-families, generic relations) that this module composes.
+``gedcom_records`` and then walks it in focused passes (individuals, families,
+generic relations, events) that this module composes.
 """
 
 from __future__ import annotations
@@ -17,18 +17,21 @@ from app.services.interchange.bundles.bundle_types import (
     GedcomRelation,
 )
 from app.services.interchange.gedcom.gedcom_dates import from_gedcom_date
+from app.services.interchange.gedcom.gedcom_event_reader import parse_events
+from app.services.interchange.gedcom.gedcom_event_types import EVENT_ID_TAG
 from app.services.interchange.gedcom.gedcom_records import (
     all_child_values,
     build_record_tree,
     child_value,
     parse_lines,
+    record_text,
 )
 from app.services.interchange.gedcom.genealogy_date import sort_key
 from app.services.members.member_search import normalize_member_name
 
 
 def parse_gedcom(text: str) -> GedcomParseResult:
-    """Parse a GEDCOM 5.5.1 string into member and relation dicts.
+    """Parse a GEDCOM 5.5.1 string into member, relation and event dicts.
 
     Parameters
     ----------
@@ -37,12 +40,13 @@ def parse_gedcom(text: str) -> GedcomParseResult:
 
     Returns
     -------
-    dict with keys ``"members"`` and ``"relations"``, each a list of plain dicts
-    whose keys align with the ``Member`` / ``Relation`` model columns.
+    dict with keys ``"members"``, ``"relations"``, ``"events"`` and
+    ``"event_links"``, each a list of plain dicts whose keys align with the
+    matching model's columns.
     """
     parsed = parse_lines(text)
     if not parsed:
-        return {"members": [], "relations": []}
+        return {"members": [], "relations": [], "events": [], "event_links": []}
 
     # Split into top-level records (level 0).
     top_records: list[GedcomRecord] = []
@@ -66,7 +70,14 @@ def parse_gedcom(text: str) -> GedcomParseResult:
     relations = _parse_families(top_records, xref_to_member_id)
     relations += _parse_generic_relations(top_records, xref_to_member_id, relations)
 
-    result: GedcomParseResult = {"members": members, "relations": relations}
+    events, event_links = parse_events(top_records, xref_to_member_id, members)
+
+    result: GedcomParseResult = {
+        "members": members,
+        "relations": relations,
+        "events": events,
+        "event_links": event_links,
+    }
     if head_file_name:
         result["_head_file"] = head_file_name
     return result
@@ -158,6 +169,9 @@ def _apply_indi_child(
     member: GedcomMember, tag: str, child: GedcomRecord, primary_name_done: bool
 ) -> bool:
     """Apply one INDI child record to *member*; return new primary_name_done."""
+    # The person's own details come first in our exports. An event that follows
+    # only fills in what they leave open.
+    is_event = child_value(child, EVENT_ID_TAG) is not None
     if tag == "NAME":
         return _apply_name(member, child, primary_name_done)
 
@@ -185,37 +199,30 @@ def _apply_indi_child(
 
     elif tag == "BIRT":
         date_val = child_value(child, "DATE")
-        if date_val:
+        if date_val and not (is_event and member["date_of_birth"]):
             member["date_of_birth"] = from_gedcom_date(date_val)
         plac_val = child_value(child, "PLAC")
-        if plac_val:
+        if plac_val and not (is_event and member["birthplace"]):
             member["birthplace"] = plac_val.strip()
 
     elif tag == "DEAT":
         member["deceased"] = True
         date_val = child_value(child, "DATE")
-        if date_val:
+        if date_val and not (is_event and member["date_of_death"]):
             member["date_of_death"] = from_gedcom_date(date_val)
 
     elif tag == "RESI":
         plac_val = child_value(child, "PLAC")
-        if plac_val:
+        if plac_val and not is_event:
             member["hometown"] = plac_val.strip()
 
     elif tag == "BURI":
         plac_val = child_value(child, "PLAC")
-        if plac_val:
+        if plac_val and not (is_event and member["cemetery"]):
             member["cemetery"] = plac_val.strip()
 
     elif tag == "NOTE":
-        # Rebuild value including CONT lines.
-        parts = [child["value"] or ""]
-        for cont in child.get("children", []):
-            if cont["tag"] == "CONT":
-                parts.append(cont["value"] or "")
-            elif cont["tag"] == "CONC":
-                parts[-1] = parts[-1] + (cont["value"] or "")
-        member["additional_data"] = "\n".join(parts).strip() or None
+        member["additional_data"] = record_text(child) or None
 
     elif tag == "ADOP":
         member["adopted"] = True

@@ -76,6 +76,9 @@ from app.services.interchange.bundles.bundle_types import (
     BundleCitationRow,
     BundleDocumentFileRow,
     BundleDocumentRow,
+    BundleEventDocumentLinkRow,
+    BundleEventLinkRow,
+    BundleEventRow,
     BundleGalleryImageRow,
     BundleMemberRow,
     BundleRelationRow,
@@ -506,6 +509,18 @@ def export_tree_gedcom(
     citations_ged: list[BundleCitationRow] = _document_link_rows(
         db, context, DocumentMemberLink, tree.id
     )
+    readable_events = readable(ContentType.EVENT, Event.id)
+    events_ged: list[BundleEventRow] = _rows(db, Event, tree.id, readable_events)
+    event_links_ged: list[BundleEventLinkRow] = _link_rows(
+        db, EventMemberLink, Event, tree.id, readable_events
+    )
+    event_documents_ged: list[BundleEventDocumentLinkRow] = _document_link_rows(
+        db,
+        context,
+        EventDocumentLink,
+        tree.id,
+        readable(ContentType.EVENT, EventDocumentLink.event_id),
+    )
     text = gedcom.serialize_to_gedcom(
         tree.name or "family-tree",
         members_ged,
@@ -513,6 +528,9 @@ def export_tree_gedcom(
         documents=documents_ged,
         document_files=document_files_ged,
         citations=citations_ged,
+        events=events_ged,
+        event_links=event_links_ged,
+        event_documents=event_documents_ged,
         app_version=settings.APP_VERSION,
     )
     filename = f"{tree.name or 'family-tree'}.ged"
