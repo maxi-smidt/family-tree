@@ -155,6 +155,9 @@ class PublicMemberOut(FamilyTreeOrmBaseModel):
     is_collapsed: bool = False
     position_x: float = 0
     position_y: float = 0
+    # A living person this link hides: everything but their place in the tree
+    # is left out.
+    hidden: bool = False
 
 
 class MemberCreate(_TrimMemberStringsMixin, FamilyTreeBaseModel):

@@ -20,6 +20,7 @@ from app.db.session import get_db
 from app.models import User, Workspace
 from app.schemas.workspace import (
     PublicAccessUpdate,
+    PublicHideLivingUpdate,
     PublicPasswordUpdate,
     PublicWorkspaceUnlock,
     PublicWorkspaceUnlockResult,
@@ -54,6 +55,9 @@ def set_public_access(
     tree.public_role = payload.public_role
     if tree.public_role is None:
         tree.public_password_hash = None
+    elif old_public_role is None:
+        # Every new link starts out hiding living people.
+        tree.public_hide_living = True
     logged = False
     if old_public_role != tree.public_role:
         tree.public_access_version += 1
@@ -91,6 +95,36 @@ def set_public_access(
                 )
             )
     db.refresh(tree)
+    return tree_out(db, tree, user)
+
+
+@router.put("/{workspace_id}/public/hide-living", response_model=WorkspaceOut)
+def set_public_hide_living(
+    payload: PublicHideLivingUpdate,
+    tree: Workspace = Depends(get_readable_workspace),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Choose whether the public link shows living people only as "Living"."""
+    if tree.owner_id != user.id and not user.is_admin:
+        raise HTTPException(
+            status_code=403, detail="Only the owner can change public access"
+        )
+    if tree.public_role != "viewer":
+        raise HTTPException(status_code=400, detail="Workspace is not publicly shared")
+    if tree.public_hide_living != payload.hide_living:
+        with UnitOfWork(db):
+            tree.public_hide_living = payload.hide_living
+            record_admin_audit(
+                db,
+                actor=user,
+                action="update",
+                subject_type="tree_public_access",
+                subject_id=tree.id,
+                subject_label=tree.name,
+                details={"hide_living": payload.hide_living},
+            )
+        db.refresh(tree)
     return tree_out(db, tree, user)
 
 

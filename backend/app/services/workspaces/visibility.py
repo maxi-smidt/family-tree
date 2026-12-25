@@ -60,6 +60,8 @@ class WorkspaceAccessContext:
     grants: tuple[Grant, ...] = field(default_factory=tuple)
     # Public links expose a reduced member surface, even for signed-in visitors.
     via_public: bool = False
+    # The link shows living people only as "Living" (``services.members.living``).
+    hide_living: bool = False
 
     @property
     def unrestricted(self) -> bool:
@@ -365,10 +367,17 @@ def resolve_access_context(
         # to no access rather than raising from inside a read-side helper.
         return WorkspaceAccessContext(tree.id, principal, False)
     if grant.section_id is None:
-        return WorkspaceAccessContext(tree.id, principal, True, via_public=True)
+        return WorkspaceAccessContext(
+            tree.id, principal, True, via_public=True, hide_living=grant.hide_living
+        )
     public_grant = Grant(
         id=f"public:{grant.id}", section_id=grant.section_id, role="viewer"
     )
     return WorkspaceAccessContext(
-        tree.id, principal, False, (public_grant,), via_public=True
+        tree.id,
+        principal,
+        False,
+        (public_grant,),
+        via_public=True,
+        hide_living=grant.hide_living,
     )

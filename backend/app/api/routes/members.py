@@ -57,6 +57,7 @@ from app.services.media.storage import (
 )
 from app.services.media.storage_usage import check_media_quota, check_workspace_quota
 from app.services.media.visibility import require_read_media
+from app.services.members.living import hidden_member_ids, mask_relations
 from app.services.members.member_access import (
     PUBLIC_MEMBER_COLUMNS,
     public_member_payloads,
@@ -127,7 +128,7 @@ def list_members(
     if context.via_public:
         stmt = select(*PUBLIC_MEMBER_COLUMNS).where(*filters).order_by(Member.id)
         rows = db.execute(apply_pagination(stmt, pagination)).all()
-        return JSONResponse(content=public_member_payloads(rows))
+        return JSONResponse(content=public_member_payloads(db, context, rows))
     mask = member_field_mask(db, context)
     if surface:
         stmt = select(*MEMBER_SURFACE_COLUMNS).where(*filters).order_by(Member.id)
@@ -385,15 +386,14 @@ def search_members(
     member_filter = context.member_filter()
     if member_filter is not None:
         filters.append(member_filter)
-    stmt = (
-        select(*columns)
-        .where(*filters)
-        .order_by(Member.last_name, Member.first_name)
-        .limit(limit)
-    )
-    rows = db.execute(stmt).all()
+    stmt = select(*columns).where(*filters).order_by(Member.last_name, Member.first_name)
     if public:
-        return JSONResponse(content=public_member_payloads(rows))
+        rows = db.execute(stmt).all()
+        # A match would confirm the name or birth year behind a "Living" card.
+        hidden = hidden_member_ids(db, context, rows)
+        found = [row for row in rows if row.id not in hidden][:limit]
+        return JSONResponse(content=public_member_payloads(db, context, found))
+    rows = db.execute(stmt.limit(limit)).all()
     return member_field_mask(db, context).all(
         MemberSurfaceOut(**row._mapping) for row in rows
     )
@@ -595,7 +595,7 @@ def get_neighborhood(
             .order_by(Member.id)
         ).all()
         members = (
-            public_member_payloads(member_rows)
+            public_member_payloads(db, context, member_rows)
             if public
             else member_field_mask(db, context).all(
                 MemberSurfaceOut(**row._mapping) for row in member_rows
@@ -641,8 +641,10 @@ def get_neighborhood(
             content={
                 "members": members,
                 "relations": [
-                    RelationOut.model_validate(relation).model_dump()
-                    for relation in relations
+                    RelationOut(
+                        from_member_id=from_id, to_member_id=to_id, relation_type=kind
+                    ).model_dump()
+                    for from_id, to_id, kind in mask_relations(db, context, relations)
                 ],
                 "root_id": root_id,
                 "truncated": page.has_more,
