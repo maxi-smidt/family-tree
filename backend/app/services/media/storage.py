@@ -726,7 +726,6 @@ def _open_image_source(source: bytes | Path):
 
 _EXIF_SUBIFD_TAG = 0x8769  # Exif SubIFD pointer, holds DateTimeOriginal/Digitized
 _EXIF_DATE_TAGS = (36867, 36868)  # DateTimeOriginal, DateTimeDigitized (Exif SubIFD)
-_EXIF_SIDEWAYS = (5, 6, 7, 8)  # Orientation values that swap width and height
 _EXIF_BASE_DATE_TAG = 306  # DateTime (base IFD0) — coarser "file modified" fallback
 _EXIF_DATE_RE = re.compile(r"^(\d{4}):(\d{2}):(\d{2})")
 _EXIF_YEAR_MIN = 1400
@@ -808,7 +807,7 @@ def _normalize_image(
     Raises ``UnsupportedImageType`` when Pillow cannot parse the payload or
     either image dimension exceeds the configured limit before resizing.
     """
-    from PIL import ExifTags, ImageOps, UnidentifiedImageError
+    from PIL import UnidentifiedImageError
 
     try:
         with _open_image_source(source) as img:
@@ -819,13 +818,7 @@ def _normalize_image(
                     f"{limits.max_image_dimension}px limit per side."
                 )
             img = img.convert("RGB") if img.mode in ("P", "RGBA", "LA") else img
-            bounds = (limits.stored_image_width, limits.stored_image_height)
-            if img.getexif().get(ExifTags.Base.Orientation) in _EXIF_SIDEWAYS:
-                bounds = (bounds[1], bounds[0])
-            img.thumbnail(bounds)
-            # Phones store portrait photos sideways plus a rotation flag, and
-            # the WebP is saved without that flag.
-            ImageOps.exif_transpose(img, in_place=True)
+            img.thumbnail((limits.stored_image_width, limits.stored_image_height))
             buffer = BytesIO()
             img.save(buffer, format="WEBP", quality=85)
             return buffer.getvalue(), "webp"
