@@ -70,6 +70,7 @@ import { openMember } from "@/utils/openMember";
 import { MemberPicker } from "@/components/shared/member-sheet/MemberPicker";
 import { reportSaveError } from "@/lib/saveError";
 import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 type TypeFilter = "all" | "birth" | "death" | "event" | "story";
 
@@ -555,6 +556,7 @@ export const TimelineView = () => {
         </div>
       }
     >
+      <PartialTreeNotice className="mb-2" />
       {load.failed ? (
         <LoadError onRetry={load.retry} />
       ) : !isReady ? (

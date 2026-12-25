@@ -1338,6 +1338,7 @@
       "connection-path-partial": "Einige ausgewählte Personen sind nicht verbunden.",
       "enable-selection-mode": "Mehrere auswählen",
       "export-image": "Stammbaum als Bild exportieren",
+      "export-image-error": "Das Bild konnte nicht exportiert werden.",
       "toolbar": "Werkzeuge",
       "view": "Ansicht",
       "show": "Im Stammbaum anzeigen",
@@ -1355,9 +1356,6 @@
       "title": "Stammbaum starten",
       "description": "Füge die erste Person hinzu, um loszulegen.",
       "cta": "Erste Person hinzufügen"
-    },
-    "windowed": {
-      "banner": "{{count}} von {{total}} Mitgliedern in der Nachbarschaft"
     },
     "continuation": {
       "continue-into": "Weiter zu \"{{name}}\" · {{count}} Personen",
@@ -2064,6 +2062,17 @@
   "common": {
     "save-error": "Änderung konnte nicht gespeichert werden. Bitte erneut versuchen.",
     "load-error": "Laden fehlgeschlagen.",
+    "partial-tree": "{{count}} von {{total}} Personen werden angezeigt",
+    "multi-select": {
+      "keys": "Pfeiltasten zum Bewegen, Enter zum Auswählen, Escape zum Schließen.",
+      "selected": "{{count}} ausgewählt",
+      "results": "{{count}} gefunden",
+      "remove": "{{name}} entfernen",
+      "search": "Suchen…",
+      "clear": "Leeren",
+      "close": "Schließen",
+      "select-all": "Alle auswählen"
+    },
     "retry": "Erneut versuchen",
     "english": "Englisch",
     "german": "Deutsch",

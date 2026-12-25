@@ -2,6 +2,7 @@ import { Component, ErrorInfo, ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { AlertCircle } from "lucide-react";
 import i18n from "@/i18n/i18n";
+import { reloadForNewRelease } from "@/lib/chunkReload";
 
 interface Props {
   children: ReactNode;
@@ -10,20 +11,23 @@ interface Props {
 interface State {
   hasError: boolean;
   error: Error | null;
+  reloading: boolean;
 }
 
 export class ErrorBoundary extends Component<Props, State> {
   public state: State = {
     hasError: false,
     error: null,
+    reloading: false,
   };
 
-  public static getDerivedStateFromError(error: Error): State {
+  public static getDerivedStateFromError(error: Error): Partial<State> {
     return { hasError: true, error };
   }
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error("Uncaught error:", error, errorInfo);
+    if (reloadForNewRelease(error)) this.setState({ reloading: true });
   }
 
   private handleReset = () => {
@@ -32,6 +36,7 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   public render() {
+    if (this.state.reloading) return null;
     if (this.state.hasError) {
       return (
         <div className="flex min-h-screen items-center justify-center bg-background p-4">

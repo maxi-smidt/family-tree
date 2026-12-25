@@ -2,6 +2,7 @@ import asyncio
 import base64
 import io
 from unittest.mock import patch
+from urllib.parse import unquote
 
 import pytest
 from fastapi import HTTPException, UploadFile
@@ -1143,3 +1144,20 @@ def test_import_reader_never_reads_past_the_limit(monkeypatch):
         asyncio.run(_read_import_file(UploadFile(stream, size=None)))
     assert caught.value.status_code == 413
     assert stream.tell() == 1024 * 1024 + 1
+
+
+@pytest.mark.parametrize("name", ["Žižek", "Семья", 'The "Does"', "Weber"])
+def test_exports_work_for_any_tree_name(client, db, name):
+    owner = make_user(db, "owner")
+    tree = make_tree(db, owner, name)
+    base = f"{API}/workspaces/{tree.id}"
+
+    for response, extension in (
+        (client.post(f"{base}/export", headers=auth(owner), json={}), "treedb"),
+        (client.get(f"{base}/export-gedcom", headers=auth(owner)), "ged"),
+    ):
+        assert response.status_code == 200
+        disposition = response.headers["Content-Disposition"]
+        _, _, encoded = disposition.partition("filename*=utf-8''")
+        filename = unquote(encoded) or disposition.split('"')[1]
+        assert filename == f"{name}.{extension}"

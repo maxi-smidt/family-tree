@@ -94,7 +94,7 @@ describe("MultiSelect hideSelectedOptions", () => {
 
     openMenu();
     await screen.findByRole("option", { name: /Alan Turing/ });
-    fireEvent.change(screen.getByPlaceholderText("Search options..."), {
+    fireEvent.change(screen.getByPlaceholderText("Search…"), {
       target: { value: "a" },
     });
 

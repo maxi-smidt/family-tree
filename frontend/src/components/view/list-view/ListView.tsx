@@ -59,6 +59,7 @@ import { ListPagination } from "./ListPagination";
 import { toCsv, downloadCsv } from "@/utils/csvUtils";
 import { birthNameContext } from "@/utils/memberUtils";
 import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 type SortConfig = {
   key: string;
@@ -586,6 +587,7 @@ export const ListView = () => {
         </div>
       }
     >
+      <PartialTreeNotice className="mb-2" />
       {inlineEditActive && (
         <p className="mb-2 px-1 text-xs text-muted-foreground">
           {t("inline-edit.toggle-on-hint")}

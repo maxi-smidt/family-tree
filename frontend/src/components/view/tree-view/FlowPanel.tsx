@@ -66,6 +66,7 @@ import { useMemberPlacement } from "@/hooks/useMemberPlacement";
 import { useTranslation } from "react-i18next";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
+import { useFullCanvasRender } from "@/hooks/useTreeExport";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { NoDatabasePlaceholder } from "@/components/layout/NoDatabasePlaceholder";
 import { PresenceChips } from "@/components/layout/PresenceChips";
@@ -74,6 +75,7 @@ import { shortcutLabel } from "@/lib/keyboardShortcuts";
 import { getGenerationLineGap } from "@/utils/generationLineSpacing";
 import { buildMemberNodes } from "@/utils/memberNodes";
 import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 const nodeTypes = { familyMember: FamilyNode, unionNode: UnionNode };
 const edgeTypes = { relation: RelationEdge, unionChild: UnionChildEdge };
@@ -111,6 +113,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   );
   const availableTreeCount = useWorkspaceStore((s) => s.workspaces.length);
   const isMobile = useIsMobile();
+  const isDrawingAll = useFullCanvasRender((s) => s.active);
   const {
     members,
     loadFailed,
@@ -823,7 +826,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          onlyRenderVisibleElements
+          onlyRenderVisibleElements={!isDrawingAll}
           onNodesChange={
             (!canDragLayout && isCanvasReadOnly) || connection.isConnectionMode
               ? undefined
@@ -953,12 +956,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 />
               )}
               {windowed && neighborhoodTruncated && (
-                <div className="rounded-md border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-md">
-                  {t("tree-view.windowed.banner", {
-                    count: members.length,
-                    total: totalMemberCount,
-                  })}
-                </div>
+                <PartialTreeNotice className="rounded-md border bg-background/90 px-3 py-1.5 shadow-md" />
               )}
             </div>
           </Panel>

@@ -83,6 +83,7 @@ import { MapBackdrop } from "./MapBackdrop";
 import "./map.css";
 import { PersonName } from "@/components/shared/PersonName";
 import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 // Fix Leaflet default icon paths in bundler environments
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)
@@ -1519,6 +1520,7 @@ export const MapView = () => {
         </div>
       }
     >
+      <PartialTreeNotice className="mb-2" />
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="ft-family-map relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
           {loadFailed ? (

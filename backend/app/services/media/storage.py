@@ -804,10 +804,13 @@ def _normalize_image(
 ) -> tuple[bytes, str]:
     """Validate dimensions, resize to fit within the display cap, and re-encode as WebP.
 
+    Phones store a photo as the sensor saw it plus an EXIF tag saying how to
+    turn it. The re-encoded image carries no EXIF, so the turn is applied here.
+
     Raises ``UnsupportedImageType`` when Pillow cannot parse the payload or
     either image dimension exceeds the configured limit before resizing.
     """
-    from PIL import UnidentifiedImageError
+    from PIL import ImageOps, UnidentifiedImageError
 
     try:
         with _open_image_source(source) as img:
@@ -817,6 +820,7 @@ def _normalize_image(
                     f"Image dimensions {w}×{h} exceed the "
                     f"{limits.max_image_dimension}px limit per side."
                 )
+            ImageOps.exif_transpose(img, in_place=True)
             img = img.convert("RGB") if img.mode in ("P", "RGBA", "LA") else img
             img.thumbnail((limits.stored_image_width, limits.stored_image_height))
             buffer = BytesIO()
