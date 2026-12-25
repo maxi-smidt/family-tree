@@ -132,6 +132,9 @@ export const ShareTreeDialog = ({
   const setPublicAccess = useWorkspaceSharingStore(
     (state) => state.setPublicAccess,
   );
+  const setPublicHideLiving = useWorkspaceSharingStore(
+    (state) => state.setPublicHideLiving,
+  );
   const setPublicPassword = useWorkspaceSharingStore(
     (state) => state.setPublicPassword,
   );
@@ -159,6 +162,9 @@ export const ShareTreeDialog = ({
   );
   const [publicPasswordProtected, setPublicPasswordProtected] =
     useState<boolean>(tree.public_password_protected ?? false);
+  const [publicHideLiving, setHideLiving] = useState<boolean>(
+    tree.public_hide_living ?? true,
+  );
   const [publicPasswordInput, setPublicPasswordInput] = useState("");
   const publicPasswordError = useMemo(() => {
     if (!publicPasswordInput) return null;
@@ -217,6 +223,7 @@ export const ShareTreeDialog = ({
       setPublicPasswordProtected(
         treeRef.current.public_password_protected ?? false,
       );
+      setHideLiving(treeRef.current.public_hide_living ?? true);
       setPublicPasswordInput("");
       void reload();
     }
@@ -438,6 +445,7 @@ export const ShareTreeDialog = ({
     try {
       const updated = await setPublicAccess(tree.id, pendingPublicRole);
       setPublicRole(updated.public_role ?? null);
+      setHideLiving(updated.public_hide_living ?? true);
       // Disabling public access clears the password server-side.
       setPublicPasswordProtected(updated.public_password_protected ?? false);
       onTreeUpdated?.(updated);
@@ -446,6 +454,17 @@ export const ShareTreeDialog = ({
       console.error(err);
       toast.error(t("public.error"));
       setConfirmPublicOpen(false);
+    }
+  };
+
+  const handleHideLivingToggle = async (hideLiving: boolean) => {
+    setHideLiving(hideLiving);
+    try {
+      onTreeUpdated?.(await setPublicHideLiving(tree.id, hideLiving));
+    } catch (err) {
+      console.error(err);
+      setHideLiving(!hideLiving);
+      toast.error(t("public.error"));
     }
   };
 
@@ -1022,6 +1041,24 @@ export const ShareTreeDialog = ({
                             <Copy className="h-4 w-4" />
                             {t("invites.copy-link")}
                           </Button>
+                        </div>
+
+                        <div className="flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium">
+                              {t("public.hide-living")}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              {t("public.hide-living-hint")}
+                            </p>
+                          </div>
+                          <Switch
+                            aria-label={t("public.hide-living")}
+                            checked={publicHideLiving}
+                            onCheckedChange={(checked) =>
+                              void handleHideLivingToggle(checked)
+                            }
+                          />
                         </div>
 
                         <div className="space-y-2">

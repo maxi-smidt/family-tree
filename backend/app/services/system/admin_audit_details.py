@@ -119,6 +119,10 @@ class WorkspacePublicAccessPasswordDetails(TypedDict):
     password_protected: bool
 
 
+class WorkspacePublicAccessHideLivingDetails(TypedDict):
+    hide_living: bool
+
+
 # ---------------------------------------------------------------------------
 # Backups
 # ---------------------------------------------------------------------------

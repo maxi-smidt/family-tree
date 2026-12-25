@@ -20,6 +20,7 @@ from app.services.activity.activity import record_activity, relation_delete_snap
 from app.services.cache import invalidate_stats
 from app.services.event_bus import publish_workspace_event
 from app.services.media.storage_usage import check_workspace_quota
+from app.services.members.living import mask_relations
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.visibility import WorkspaceAccessContext
 
@@ -50,7 +51,13 @@ def list_relations(
             Relation.relation_type,
         )
     )
-    return db.scalars(apply_pagination(statement, pagination)).all()
+    relations = db.scalars(apply_pagination(statement, pagination)).all()
+    if context.hide_living:
+        return [
+            RelationOut(from_member_id=from_id, to_member_id=to_id, relation_type=kind)
+            for from_id, to_id, kind in mask_relations(db, context, relations)
+        ]
+    return relations
 
 
 @router.post("/relations", response_model=RelationOut, status_code=201)

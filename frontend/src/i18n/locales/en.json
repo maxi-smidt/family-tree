@@ -240,11 +240,13 @@
         "hint": "Anyone with the link can view this workspace (read-only). No account required.",
         "disable": "Make private",
         "confirm-enable-title": "Share this workspace publicly?",
-        "confirm-enable-description": "Anyone with this link can view names, profile photos, gender, birth and death dates, and family relationships without an account.",
+        "confirm-enable-description": "Anyone with this link can view names, profile photos, gender, birth and death dates, and family relationships without an account. Living people stay hidden unless you show them.",
         "confirm-enable-action": "I understand — make public",
         "confirm-disable-title": "Make workspace private?",
         "confirm-disable-description": "The public link will stop working. Existing members keep their access.",
         "error": "Could not update public access.",
+        "hide-living": "Hide living people",
+        "hide-living-hint": "They appear as “Living”, without name, photo or dates. Anyone not marked as deceased counts as living, unless born over 110 years ago.",
         "password": {
           "hint": "Optionally require a password before anonymous visitors can view this workspace.",
           "placeholder": "New password",
@@ -1294,6 +1296,7 @@
   },
   "tree-view": {
     "node": {
+      "living": "Living",
       "disease-indicator_one": "{{count}} genetic condition",
       "disease-indicator_other": "{{count}} genetic conditions",
       "disease-severity": {

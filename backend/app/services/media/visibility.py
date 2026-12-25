@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
 from app.models import ContentType, Document, DocumentFile, GalleryImage, Member
+from app.services.members.living import hidden_member_ids
 from app.services.workspaces.visibility import WorkspaceAccessContext
 
 
@@ -19,6 +20,21 @@ def require_read_media(
     Staged and orphaned files have no visible parent and stay unavailable to
     scoped readers until attached to an authorized record.
     """
+    if context.hide_living:
+        # The portrait of someone shown by name is all this link offers.
+        rows = db.execute(
+            select(
+                Member.id, Member.deceased, Member.date_of_birth, Member.date_of_death
+            ).where(
+                Member.workspace_id == context.workspace_id,
+                Member.image_data == media_url,
+                *([] if (visible := context.member_filter()) is None else [visible]),
+            )
+        ).all()
+        if len(hidden_member_ids(db, context, rows)) < len(rows):
+            return
+        raise NotFoundError("Media not found")
+
     if context.is_owner_or_admin or (
         context.unrestricted and not any(g.restrictions for g in context.grants)
     ):

@@ -23,6 +23,8 @@ class WorkspaceOut(BaseModel):
     public_role: str | None = None
     # True when a public tree is password-gated (the hash is never exposed).
     public_password_protected: bool = False
+    # True when the public link shows living people only as "Living".
+    public_hide_living: bool = True
     # Domains the requesting member may not see. Empty for owner/admin.
     restrictions: list[str] = Field(default_factory=list)
     # Areas the requesting editor may see but not change (#1101).
@@ -152,6 +154,10 @@ class InvitationPreview(BaseModel):
 
 class PublicAccessUpdate(BaseModel):
     public_role: str | None = None
+
+
+class PublicHideLivingUpdate(BaseModel):
+    hide_living: bool
 
 
 class PublicPasswordUpdate(BaseModel):
