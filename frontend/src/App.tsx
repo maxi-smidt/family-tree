@@ -1,5 +1,5 @@
 import "./App.css";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import {
   captureInitialLocation,
@@ -20,8 +20,6 @@ import { useAdminViewStore } from "@/hooks/useAdminViewStore";
 import { useUserSettingsViewStore } from "@/hooks/useUserSettingsViewStore";
 import { Layout } from "@/components/layout/Layout";
 import { MainPanel } from "@/components/layout/MainPanel";
-import { AdminView } from "@/components/admin/AdminView";
-import { UserSettingsView } from "@/components/settings/UserSettingsView";
 import { ErrorBoundary } from "@/components/layout/ErrorBoundary";
 import { UnsavedChangesGuard } from "@/components/layout/UnsavedChangesGuard";
 import { LoginPage } from "@/components/auth/LoginPage";
@@ -34,6 +32,17 @@ import { Spinner } from "@/components/ui/spinner";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppKeyboardShortcuts } from "@/components/layout/AppKeyboardShortcuts";
+
+const AdminView = lazy(() =>
+  import("@/components/admin/AdminView").then((m) => ({
+    default: m.AdminView,
+  })),
+);
+const UserSettingsView = lazy(() =>
+  import("@/components/settings/UserSettingsView").then((m) => ({
+    default: m.UserSettingsView,
+  })),
+);
 
 export const App = () => {
   const status = useAuthStore((s) => s.status);
@@ -186,17 +195,25 @@ export const App = () => {
     return (
       <ErrorBoundary>
         <UnsavedChangesGuard />
-        {adminOpen && user?.is_admin ? (
-          <TooltipProvider delayDuration={500}>
-            <AdminView />
-          </TooltipProvider>
-        ) : settingsOpen ? (
-          <UserSettingsView />
-        ) : (
-          <Layout>
-            <MainPanel />
-          </Layout>
-        )}
+        <Suspense
+          fallback={
+            <div className="w-screen h-screen flex items-center justify-center">
+              <Spinner className="size-8" />
+            </div>
+          }
+        >
+          {adminOpen && user?.is_admin ? (
+            <TooltipProvider delayDuration={500}>
+              <AdminView />
+            </TooltipProvider>
+          ) : settingsOpen ? (
+            <UserSettingsView />
+          ) : (
+            <Layout>
+              <MainPanel />
+            </Layout>
+          )}
+        </Suspense>
         <AppKeyboardShortcuts
           enabled={!user?.legal_acceptance_required || !!user?.legal_accepted}
         />
