@@ -12,6 +12,7 @@ import { api } from "@/services/api";
 import { useActivityStore } from "@/hooks/useActivityStore";
 import { useAdminViewStore } from "@/hooks/useAdminViewStore";
 import { useAuthStore } from "@/hooks/useAuthStore";
+import { invalidateDerivedViews } from "@/hooks/invalidateDerivedViews";
 import { useJobStore } from "@/hooks/useJobStore";
 import { useEventStore } from "@/hooks/useEventStore";
 import { useFriendStore } from "@/hooks/useFriendStore";
@@ -40,7 +41,15 @@ let stopped = false;
 let connecting = false;
 let generation = 0;
 
-/** Open the SSE connection (idempotent if already open). */
+// The server sends a "ping" every 25 s. A connection that stays silent for
+// longer died without the browser noticing, typically while asleep.
+const SILENCE_LIMIT_MS = 70_000;
+const WATCHDOG_INTERVAL_MS = 15_000;
+let watchdogTimer: ReturnType<typeof setInterval> | undefined;
+let lastHeardAt = 0;
+// Whether events may have been missed before the connection opens.
+let missedEvents = false;
+
 /** Citations load only where they are shown (and only when Documents is
  *  visible), so a change refreshes them only once something has loaded them. */
 function refreshLoadedCitations(workspaceId: string): void {
@@ -49,8 +58,74 @@ function refreshLoadedCitations(workspaceId: string): void {
     void store.refreshCitations(workspaceId).catch(() => {});
 }
 
+// The active tree can vanish from the user's list (access revoked, tree
+// deleted, ownership transferred). loadTrees() drops the stale selection —
+// detect that here and say why the canvas just switched/emptied, instead
+// of failing silently (#813/#814).
+async function reloadWorkspaces(): Promise<void> {
+  const before = useWorkspaceStore.getState().selectedTree;
+  try {
+    await useWorkspaceStore.getState().loadTrees();
+  } catch {
+    // A replacement selection may fail to open; the next event retries.
+  }
+  const after = useWorkspaceStore.getState().selectedTree;
+  if (before && after?.id !== before.id) {
+    toast.error(i18n.t("tree-view.access-revoked", { name: before.name }));
+  }
+}
+
+const domainRefreshers: Record<string, (workspaceId: string) => void> = {
+  member: (id) => {
+    void useMemberStore.getState().refreshMembers(id);
+    refreshLoadedCitations(id);
+  },
+  event: (id) => void useEventStore.getState().refreshEvents(id),
+  story: (id) => void useStoryStore.getState().refreshStories(id),
+  task: refreshTaskStore,
+  document: (id) => {
+    void useDocumentStore.getState().refreshDocuments(id);
+    // A deleted or edited document changes its citations and their quotes.
+    refreshLoadedCitations(id);
+  },
+  citation: refreshLoadedCitations,
+  gallery: (id) => void useGalleryStore.getState().refreshGalleryImages(id),
+  section: (id) => void useSectionStore.getState().refreshSections(id),
+};
+
+/** Events sent while the connection was down are gone, so load again whatever
+ *  is already on screen or cached. */
+async function resync(): Promise<void> {
+  await reloadWorkspaces();
+  void useNotificationStore
+    .getState()
+    .load()
+    .catch(() => {});
+  void useFriendStore
+    .getState()
+    .loadIncoming()
+    .catch(() => {});
+
+  const workspaceId = useWorkspaceStore.getState().selectedTree?.id;
+  if (!workspaceId) return;
+  invalidateDerivedViews();
+  const loaded: Record<string, boolean> = {
+    member: true,
+    task: true, // The registry skips it until the feature is loaded.
+    event: useEventStore.getState().initialized,
+    story: useStoryStore.getState().initialized,
+    document: useDocumentStore.getState().initialized,
+    gallery: useGalleryStore.getState().initialized,
+    section: useSectionStore.getState().initialized,
+  };
+  for (const [domain, refresh] of Object.entries(domainRefreshers))
+    if (loaded[domain]) refresh(workspaceId);
+}
+
+/** Open the SSE connection (idempotent if already open). */
 export function startRealtime(): void {
   stopped = false;
+  watchdogTimer ??= setInterval(reconnectIfSilent, WATCHDOG_INTERVAL_MS);
   if (source !== null || connecting) return;
   void connect();
 }
@@ -74,28 +149,19 @@ async function connect(): Promise<void> {
   const eventSource = new EventSource(url);
   source = eventSource;
 
+  lastHeardAt = Date.now();
+
   eventSource.onopen = () => {
     reconnectAttempts = 0;
+    lastHeardAt = Date.now();
+    if (missedEvents) void resync();
+    missedEvents = false;
   };
+  eventSource.addEventListener("ping", () => {
+    lastHeardAt = Date.now();
+  });
 
-  // The active tree can vanish from the user's list (access revoked, tree
-  // deleted, ownership transferred). loadTrees() drops the stale selection —
-  // detect that here and say why the canvas just switched/emptied, instead
-  // of failing silently (#813/#814).
-  const reload = async () => {
-    const before = useWorkspaceStore.getState().selectedTree;
-    try {
-      await useWorkspaceStore.getState().loadTrees();
-    } catch {
-      // A replacement selection may fail to open; the next event retries.
-    }
-    const after = useWorkspaceStore.getState().selectedTree;
-    if (before && after?.id !== before.id) {
-      toast.error(i18n.t("tree-view.access-revoked", { name: before.name }));
-    }
-  };
-
-  const onTreeListChanged = () => void reload();
+  const onTreeListChanged = () => void reloadWorkspaces();
 
   eventSource.addEventListener(
     "workspace.ownership_changed",
@@ -139,23 +205,6 @@ async function connect(): Promise<void> {
     void useActivityStore.getState().setPage(0, data.workspace_id);
   });
 
-  const domainRefreshers: Record<string, (workspaceId: string) => void> = {
-    member: (id) => {
-      void useMemberStore.getState().refreshMembers(id);
-      refreshLoadedCitations(id);
-    },
-    event: (id) => void useEventStore.getState().refreshEvents(id),
-    story: (id) => void useStoryStore.getState().refreshStories(id),
-    task: refreshTaskStore,
-    document: (id) => {
-      void useDocumentStore.getState().refreshDocuments(id);
-      // A deleted or edited document changes its citations and their quotes.
-      refreshLoadedCitations(id);
-    },
-    citation: refreshLoadedCitations,
-    gallery: (id) => void useGalleryStore.getState().refreshGalleryImages(id),
-    section: (id) => void useSectionStore.getState().refreshSections(id),
-  };
   eventSource.addEventListener("workspace.content_changed", (e) => {
     const data = JSON.parse((e as MessageEvent).data) as {
       workspace_id: string;
@@ -313,7 +362,16 @@ async function connect(): Promise<void> {
   };
 }
 
+function reconnectIfSilent(): void {
+  if (source === null || Date.now() - lastHeardAt <= SILENCE_LIMIT_MS) return;
+  source.close();
+  source = null;
+  missedEvents = true;
+  void connect();
+}
+
 function scheduleReconnect(): void {
+  missedEvents = true;
   const delay = Math.min(1000 * 2 ** reconnectAttempts, 30_000);
   reconnectAttempts++;
   reconnectTimer = setTimeout(() => void connect(), delay);
@@ -324,7 +382,10 @@ export function stopRealtime(): void {
   stopped = true;
   generation++;
   connecting = false;
+  missedEvents = false;
   clearTimeout(reconnectTimer);
+  clearInterval(watchdogTimer);
+  watchdogTimer = undefined;
   source?.close();
   source = null;
   reconnectAttempts = 0;

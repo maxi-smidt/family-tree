@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { LoadError } from "@/components/shared/LoadError";
 import { useActivityStore } from "@/hooks/useActivityStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
@@ -13,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -368,6 +368,7 @@ const ALL_TARGET_TYPES = [
 
 export const ActivityView = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "activity-view" });
+  const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const {
     activities,
     actors,
@@ -552,19 +553,7 @@ export const ActivityView = () => {
       </AlertDialog>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         {error && activities.length === 0 ? (
-          <Empty className="flex-1">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ActivityIcon className="text-destructive" />
-              </EmptyMedia>
-              <EmptyTitle>{t("error")}</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button size="sm" onClick={() => void retry()}>
-                {t("retry")}
-              </Button>
-            </EmptyContent>
-          </Empty>
+          <LoadError onRetry={() => void retry()} />
         ) : loading && !initialized ? (
           <div className="max-w-3xl space-y-3">
             <Skeleton className="h-4 w-20" />
@@ -609,9 +598,9 @@ export const ActivityView = () => {
 
       {error && activities.length > 0 && (
         <div className="mt-3 flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive-soft px-3 py-2 text-sm text-destructive">
-          <span>{t("error")}</span>
+          <span>{tCommon("load-error")}</span>
           <Button variant="outline" size="sm" onClick={() => void retry()}>
-            {t("retry")}
+            {tCommon("retry")}
           </Button>
         </div>
       )}

@@ -87,8 +87,10 @@ async def stream_events(
                     elapsed += _POLL_INTERVAL
                     if elapsed >= _HEARTBEAT_INTERVAL:
                         # Heartbeat keeps proxies / load-balancers from
-                        # closing the idle connection.
-                        yield ": ping\n\n"
+                        # closing the idle connection. A named event rather
+                        # than a comment, so the client can tell a quiet
+                        # connection from a dead one.
+                        yield "event: ping\ndata: {}\n\n"
                         elapsed = 0.0
         finally:
             event_bus.unsubscribe(user_id, queue)

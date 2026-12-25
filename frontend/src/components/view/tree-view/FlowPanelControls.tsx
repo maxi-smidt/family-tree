@@ -27,6 +27,7 @@ import { createMember, type Member } from "@/types/member";
 import { fitViewToAllNodes } from "@/utils/flowFit";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useTreeNavigationShortcuts } from "@/hooks/useTreeNavigationShortcuts";
+import { reportSaveError } from "@/lib/saveError";
 
 type Props = {
   /** For people who can't edit: moving around, and what changes nothing. */
@@ -83,7 +84,7 @@ export const FlowPanelControls = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <ToolbarButton
-                onClick={() => undo()}
+                onClick={() => void reportSaveError(undo())}
                 disabled={undoStack.length === 0}
                 aria-label={t("undo")}
               >
@@ -95,7 +96,7 @@ export const FlowPanelControls = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <ToolbarButton
-                onClick={() => redo()}
+                onClick={() => void reportSaveError(redo())}
                 disabled={redoStack.length === 0}
                 aria-label={t("redo")}
               >

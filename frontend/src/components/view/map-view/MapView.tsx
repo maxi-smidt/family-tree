@@ -82,6 +82,7 @@ import {
 import { MapBackdrop } from "./MapBackdrop";
 import "./map.css";
 import { PersonName } from "@/components/shared/PersonName";
+import { LoadError } from "@/components/shared/LoadError";
 
 // Fix Leaflet default icon paths in bundler environments
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)
@@ -800,7 +801,7 @@ export const MapView = () => {
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: "map-view.view",
   });
-  const { members } = useMemberStore();
+  const { members, loadFailed, refreshMembers } = useMemberStore();
   const pendingMapFocus = useNavigationStore((s) => s.pendingMapFocus);
   const clearMapFocus = useNavigationStore((s) => s.clearMapFocus);
   const {
@@ -817,7 +818,11 @@ export const MapView = () => {
   } = useGeocodeStore();
   const geocodePending = useGeocodeStore((s) => s.pendingCount > 0);
 
-  useDeferredStoreLoad(eventsInitialized, refreshEvents);
+  const eventsLoad = useDeferredStoreLoad(
+    eventsInitialized,
+    refreshEvents,
+    "events",
+  );
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | "all">(
     "all",
@@ -1516,7 +1521,11 @@ export const MapView = () => {
     >
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="ft-family-map relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
-          {mapEmpty && loading && !noLocationTypesVisible ? (
+          {loadFailed ? (
+            <LoadError onRetry={() => void refreshMembers()} />
+          ) : mapEmpty && eventsLoad.failed ? (
+            <LoadError onRetry={eventsLoad.retry} />
+          ) : mapEmpty && loading && !noLocationTypesVisible ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
               <Spinner className="size-6 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">

@@ -14,6 +14,7 @@ import { DocumentDialog } from "./DocumentDialog";
 import { DocumentFileReaderTrigger } from "./DocumentFileTextDialog";
 import { DocumentFileList } from "./DocumentFiles";
 import { PanelSection } from "./PanelSection";
+import { reportSaveError } from "@/lib/saveError";
 
 type Props = {
   member: Member;
@@ -51,8 +52,8 @@ export const MemberDocuments = ({ member, canEdit }: Props) => {
 
   const handleDeleteConfirm = async () => {
     if (documentToDelete) {
-      await removeDocument(documentToDelete.id);
-      setDocumentToDelete(null);
+      if (await reportSaveError(removeDocument(documentToDelete.id)))
+        setDocumentToDelete(null);
     }
   };
 

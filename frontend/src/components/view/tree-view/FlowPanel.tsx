@@ -73,6 +73,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { shortcutLabel } from "@/lib/keyboardShortcuts";
 import { getGenerationLineGap } from "@/utils/generationLineSpacing";
 import { buildMemberNodes } from "@/utils/memberNodes";
+import { LoadError } from "@/components/shared/LoadError";
 
 const nodeTypes = { familyMember: FamilyNode, unionNode: UnionNode };
 const edgeTypes = { relation: RelationEdge, unionChild: UnionChildEdge };
@@ -112,6 +113,8 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   const isMobile = useIsMobile();
   const {
     members,
+    loadFailed,
+    refreshMembers,
     removeMember,
     updateLayout,
     windowed,
@@ -1059,16 +1062,24 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
             />
           )}
         </ReactFlow>
-        {members.length === 0 && !publicView && canEditMembers && (
-          // A plain overlay rather than a React Flow <Panel>: panels centre
-          // themselves with their own transform and margin, which pushed this
-          // card off-centre.
-          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-4">
-            <div className="pointer-events-auto">
-              <EmptyTreeState onAddFirstMember={handleAddFirstMember} />
-            </div>
+        {loadFailed && (
+          <div className="absolute inset-0 z-10 flex">
+            <LoadError onRetry={() => void refreshMembers()} />
           </div>
         )}
+        {members.length === 0 &&
+          !loadFailed &&
+          !publicView &&
+          canEditMembers && (
+            // A plain overlay rather than a React Flow <Panel>: panels centre
+            // themselves with their own transform and margin, which pushed this
+            // card off-centre.
+            <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-4">
+              <div className="pointer-events-auto">
+                <EmptyTreeState onAddFirstMember={handleAddFirstMember} />
+              </div>
+            </div>
+          )}
         {isMobile && !publicView && (
           // Phones: pinch to zoom, one fit button, and the pull-up card for
           // the tapped person.

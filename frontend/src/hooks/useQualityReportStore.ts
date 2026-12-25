@@ -1,4 +1,6 @@
 import { create } from "zustand";
+import { toast } from "sonner";
+import i18n from "@/i18n/i18n";
 import { QualityReport } from "@/types/quality";
 import { MergeFieldChoice } from "@/types/merge";
 import { WorkspaceService } from "@/services/WorkspaceService";
@@ -14,6 +16,8 @@ import { refreshTaskStore } from "@/hooks/taskStoreRegistry";
 interface QualityReportState {
   report: QualityReport | null;
   isLoading: boolean;
+  /** The report could not be loaded, so its absence says nothing. */
+  failed: boolean;
   showDismissed: boolean;
   refreshReport: (workspaceId?: string) => Promise<void>;
   setShowDismissed: (show: boolean) => void;
@@ -30,6 +34,7 @@ interface QualityReportState {
 export const useQualityReportStore = create<QualityReportState>((set, get) => ({
   report: null,
   isLoading: false,
+  failed: false,
   showDismissed: false,
 
   refreshReport: async (workspaceId = activeTreeId()) => {
@@ -37,11 +42,17 @@ export const useQualityReportStore = create<QualityReportState>((set, get) => ({
       set({ report: null });
       return;
     }
-    set({ isLoading: true });
+    set({ isLoading: true, failed: false });
     try {
       const report = await WorkspaceService.getQualityReport(workspaceId);
       if (!isActiveTree(workspaceId)) return; // tree switched/disconnected mid-flight — drop stale data
       set({ report });
+    } catch (error) {
+      if (!isActiveTree(workspaceId)) return;
+      console.error(error);
+      set({ failed: true });
+      // An older report stays on screen, so say that this is not the new one.
+      if (get().report) toast.error(i18n.t("common.load-error"));
     } finally {
       set({ isLoading: false });
     }
@@ -91,7 +102,9 @@ export const useQualityReportStore = create<QualityReportState>((set, get) => ({
       refreshes.push(useStoryStore.getState().refreshStories(workspaceId));
     }
     if (useGalleryStore.getState().initialized) {
-      refreshes.push(useGalleryStore.getState().refreshGalleryImages(workspaceId));
+      refreshes.push(
+        useGalleryStore.getState().refreshGalleryImages(workspaceId),
+      );
     }
     if (useDocumentStore.getState().initialized) {
       refreshes.push(useDocumentStore.getState().refreshDocuments(workspaceId));
@@ -104,5 +117,5 @@ export const useQualityReportStore = create<QualityReportState>((set, get) => ({
     await Promise.all(refreshes);
   },
 
-  clear: () => set({ report: null, showDismissed: false }),
+  clear: () => set({ report: null, failed: false, showDismissed: false }),
 }));

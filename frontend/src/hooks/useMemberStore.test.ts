@@ -840,6 +840,46 @@ describe("useMemberStore — optimistic mutation rollback", () => {
   });
 });
 
+describe("useMemberStore — leaving a canvas", () => {
+  it("saves a move to the tree and view it was made in", async () => {
+    selectTree();
+    vi.mocked(WorkspaceService.updateSavedViewPositions).mockResolvedValue(
+      undefined as never,
+    );
+
+    await useMemberStore
+      .getState()
+      .persistPositions([{ id: "m1", x: 40, y: 80 }], {
+        workspaceId: "other-tree",
+        savedViewId: "view-1",
+      });
+
+    expect(WorkspaceService.updateSavedViewPositions).toHaveBeenCalledWith(
+      "other-tree",
+      "view-1",
+      [{ node_id: "m1", position_x: 40, position_y: 80 }],
+    );
+    expect(WorkspaceService.updateMemberPositions).not.toHaveBeenCalled();
+    expect(useMemberStore.getState().undoStack).toHaveLength(0);
+  });
+
+  it("tells people that failed to load from there being none", async () => {
+    selectTree();
+    vi.mocked(WorkspaceService.getNeighborhood).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    vi.mocked(WorkspaceService.getMembers).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+
+    await useMemberStore.getState().refreshMembers();
+    expect(useMemberStore.getState().loadFailed).toBe(true);
+
+    await useMemberStore.getState().refreshMembers();
+    expect(useMemberStore.getState().loadFailed).toBe(false);
+  });
+});
+
 describe("useMemberStore — undo/redo", () => {
   it("undo triggers the stored undo action", async () => {
     selectTree();
@@ -1346,7 +1386,9 @@ describe("useMemberStore — runHistoryGroup", () => {
 
   it("places a new person within the step that created them", async () => {
     selectTree();
-    vi.mocked(WorkspaceService.updateMemberPositions).mockResolvedValue(undefined);
+    vi.mocked(WorkspaceService.updateMemberPositions).mockResolvedValue(
+      undefined,
+    );
     const log: string[] = [];
     const creation = entry(log, "create");
     const person = { ...createMember({ x: 0, y: 0 }), id: "new" };

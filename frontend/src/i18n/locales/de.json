@@ -459,10 +459,6 @@
     "unknown-person": "Unbekannte Person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Navigation verknüpfter Arbeitsbereiche",
-      "untitled": "Unbenannter Arbeitsbereich"
-    },
     "presence": {
       "aria-label_one": "{{count}} Person betrachtet diesen Arbeitsbereich",
       "aria-label_other": "{{count}} Personen betrachten diesen Arbeitsbereich",
@@ -613,7 +609,6 @@
       "inline-edit": {
         "toggle": "In Tabelle bearbeiten",
         "toggle-on-hint": "Zelle anklicken zum Bearbeiten. Enter speichert, Esc bricht ab.",
-        "save-error": "Änderung konnte nicht gespeichert werden. Bitte erneut versuchen.",
         "saving": "Wird gespeichert",
         "gender-aria": "Geschlecht auswählen"
       },
@@ -892,14 +887,12 @@
         },
         "text": {
           "open": "Text der Datei anzeigen",
-          "open-empty": "Text der Datei hinzufügen",
           "title": "Text von {{name}}",
           "untitled": "Datei",
           "description": "Diese Datei hat noch keinen Text. Mit Text lässt sie sich leichter lesen und später durchsuchen.",
           "empty": "Noch kein Text.",
           "hint": "Schreibe, was in der Datei steht, in ihrer Originalsprache. Markdown funktioniert, der Tab Vorschau zeigt das Ergebnis.",
           "placeholder": "Was in der Datei steht…",
-          "source-manual": "Von Hand geschrieben.",
           "source-ai": "Automatisch transkribiert.",
           "add": "Text hinzufügen",
           "edit": "Text bearbeiten",
@@ -1540,8 +1533,6 @@
     "filter-all-types": "Alle Typen",
     "filter-clear": "Filter zurücksetzen",
     "filter-no-matches": "Keine Aktivität entspricht diesen Filtern.",
-    "error": "Aktivität konnte nicht geladen werden.",
-    "retry": "Erneut versuchen",
     "navigate-hint": "Zum Eintrag",
     "diff-changed": "Geändert:",
     "diff-arrow": "→",
@@ -2071,6 +2062,9 @@
     "rename-cancel": "Umbenennen abbrechen"
   },
   "common": {
+    "save-error": "Änderung konnte nicht gespeichert werden. Bitte erneut versuchen.",
+    "load-error": "Laden fehlgeschlagen.",
+    "retry": "Erneut versuchen",
     "english": "Englisch",
     "german": "Deutsch",
     "theme-toggle": {
@@ -2788,13 +2782,11 @@
       "preview-boundary-count_one": "{{count}} verbundene Person außerhalb des Bereichs",
       "preview-boundary-count_other": "{{count}} verbundene Personen außerhalb des Bereichs",
       "preview-loading": "Vorschau wird geladen…",
-      "preview-summary": "{{primary}} Hauptmitglieder, {{boundary}} Randpersonen",
       "preview-overlap": "Verbindet sich mit \"{{name}}\" ({{count}} gemeinsame Mitglieder)",
       "name-conflict": "Ein Bereich mit diesem Namen existiert bereits.",
       "create-error": "Der Bereich konnte nicht erstellt werden.",
       "cancel": "Abbrechen",
       "create": "Erstellen",
-      "preview-people-count": "{{count}} Personen insgesamt",
       "preview-overlap-read-only": "für dich nur lesbar"
     },
     "rename-section": {

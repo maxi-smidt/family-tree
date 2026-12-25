@@ -41,7 +41,10 @@ import { useTranslation } from "react-i18next";
 import { getYear } from "@/utils/dateUtils";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
+import {
+  combineLoads,
+  useDeferredStoreLoad,
+} from "@/hooks/useDeferredStoreLoad";
 import {
   useTimelineSettings,
   type TimelineSortOrder,
@@ -65,6 +68,8 @@ import { memberFullName } from "@/components/shared/MemberChip";
 import { PersonName } from "@/components/shared/PersonName";
 import { openMember } from "@/utils/openMember";
 import { MemberPicker } from "@/components/shared/member-sheet/MemberPicker";
+import { reportSaveError } from "@/lib/saveError";
+import { LoadError } from "@/components/shared/LoadError";
 
 type TypeFilter = "all" | "birth" | "death" | "event" | "story";
 
@@ -117,8 +122,10 @@ export const TimelineView = () => {
   const setMapFocus = useNavigationStore((s) => s.setMapFocus);
   const navigateTo = useNavigationStore((s) => s.navigateTo);
 
-  useDeferredStoreLoad(eventsInitialized, refreshEvents);
-  useDeferredStoreLoad(storiesInitialized, refreshStories);
+  const load = combineLoads(
+    useDeferredStoreLoad(eventsInitialized, refreshEvents, "events"),
+    useDeferredStoreLoad(storiesInitialized, refreshStories, "stories"),
+  );
   const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [typeFilter, setTypeFilter] = useState<TypeFilter>("all");
@@ -301,15 +308,15 @@ export const TimelineView = () => {
 
   const handleDeleteEvent = async () => {
     if (eventToDelete) {
-      await removeEvent(eventToDelete.id);
-      setEventToDelete(null);
+      if (await reportSaveError(removeEvent(eventToDelete.id)))
+        setEventToDelete(null);
     }
   };
 
   const handleDeleteStory = async () => {
     if (storyToDelete) {
-      await removeStory(storyToDelete.id);
-      setStoryToDelete(null);
+      if (await reportSaveError(removeStory(storyToDelete.id)))
+        setStoryToDelete(null);
     }
   };
 
@@ -548,7 +555,9 @@ export const TimelineView = () => {
         </div>
       }
     >
-      {!isReady ? (
+      {load.failed ? (
+        <LoadError onRetry={load.retry} />
+      ) : !isReady ? (
         <TimelineSkeleton />
       ) : timelineItems.length === 0 ? (
         <Empty className="flex-1">
