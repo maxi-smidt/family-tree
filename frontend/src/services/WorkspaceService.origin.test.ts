@@ -13,7 +13,7 @@ describe("content creation HTTP scope", () => {
   it("carries the origin section in every content creation transport", () => {
     const section = "private / section";
     const suffix = "?origin_section_id=" + encodeURIComponent(section);
-    WorkspaceService.addEvent(
+    void WorkspaceService.addEvent(
       "w",
       "e",
       { eventType: "birth", date: "2000", location: null, description: null },
@@ -21,7 +21,7 @@ describe("content creation HTTP scope", () => {
       [],
       section,
     );
-    WorkspaceService.addStory(
+    void WorkspaceService.addStory(
       "w",
       "s",
       { title: "Story", content: "Private" },
@@ -29,7 +29,7 @@ describe("content creation HTTP scope", () => {
       [],
       section,
     );
-    WorkspaceService.addTask(
+    void WorkspaceService.addTask(
       "w",
       "t",
       "Private task",
@@ -38,13 +38,13 @@ describe("content creation HTTP scope", () => {
       [],
       section,
     );
-    WorkspaceService.addDocument(
+    void WorkspaceService.addDocument(
       "w",
       { title: "Private document", description: "", documentDate: "" },
       [],
       section,
     );
-    WorkspaceService.addDisease(
+    void WorkspaceService.addDisease(
       "w",
       "d",
       "m",
@@ -57,7 +57,7 @@ describe("content creation HTTP scope", () => {
       },
       section,
     );
-    WorkspaceService.uploadGalleryImage(
+    void WorkspaceService.uploadGalleryImage(
       "w",
       "g",
       new File(["bytes"], "photo.png"),
@@ -65,7 +65,7 @@ describe("content creation HTTP scope", () => {
       "now",
       section,
     );
-    WorkspaceService.saveDocument(
+    void WorkspaceService.saveDocument(
       "w",
       "doc",
       {

@@ -84,6 +84,12 @@ jobs:
       - name: "No explicit any"
         run: npm run check-no-any
 
+      - name: "Lint (hooks and unhandled promises)"
+        run: npm run lint
+
+      - name: "Components call the API through stores"
+        run: npm run check-transport-boundary
+
   backend:
     name: "Backend (deps + checks)"
     needs: changes

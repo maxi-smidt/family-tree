@@ -132,7 +132,7 @@ export const MainPanel = () => {
   const loadIdentityClaimInbox = useIdentityLinkStore((s) => s.loadClaimInbox);
 
   useEffect(() => {
-    if (user) load();
+    if (user) void load();
   }, [user, load]);
 
   // The legal gate is a compliance requirement, so its documents load as

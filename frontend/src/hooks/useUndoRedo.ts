@@ -24,10 +24,10 @@ export const useUndoRedo = (enabled = true) => {
 
       if (e.key === "z" && !e.shiftKey) {
         e.preventDefault();
-        if (undoStack.length > 0) undo();
+        if (undoStack.length > 0) void undo();
       } else if ((e.key === "z" && e.shiftKey) || e.key === "y") {
         e.preventDefault();
-        if (redoStack.length > 0) redo();
+        if (redoStack.length > 0) void redo();
       }
     };
 

@@ -59,10 +59,10 @@ export function useTreeNavigationShortcuts({
       // '=' is the unshifted '+' key on many keyboards; numpad keys work too.
       if (event.key === "+" || event.key === "=") {
         event.preventDefault();
-        zoomIn();
+        void zoomIn();
       } else if (event.key === "-") {
         event.preventDefault();
-        zoomOut();
+        void zoomOut();
       }
     };
     window.addEventListener("keydown", onKey, true);

@@ -129,7 +129,7 @@ export const CitationDialog = ({
 
   const member = members.find((m) => m.id === memberId) ?? null;
   const document = documents.find((d) => d.id === documentId) ?? null;
-  const files = document?.files ?? [];
+  const files = useMemo(() => document?.files ?? [], [document]);
   const file = files.find((f) => f.id === fileId) ?? null;
   const documentFixed = !!citation || !!draft?.documentId;
   const memberName = member ? `${member.firstName} ${member.lastName}` : "";

@@ -100,8 +100,6 @@ from app.models import (
 )
 from app.models.backup import BackupRecord
 from app.schemas.backup import (
-    BACKUP_FORMAT,
-    BACKUP_VERSION,
     BackupBundle,
     MediaItem,
     UnsafeBackupPathError,
@@ -223,13 +221,6 @@ def _ensure_backup_dir() -> None:
     BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _model_rows(db: Session, model: type) -> list[dict[str, Any]]:
-    """Serialize all rows of a model to plain dictionaries."""
-    items = db.scalars(select(model)).all()
-    columns = [column.key for column in sa_inspect(model).mapper.column_attrs]
-    return [{column: getattr(item, column) for column in columns} for item in items]
-
-
 def _file_digest(raw: bytes) -> str:
     return hashlib.sha256(raw).hexdigest()
 
@@ -239,52 +230,6 @@ def _safe_media_relative(path: str) -> PurePosixPath:
         return safe_media_relative(path)
     except UnsafeBackupPathError as exc:
         raise BackupValidationError(str(exc)) from exc
-
-
-def _collect_media() -> list[MediaItem]:
-    """Serialize every regular file in the media root with a content hash."""
-    root = settings.media_root
-    if not root.exists():
-        return []
-
-    media: list[MediaItem] = []
-    for path in sorted(root.rglob("*")):
-        if not path.is_file() or path.is_symlink():
-            continue
-        relative = path.relative_to(root).as_posix()
-        _safe_media_relative(relative)
-        raw = path.read_bytes()
-        media.append(
-            MediaItem(
-                path=relative,
-                size_bytes=len(raw),
-                sha256=_file_digest(raw),
-                data=base64.b64encode(raw).decode("ascii"),
-            )
-        )
-    return media
-
-
-def _collect_bundle(db: Session) -> BackupBundle:
-    """Build a complete, self-verifying instance backup bundle."""
-    tables = {model.__tablename__: _model_rows(db, model) for model in BACKUP_MODELS}
-    media = _collect_media()
-    return BackupBundle(
-        format=BACKUP_FORMAT,
-        version=BACKUP_VERSION,
-        created_at=utcnow_iso(),
-        tables=tables,
-        media=media,
-        manifest={
-            "format": BACKUP_FORMAT,
-            "version": BACKUP_VERSION,
-            "table_row_counts": {name: len(rows) for name, rows in tables.items()},
-            "media": [
-                {"path": item.path, "size_bytes": item.size_bytes, "sha256": item.sha256}
-                for item in media
-            ],
-        },
-    )
 
 
 def _expected_table_names() -> set[str]:

@@ -14,7 +14,7 @@ export function LanguageSelector() {
   });
 
   const handleLanguageChange = (value: string) => {
-    i18n.changeLanguage(value).then();
+    void i18n.changeLanguage(value);
   };
 
   return (
