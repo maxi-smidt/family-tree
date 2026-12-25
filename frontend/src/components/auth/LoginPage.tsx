@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { LegalDocsDialog } from "@/components/legal/LegalDocsDialog";
+import { accountErrorKey } from "@/utils/accountErrors";
 import { toast } from "sonner";
 import { Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +23,9 @@ const ADMIN_INITIATED_DELETION = "admin_initiated_deletion";
 
 export const LoginPage = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "auth.login" });
+  const { t: tReason } = useTranslation(undefined, {
+    keyPrefix: "auth.account-errors",
+  });
   const { t: tLegal } = useTranslation(undefined, { keyPrefix: "legal" });
   const config = useAuthStore((s) => s.config);
   const login = useAuthStore((s) => s.login);
@@ -60,7 +64,11 @@ export const LoginPage = () => {
     } catch (err) {
       console.error(err);
       const { key, duration } = authErrorToast(err, mode);
-      toast.error(t(key), duration ? { duration } : undefined);
+      const reason = mode === "register" ? accountErrorKey(err) : null;
+      toast.error(
+        reason ? tReason(reason) : t(key),
+        duration ? { duration } : undefined,
+      );
       if (key === "account-pending-deletion") {
         setPendingDeletion(true);
       }

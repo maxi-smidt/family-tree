@@ -114,6 +114,10 @@ class SessionInvalidateData(TypedDict):
     reason: Literal["deactivated", "pending_deletion"]
 
 
+class SessionsEndedData(TypedDict):
+    """Payload for the internal ``sessions.ended`` signal — nothing to tell."""
+
+
 class FriendRequestReceivedData(TypedDict):
     requester_id: str
     requester_username: str
@@ -151,6 +155,7 @@ EventPayload = (
     | BackupCompletedData
     | PurgeRanData
     | SessionInvalidateData
+    | SessionsEndedData
     | FriendRequestReceivedData
     | InvitationReceivedData
     | DocumentTranscriptionFinishedData

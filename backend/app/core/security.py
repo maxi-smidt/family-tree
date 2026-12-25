@@ -24,6 +24,9 @@ _SSE_AUDIENCE = "family-tree-sse"
 _NEIGHBORHOOD_AUDIENCE = "family-tree-neighborhood"
 _SEARCH_AUDIENCE = "family-tree-search"
 
+# The account's ``token_version`` at the time a sign-in token was issued.
+_TOKEN_VERSION_CLAIM = "ver"
+
 
 def _create_token(
     subject: str,
@@ -81,7 +84,9 @@ def run_dummy_verify(password: str) -> None:
     verify_password(password, _DUMMY_HASH)
 
 
-def create_access_token(subject: str, expires_delta: timedelta | None = None) -> str:
+def create_access_token(
+    subject: str, expires_delta: timedelta | None = None, *, token_version: int = 0
+) -> str:
     return _create_token(
         subject,
         audience=_ACCESS_AUDIENCE,
@@ -89,7 +94,14 @@ def create_access_token(subject: str, expires_delta: timedelta | None = None) ->
         expires_delta=(
             expires_delta or timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
         ),
+        extra_claims={_TOKEN_VERSION_CLAIM: token_version},
     )
+
+
+def token_version_of(claims: dict) -> int:
+    """The version a decoded token was issued with (0 for tokens older than the
+    claim)."""
+    return claims.get(_TOKEN_VERSION_CLAIM, 0)
 
 
 def decode_access_token(token: str) -> dict:
@@ -105,19 +117,21 @@ _TOTP_SESSION_MINUTES = 5
 _TOTP_PHASE_CLAIM = "totp_pending"
 
 
-def create_totp_session_token(user_id: str) -> str:
+def create_totp_session_token(user_id: str, *, token_version: int = 0) -> str:
     return _create_token(
         user_id,
         audience=_TOTP_AUDIENCE,
         token_type=_TOTP_PHASE_CLAIM,
         expires_delta=timedelta(minutes=_TOTP_SESSION_MINUTES),
+        extra_claims={_TOKEN_VERSION_CLAIM: token_version},
     )
 
 
-def decode_totp_session_token(token: str) -> str:
-    """Validate a TOTP session token; return the user id or raise InvalidTokenError."""
+def decode_totp_session_token(token: str) -> tuple[str, int]:
+    """Validate a TOTP session token; return (user id, token version) or raise
+    InvalidTokenError."""
     data = _decode_token(token, audience=_TOTP_AUDIENCE, token_type=_TOTP_PHASE_CLAIM)
-    return data["sub"]
+    return data["sub"], token_version_of(data)
 
 
 # ---------------------------------------------------------------------------
@@ -218,18 +232,19 @@ def decode_search_cursor(token: str) -> dict:
 _SSE_TICKET_SECONDS = 60
 
 
-def create_sse_ticket_token(user_id: str) -> str:
+def create_sse_ticket_token(user_id: str, *, token_version: int = 0) -> str:
     return _create_token(
         user_id,
         audience=_SSE_AUDIENCE,
         token_type="sse_ticket",
         expires_delta=timedelta(seconds=_SSE_TICKET_SECONDS),
+        extra_claims={_TOKEN_VERSION_CLAIM: token_version},
     )
 
 
-def decode_sse_ticket_token(token: str) -> str:
+def decode_sse_ticket_token(token: str) -> tuple[str, int]:
     data = _decode_token(token, audience=_SSE_AUDIENCE, token_type="sse_ticket")
-    return data["sub"]
+    return data["sub"], token_version_of(data)
 
 
 # ---------------------------------------------------------------------------

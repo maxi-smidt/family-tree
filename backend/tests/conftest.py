@@ -203,8 +203,12 @@ def make_user(
     return user
 
 
+def token_for(user: User) -> str:
+    return create_access_token(user.id, token_version=user.token_version)
+
+
 def auth(user: User) -> dict[str, str]:
-    return {"Authorization": f"Bearer {create_access_token(user.id)}"}
+    return {"Authorization": f"Bearer {token_for(user)}"}
 
 
 def make_tree(

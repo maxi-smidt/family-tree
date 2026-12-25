@@ -60,7 +60,7 @@ async def callback(request: Request, db: Session = Depends(get_db)):
             subject_label=user.username,
             details={"provider": "authentik"},
         )
-    access = create_access_token(user.id)
+    access = create_access_token(user.id, token_version=user.token_version)
     return RedirectResponse(f"{settings.FRONTEND_URL}/#token={access}")
 
 

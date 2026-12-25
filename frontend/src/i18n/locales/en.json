@@ -435,7 +435,6 @@
     "unknown-event": "Unknown event",
     "unknown-story": "Unknown story",
     "open-hint": "Click to show or hide document details",
-    "open-error": "Could not open the document file.",
     "show-details": "Show details",
     "hide-details": "Hide details",
     "edit": "Edit document",
@@ -459,10 +458,6 @@
     "unknown-person": "Unknown person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Linked workspace navigation",
-      "untitled": "Untitled workspace"
-    },
     "presence": {
       "aria-label_one": "{{count}} person is viewing this workspace",
       "aria-label_other": "{{count}} people are viewing this workspace",
@@ -869,7 +864,6 @@
           "controls": "Document controls",
           "options": "File options",
           "close": "Close",
-          "no-text": "No transcription yet",
           "restore-short": "Restore AI",
           "fullscreen": "Enter fullscreen",
           "exit-fullscreen": "Exit fullscreen",
@@ -882,7 +876,6 @@
           "previous": "Previous page",
           "next": "Next page",
           "page-image": "Original page {{page}}",
-          "zoom": "File zoom",
           "zoom-in": "Zoom in",
           "zoom-out": "Zoom out",
           "fit-width": "Fit to width",
@@ -891,15 +884,10 @@
           "error": "Could not preview this file. You can still read its text or use Open file."
         },
         "text": {
-          "open": "Show the file's text",
-          "open-empty": "Add the file's text",
           "title": "Text of {{name}}",
           "untitled": "file",
-          "description": "This file has no text yet. Its text helps you read it and will make it searchable.",
           "empty": "No text yet.",
-          "hint": "Write what the file says, in its original language. Markdown works, and the Preview tab shows how it looks.",
           "placeholder": "What the file says…",
-          "source-manual": "Written by hand.",
           "source-ai": "Transcribed automatically.",
           "add": "Add text",
           "edit": "Edit text",
@@ -2165,7 +2153,6 @@
       "switch-to-login": "Already have an account? Sign in",
       "login-error": "Incorrect username or password.",
       "register-error": "Could not create account.",
-      "username-taken": "That username is already taken.",
       "rate-limit-error": "Too many attempts. Please wait a moment and try again.",
       "network-error": "Could not reach the server. Please check your connection and try again.",
       "account-pending-deletion": "This account is scheduled for deletion. Contact your administrator if this is a mistake.",
@@ -2182,6 +2169,14 @@
       "welcome": "Welcome back",
       "register-title": "Create your account"
     },
+    "account-errors": {
+      "username-taken": "That username is already taken.",
+      "email-taken": "Another account already uses that email address.",
+      "email-invalid": "That email address isn't valid.",
+      "password-length": "The password needs 8 to 72 characters. Umlauts and emoji count more than once.",
+      "current-password": "The current password is incorrect.",
+      "last-admin": "This is the only active administrator."
+    },
     "change-password": {
       "title": "Change password",
       "description": "Update the password for your account.",
@@ -2190,7 +2185,7 @@
       "confirm": "Confirm new password",
       "cancel": "Cancel",
       "save": "Save",
-      "success": "Password changed.",
+      "success": "Password changed. All other devices have been signed out.",
       "mismatch": "The new passwords do not match.",
       "error": "Could not change password."
     },
@@ -2477,7 +2472,6 @@
       "label-placeholder": "Custom display name",
       "add": "Add type",
       "save-row": "Save",
-      "save-description": "Save description",
       "clear-color": "Clear",
       "clear-pattern": "Clear",
       "clear-width": "Clear",
@@ -2659,7 +2653,6 @@
     "title": "Owner storage",
     "workspace": "Workspace data",
     "media": "Media files",
-    "total": "Total",
     "used-of": "{{used}} / {{quota}}",
     "unlimited": "unlimited",
     "error": "Could not load storage usage.",
@@ -2788,13 +2781,11 @@
       "preview-boundary-count_one": "{{count}} connected person outside the section",
       "preview-boundary-count_other": "{{count}} connected people outside the section",
       "preview-loading": "Loading preview…",
-      "preview-summary": "{{primary}} primary members, {{boundary}} boundary people",
       "preview-overlap": "Connects to \"{{name}}\" ({{count}} shared members)",
       "name-conflict": "A section with this name already exists.",
       "create-error": "The section could not be created.",
       "cancel": "Cancel",
       "create": "Create",
-      "preview-people-count": "{{count}} people total",
       "preview-overlap-read-only": "read-only for you"
     },
     "rename-section": {

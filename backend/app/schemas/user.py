@@ -3,6 +3,8 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 from app.schemas.setting import ImageStorageMode
 
 MIN_PASSWORD_LENGTH = 8
+# bcrypt can't hash more than this.
+MAX_PASSWORD_BYTES = 72
 
 
 def _validate_password(value: str) -> str:
@@ -10,6 +12,8 @@ def _validate_password(value: str) -> str:
         raise ValueError(
             f"Password must be at least {MIN_PASSWORD_LENGTH} characters long"
         )
+    if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+        raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} UTF-8 bytes")
     return value
 
 

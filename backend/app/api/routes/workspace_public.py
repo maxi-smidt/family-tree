@@ -10,6 +10,7 @@ from app.core.rate_limit import (
     public_unlock_aggregate_rate_limiter,
     public_unlock_rate_limiter,
 )
+from app.core.request_ip import client_ip
 from app.core.security import (
     create_public_tree_token,
     hash_password,
@@ -149,10 +150,10 @@ def unlock_public_tree(
     password (when it has one) and narrows every read to that grant's own
     section — see ``app.services.workspaces.visibility``.
     """
-    client_ip = request.client.host if request.client else "unknown"
-    limiter_key = f"{client_ip}:{workspace_id}:{payload.link_id or 'workspace'}"
+    caller_ip = client_ip(request) or "unknown"
+    limiter_key = f"{caller_ip}:{workspace_id}:{payload.link_id or 'workspace'}"
     retry_after = public_unlock_rate_limiter.retry_after(limiter_key)
-    aggregate_retry_after = public_unlock_aggregate_rate_limiter.retry_after(client_ip)
+    aggregate_retry_after = public_unlock_aggregate_rate_limiter.retry_after(caller_ip)
     if retry_after is not None or aggregate_retry_after is not None:
         raise HTTPException(
             status_code=429,
@@ -166,7 +167,7 @@ def unlock_public_tree(
 
     def _record_failure() -> None:
         public_unlock_rate_limiter.record_hit(limiter_key)
-        public_unlock_aggregate_rate_limiter.record_hit(client_ip)
+        public_unlock_aggregate_rate_limiter.record_hit(caller_ip)
 
     tree = db.get(Workspace, workspace_id)
     grant = resolve_public_grant(db, tree, payload.link_id) if tree else None
@@ -182,7 +183,7 @@ def unlock_public_tree(
         _record_failure()
         raise HTTPException(status_code=401, detail="invalid_public_password")
     public_unlock_rate_limiter.reset(limiter_key)
-    public_unlock_aggregate_rate_limiter.reset(client_ip)
+    public_unlock_aggregate_rate_limiter.reset(caller_ip)
     return PublicWorkspaceUnlockResult(
         token=create_public_tree_token(tree.id, grant.access_version, grant.id)
     )

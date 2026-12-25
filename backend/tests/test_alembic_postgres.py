@@ -23,7 +23,7 @@ from sqlalchemy import inspect, text
 
 from app.core.config import settings
 from app.db import init_db
-from app.models import User, Workspace
+from app.models import Workspace
 from tests.postgres import pg_session, requires_postgres
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -55,25 +55,27 @@ def _upgrade(revision: str = "head") -> None:
 
 def _seed_workspace(dbname: str) -> str:
     with pg_session(dbname) as db:
-        user = User(
-            username="owner",
-            email="owner@example.com",
-            hashed_password="x",
-            auth_provider="local",
+        # Plain SQL: the model already has columns this older schema lacks.
+        user_id = "u-owner"
+        db.execute(
+            text(
+                "INSERT INTO users (id, username, email, hashed_password, is_admin, "
+                "is_active, auth_provider, created_at, totp_enabled) VALUES (:u, "
+                "'owner', 'owner@example.com', 'x', false, true, 'local', 'now', false)"
+            ),
+            {"u": user_id},
         )
-        db.add(user)
-        db.flush()
-        db.add(Workspace(name="Family", owner_id=user.id))
+        db.add(Workspace(name="Family", owner_id=user_id))
         db.execute(
             text(
                 "INSERT INTO notifications (id, user_id, type, created_at) VALUES "
                 "('n-report', :u, 'migration_report_ready', 'now'), "
                 "('n-friend', :u, 'friend_request_received', 'now')"
             ),
-            {"u": user.id},
+            {"u": user_id},
         )
         db.commit()
-        return user.id
+        return user_id
 
 
 def _mark_conversion(dbname: str, status: str) -> None:

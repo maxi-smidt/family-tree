@@ -89,7 +89,7 @@ def test_accept_legal_writes_audit_row_and_updates_me(client, db):
         headers={
             **auth(alice),
             "User-Agent": "pytest-agent/1.0",
-            "X-Forwarded-For": "203.0.113.7, 10.0.0.1",
+            "X-Forwarded-For": "10.0.0.1, 203.0.113.7",
         },
     )
     assert res.status_code == 200

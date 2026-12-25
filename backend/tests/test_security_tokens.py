@@ -20,9 +20,9 @@ def test_jwt_purposes_are_not_interchangeable():
     sse = create_sse_ticket_token("user-1")
 
     assert decode_access_token(access)["sub"] == "user-1"
-    assert decode_totp_session_token(totp) == "user-1"
+    assert decode_totp_session_token(totp) == ("user-1", 0)
     assert decode_public_tree_token(public) == ("tree-1", 3, "workspace")
-    assert decode_sse_ticket_token(sse) == "user-1"
+    assert decode_sse_ticket_token(sse) == ("user-1", 0)
 
     for token in (totp, public, sse):
         with pytest.raises(jwt.InvalidTokenError):

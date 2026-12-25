@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, token_version_of
 from app.db.session import get_db
 from app.models import User, Workspace, WorkspaceMembership, WorkspaceSectionGrant
 from app.services.provenance import bind_origin_section, resolve_origin_section
@@ -45,6 +45,10 @@ def get_current_user(
     if user is None or not user.is_active:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive or unknown user"
+        )
+    if token_version_of(payload) != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended"
         )
     # Reject accounts pending deletion. A 401 (rather than 403) lets the existing
     # global handler bounce live sessions back to the login screen, where the
@@ -104,6 +108,8 @@ def get_current_user_optional(
         return None
     user = db.get(User, payload.get("sub"))
     if user is None or not user.is_active or user.deletion_requested_at is not None:
+        return None
+    if token_version_of(payload) != user.token_version:
         return None
     return user
 
