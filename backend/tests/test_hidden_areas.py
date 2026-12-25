@@ -354,15 +354,15 @@ def test_gedcom_leaves_out_hidden_area(client, db, owner, tree, bob, hidden):
     set_grant(db, tree, bob, hidden=[hidden])
     url = f"{API}/workspaces/{tree.id}/export-gedcom"
 
-    # GEDCOM carries documents and notes only; the rest is never written.
-    assert marked_areas(client.get(url, headers=auth(owner)).text) == {
-        "sources",
-        "stories",
-    }
+    # GEDCOM carries documents, notes and events; the rest is never written.
+    written = {"sources", "stories", "events"}
+    assert marked_areas(client.get(url, headers=auth(owner)).text) == written
     res = client.get(url, headers=auth(bob))
     assert res.status_code == 200
-    assert marked_areas(res.text) == {"sources", "stories"} - {hidden}
+    assert marked_areas(res.text) == written - {hidden}
     assert ("1 SOUR @" in res.text) == (hidden != "sources")
+    # The seeded document is also linked to the seeded event.
+    assert ("2 SOUR @" in res.text) == (hidden not in ("sources", "events"))
     assert "10 DEC 1815" in res.text and "London" in res.text
 
     imported = client.post(

@@ -74,6 +74,27 @@ def child_value(record: GedcomRecord, tag: str) -> str | None:
     return None
 
 
+def record_text(record: GedcomRecord) -> str:
+    """The record's value with its CONT/CONC continuation lines joined in."""
+    parts = [record["value"] or ""]
+    for child in record["children"]:
+        if child["tag"] == "CONT":
+            parts.append(child["value"] or "")
+        elif child["tag"] == "CONC":
+            parts[-1] += child["value"] or ""
+    return "\n".join(parts).strip()
+
+
+def note_lines(text: str) -> list[str]:
+    """Split a note into the lines of a NOTE record; never empty."""
+    return text.strip().splitlines() or [""]
+
+
+def single_line(text: str | None) -> str:
+    """*text* as a line value: a stray line break would start a new record."""
+    return " ".join((text or "").split())
+
+
 def all_child_values(record: GedcomRecord, tag: str) -> list[str]:
     """Return all child values matching *tag*."""
     return [c["value"] for c in record.get("children", []) if c["tag"] == tag]

@@ -3,7 +3,7 @@
 Runs the GEDCOM import in a background job (``do_import_gedcom``). Simpler
 than the native bundle import
 (``app.services.interchange.bundles.tree_bundle_import``) — GEDCOM carries
-only members and relations — but shares the same quota-enforcement and
+members, relations and events — but shares the same quota-enforcement and
 rollback contract.
 
 GEDCOM import always creates a new workspace, like the native bundle
@@ -17,9 +17,20 @@ from __future__ import annotations
 
 from uuid import uuid4
 
+from sqlalchemy.orm import Session
+
 from app.db.base import utcnow_iso
 from app.db.session import SessionLocal
-from app.models import Member, Relation, User, Workspace
+from app.models import (
+    ContentScope,
+    ContentType,
+    Event,
+    EventMemberLink,
+    Member,
+    Relation,
+    User,
+    Workspace,
+)
 from app.services.activity.activity import record_activity
 from app.services.event_bus import publish_workspace_event
 from app.services.interchange.bundles.bundle_types import GedcomParseResult
@@ -32,6 +43,36 @@ from app.services.media.storage import delete_workspace_media
 from app.services.system.job_service import ProgressCallback
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.workspace_state import mark_workspace_opened
+
+
+def _insert_events(db: Session, tree: Workspace, parsed: GedcomParseResult) -> None:
+    created_at = utcnow_iso()
+    events = parsed["events"]
+    bulk_insert_chunked(
+        db,
+        Event,
+        [
+            {**event, "workspace_id": tree.id, "created_at": created_at}
+            for event in events
+        ],
+    )
+    # A bulk insert bypasses the listener that records each event's origin
+    # (see app.services.provenance), so write the workspace-wide scopes here.
+    bulk_insert_chunked(
+        db,
+        ContentScope,
+        [
+            {
+                "content_type": str(ContentType.EVENT),
+                "content_id": event["id"],
+                "workspace_id": tree.id,
+                "section_id": None,
+                "created_at": created_at,
+            }
+            for event in events
+        ],
+    )
+    bulk_insert_chunked(db, EventMemberLink, [dict(row) for row in parsed["event_links"]])
 
 
 def do_import_gedcom(
@@ -90,6 +131,9 @@ def do_import_gedcom(
             )
         ]
         bulk_insert_chunked(db, Relation, relation_dicts)
+        progress_cb(80)
+
+        _insert_events(db, tree, parsed)
         progress_cb(90)
 
         enforce_import_quota(db, tree)
