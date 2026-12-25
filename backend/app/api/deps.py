@@ -27,6 +27,7 @@ ACCOUNT_PENDING_DELETION = "account_pending_deletion"
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
+    client_id: str | None = Header(None, alias="X-Client-Id", max_length=64),
 ) -> User:
     if credentials is None:
         raise HTTPException(
@@ -56,6 +57,10 @@ def get_current_user(
     # Workspace-change SSE events use the request-scoped session to identify the
     # editor for live-presence highlighting.
     db.info["workspace_event_actor_id"] = user.id
+    # A browser tab that already applied its own change names itself here, so it
+    # can tell the resulting event from someone else's and skip the reload.
+    if client_id:
+        db.info["workspace_event_client_id"] = client_id
     return user
 
 

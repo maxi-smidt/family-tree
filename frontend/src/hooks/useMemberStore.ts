@@ -20,6 +20,7 @@ import {
 } from "@/types/member";
 import { mapDiseaseFromDB, DiseaseDB, DiseaseInput } from "@/types/disease";
 import { mapMembersFromRows } from "@/utils/memberMapping";
+import { isSameData } from "@/utils/isSameData";
 import { memberToEdit } from "@/utils/memberEdit";
 import { treeProcessorClient } from "@/workers/treeProcessorClient";
 import {
@@ -103,6 +104,36 @@ function capNeighborhoodBuffer(
 // focus change superseded by another before it returns) cannot overwrite the
 // members a later call already committed.
 let memberRefreshVersion = 0;
+
+// Refreshes and saves that are running, and how many ever started.
+let trafficRunning = 0;
+let trafficStarted = 0;
+
+/**
+ * Mark a refresh or save as running until the returned function is called,
+ * which tells whether another one ran at any time in between. If so, the store
+ * may hold data read before this save and needs a refresh.
+ */
+function trackTraffic(): () => boolean {
+  const alreadyRunning = trafficRunning > 0;
+  const started = ++trafficStarted;
+  trafficRunning++;
+  return () => {
+    trafficRunning--;
+    return alreadyRunning || trafficStarted !== started;
+  };
+}
+
+// Changes that reach beyond the saved row: which parent fills which slot
+// depends on the parent's gender, and a moved person may carry a saved view's
+// position.
+const REFRESH_KEYS: (keyof MemberUpdate)[] = [
+  "gender",
+  "paternalParentId",
+  "maternalParentId",
+  "positionX",
+  "positionY",
+];
 
 // New-member creation still has its own relationship setup flow. Existing
 // member edits use the atomic member PATCH endpoint instead.
@@ -325,6 +356,21 @@ async function buildAppMembersOffThread(
   return filterPendingDeletions(mapped, workspaceId);
 }
 
+// Keep the object of everyone a refresh did not change. The canvas and lists
+// re-render a person when their object changes, so this limits a refresh after
+// one edit to the people it touched.
+function keepUnchanged(members: Member[], previous: Member[]): Member[] {
+  const previousById = new Map(previous.map((m) => [m.id, m]));
+  let changed = members.length !== previous.length;
+  const result = members.map((member, index) => {
+    const known = previousById.get(member.id);
+    const kept = known && isSameData(known, member) ? known : member;
+    if (kept !== previous[index]) changed = true;
+    return kept;
+  });
+  return changed ? result : previous;
+}
+
 // List and neighborhood rows omit the detail-only fields. Carry over what was
 // already loaded, so a refresh never turns a person's notes into "no notes".
 // The refreshed detail is still due: `detailLoadedIds` is reset separately.
@@ -332,19 +378,23 @@ function keepLoadedDetail(members: Member[], previous: Member[]): Member[] {
   const detailed = new Map(
     previous.filter((m) => m.hasDetail).map((m) => [m.id, m]),
   );
-  if (detailed.size === 0) return members;
-  return members.map((member) => {
-    const known = detailed.get(member.id);
-    return known
-      ? {
-          ...member,
-          additionalData: known.additionalData,
-          adopted: known.adopted,
-          diseases: known.diseases,
-          hasDetail: true,
-        }
-      : member;
-  });
+  return keepUnchanged(
+    detailed.size === 0
+      ? members
+      : members.map((member) => {
+          const known = detailed.get(member.id);
+          return known
+            ? {
+                ...member,
+                additionalData: known.additionalData,
+                adopted: known.adopted,
+                diseases: known.diseases,
+                hasDetail: true,
+              }
+            : member;
+        }),
+    previous,
+  );
 }
 
 // Apply the row a member update returned. It carries no relations or diseases,
@@ -404,6 +454,10 @@ interface MemberState {
   // intermediate value.
   focusPending: boolean;
   windowedForTreeId: string | null;
+  // The workspace last loaded in full, if it is small enough to be. Refreshing
+  // it skips the size probe: the probe can return most of the tree itself,
+  // only for the full load to fetch it all again.
+  fullyLoadedForTreeId: string | null;
   neighborhoodUp: number;
   neighborhoodDown: number;
   neighborhoodPartners: boolean;
@@ -461,6 +515,7 @@ interface MemberState {
     cursor?: string,
   ) => Promise<WorkspaceSearchResultDB>;
   refreshMembers: (workspaceId?: string) => Promise<void>;
+  _loadMembers: (workspaceId: string | undefined) => Promise<void>;
   setFocusRoot: (rootId: string) => Promise<void>;
   applySavedView: (view: SavedViewDB) => Promise<void>;
   setNeighborhoodDepth: (up: number, down: number) => Promise<void>;
@@ -537,6 +592,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
   focusSectionIds: null,
   focusPending: false,
   windowedForTreeId: null,
+  fullyLoadedForTreeId: null,
   neighborhoodUp: DEFAULT_NEIGHBORHOOD_DEPTH,
   neighborhoodDown: DEFAULT_NEIGHBORHOOD_DEPTH,
   neighborhoodPartners: true,
@@ -659,6 +715,15 @@ export const useMemberStore = create<MemberState>((set, get) => ({
   },
 
   refreshMembers: async (workspaceId = activeTreeId()) => {
+    const finished = trackTraffic();
+    try {
+      await get()._loadMembers(workspaceId);
+    } finally {
+      finished();
+    }
+  },
+
+  _loadMembers: async (workspaceId) => {
     const version = ++memberRefreshVersion;
     const stale = () =>
       !isActiveTree(workspaceId) || version !== memberRefreshVersion;
@@ -742,6 +807,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         branchRootId: null,
         focusSectionIds: null,
         windowedForTreeId: null,
+        fullyLoadedForTreeId: null,
         neighborhoodMemberRows: [],
         neighborhoodRelations: [],
         neighborhoodCursor: null,
@@ -752,49 +818,51 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     // Ask the bounded endpoint first — its total_member_count comes from an
     // indexed count query, not a full scan — so a large workspace is never
     // fetched in full just to discover it is large.
-    try {
-      const nb = await WorkspaceService.getNeighborhood(
-        workspaceId,
-        undefined,
-        neighborhoodUp,
-        neighborhoodDown,
-      );
-      if (stale()) return;
-      if (nb.total_member_count > WINDOWED_MODE_THRESHOLD) {
-        set({
-          windowed: true,
-          windowedForTreeId: workspaceId,
-          members: applyPositionState(
-            filterSavedViewMembers(
-              keepLoadedDetail(
-                buildAppMembers(nb.members, nb.relations, workspaceId),
-                get().members,
+    if (get().fullyLoadedForTreeId !== workspaceId) {
+      try {
+        const nb = await WorkspaceService.getNeighborhood(
+          workspaceId,
+          undefined,
+          neighborhoodUp,
+          neighborhoodDown,
+        );
+        if (stale()) return;
+        if (nb.total_member_count > WINDOWED_MODE_THRESHOLD) {
+          set({
+            windowed: true,
+            windowedForTreeId: workspaceId,
+            members: applyPositionState(
+              filterSavedViewMembers(
+                keepLoadedDetail(
+                  buildAppMembers(nb.members, nb.relations, workspaceId),
+                  get().members,
+                ),
+                get().savedViewFilters,
               ),
-              get().savedViewFilters,
+              get().savedViewPositions.map((p) => ({
+                id: p.node_id,
+                x: p.position_x,
+                y: p.position_y,
+              })),
             ),
-            get().savedViewPositions.map((p) => ({
-              id: p.node_id,
-              x: p.position_x,
-              y: p.position_y,
-            })),
-          ),
-          neighborhoodMemberRows: nb.members,
-          neighborhoodRelations: nb.relations,
-          neighborhoodCursor: nb.next_cursor ?? null,
-          continuations: nb.continuations ?? [],
-          detailLoadedIds: new Set<string>(),
-          detailEpoch: get().detailEpoch + 1,
-          focusRootId: nb.root_id || null,
-          neighborhoodTruncated: nb.truncated,
-          totalMemberCount: nb.total_member_count,
-        });
-        return;
+            neighborhoodMemberRows: nb.members,
+            neighborhoodRelations: nb.relations,
+            neighborhoodCursor: nb.next_cursor ?? null,
+            continuations: nb.continuations ?? [],
+            detailLoadedIds: new Set<string>(),
+            detailEpoch: get().detailEpoch + 1,
+            focusRootId: nb.root_id || null,
+            neighborhoodTruncated: nb.truncated,
+            totalMemberCount: nb.total_member_count,
+          });
+          return;
+        }
+      } catch {
+        // Probe failed — fall through to the full load below, unless a newer
+        // call has already superseded this one (no point starting an
+        // O(workspace) fetch whose result would just be discarded).
+        if (stale()) return;
       }
-    } catch {
-      // Probe failed — fall through to the full load below, unless a newer
-      // call has already superseded this one (no point starting an
-      // O(workspace) fetch whose result would just be discarded).
-      if (stale()) return;
     }
 
     // Small/medium workspace (or the probe above didn't resolve): full load,
@@ -822,7 +890,10 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       workspaceId,
     );
     if (stale()) return;
+    // A tree that grew past the threshold is probed, and windowed, next time.
     set({
+      fullyLoadedForTreeId:
+        memberRows.length <= WINDOWED_MODE_THRESHOLD ? workspaceId : null,
       windowed: false,
       windowedForTreeId: null,
       members: keepLoadedDetail(appMembers, get().members),
@@ -1217,12 +1288,19 @@ export const useMemberStore = create<MemberState>((set, get) => ({
 
     const currentMember = get().members.find((m) => m.id === id);
     const persist = async (update: MemberUpdate) => {
-      const row = await WorkspaceService.updateMember(
-        workspaceId,
-        id,
-        update,
-        ...contentOriginArgs(workspaceId),
-      );
+      const finished = trackTraffic();
+      let row: MemberDB | undefined;
+      let overlapped = true;
+      try {
+        row = await WorkspaceService.updateMember(
+          workspaceId,
+          id,
+          update,
+          ...contentOriginArgs(workspaceId),
+        );
+      } finally {
+        overlapped = finished();
+      }
       const writeKey = pendingDeletionKey(workspaceId, id);
       memberWriteCounts.set(
         writeKey,
@@ -1233,9 +1311,21 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           members: state.members.map((m) =>
             m.id === id ? mergeSavedRow(m, row) : m,
           ),
+          // Loading more of a large tree rebuilds people from these rows.
+          neighborhoodMemberRows: state.neighborhoodMemberRows.map((m) =>
+            m.id === id ? row : m,
+          ),
         }));
       }
-      await get().refreshMembers(workspaceId);
+      // The answer holds everything a plain edit changes. A saved view may
+      // filter by it, though.
+      if (
+        overlapped ||
+        row?.id !== id ||
+        get().activeSavedViewId ||
+        REFRESH_KEYS.some((key) => key in update)
+      )
+        await get().refreshMembers(workspaceId);
       if (isActiveTree(workspaceId)) invalidateDerivedViews();
       return row;
     };
@@ -1307,6 +1397,17 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     const isCurrentView = () =>
       isActiveTree(workspaceId) && get().activeSavedViewId === savedViewId;
     const persist = async (updates: { id: string; x: number; y: number }[]) => {
+      const finished = trackTraffic();
+      let overlapped = true;
+      try {
+        await save(updates);
+      } finally {
+        overlapped = finished();
+      }
+      // A refresh that ran meanwhile may have brought the old positions back.
+      if (overlapped) await get().refreshMembers(workspaceId);
+    };
+    const save = async (updates: { id: string; x: number; y: number }[]) => {
       if (savedViewId) {
         await WorkspaceService.updateSavedViewPositions(
           workspaceId,
