@@ -15,6 +15,23 @@ const LANGUAGE_LOCALES: Record<string, string> = {
   en: "en-US",
 };
 
+// Building an Intl.DateTimeFormat costs far more than using one, and lists and
+// the canvas format hundreds of dates per render, so each one is built once.
+const dateTimeFormats = new Map<string, Intl.DateTimeFormat>();
+
+function dateTimeFormat(
+  locale: string,
+  options: Intl.DateTimeFormatOptions,
+): Intl.DateTimeFormat {
+  const key = `${locale}|${JSON.stringify(options)}`;
+  let format = dateTimeFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, options);
+    dateTimeFormats.set(key, format);
+  }
+  return format;
+}
+
 export type DatePrecision = "day" | "month" | "year" | null;
 
 export function getDatePrecision(
@@ -83,7 +100,7 @@ type DateField = "day" | "month" | "year";
 
 /** Order in which day / month / year appear for the given locale. */
 function getLocaleDateOrder(locale: string): DateField[] {
-  const parts = new Intl.DateTimeFormat(locale, {
+  const parts = dateTimeFormat(locale, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -99,7 +116,7 @@ function getLocaleDateOrder(locale: string): DateField[] {
 
 /** Separator a locale uses between date fields (e.g. "." for de, "/" for en). */
 function getLocaleDateSeparator(locale: string): string {
-  const parts = new Intl.DateTimeFormat(locale, {
+  const parts = dateTimeFormat(locale, {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -233,7 +250,7 @@ export function formatDate(
     if (precision === "month") {
       const [year, month] = dateString.split("-").map(Number);
       const d = new Date(year, month - 1, 1);
-      return new Intl.DateTimeFormat(locale, {
+      return dateTimeFormat(locale, {
         year: "numeric",
         month: "long",
         ...intlOptions,
@@ -244,7 +261,7 @@ export function formatDate(
       const d = new Date(y, mo - 1, day);
       // Human-readable by default ("7 Jun 1926" / "7. Juni 1926"); callers
       // that need a compact numeric form pass their own options.
-      return new Intl.DateTimeFormat(locale, {
+      return dateTimeFormat(locale, {
         day: "numeric",
         month: "short",
         year: "numeric",
@@ -256,7 +273,7 @@ export function formatDate(
   const date = parseDateInput(dateString);
   if (!date) return "";
   const { language, ...intlOptions } = options;
-  return new Intl.DateTimeFormat(resolveDateLocale(language), {
+  return dateTimeFormat(resolveDateLocale(language), {
     day: "numeric",
     month: "short",
     year: "numeric",
