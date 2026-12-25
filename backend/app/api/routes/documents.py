@@ -30,6 +30,7 @@ from app.api.deps import (
     get_writable_workspace,
     require_domain,
 )
+from app.api.downloads import attachment_header
 from app.api.pagination import Pagination, apply_pagination, pagination_params
 from app.core.config import settings
 from app.core.db_timeout import statement_timeout
@@ -354,7 +355,7 @@ def import_matricula_image(
         content=image.content,
         media_type=image.media_type,
         headers={
-            "Content-Disposition": f'attachment; filename="{image.filename}"',
+            "Content-Disposition": attachment_header(image.filename),
             "Cache-Control": "no-store",
         },
     )

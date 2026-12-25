@@ -9,6 +9,7 @@ import { useMemberStore } from "@/hooks/useMemberStore";
 import { formatDate as formatLocaleDate } from "@/utils/dateUtils";
 import type { Member, MemberUpdate, Gender } from "@/types/member";
 import type { ListColumnId } from "./columns";
+import i18n from "@/i18n/i18n";
 
 interface EditableCellProps {
   member: Member;
@@ -136,7 +137,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
       setTextDraft(textOriginal ?? "");
       setDateDraft(dateOriginal);
       setGenderDraft(genderOriginal);
-      toast.error(t("inline-edit.save-error"));
+      toast.error(i18n.t("common.save-error"));
       setEditing(false);
     } finally {
       setSaving(false);

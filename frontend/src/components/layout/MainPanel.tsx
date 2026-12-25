@@ -79,7 +79,6 @@ import { usePresence } from "@/hooks/usePresence";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
 import { requestLocationReplace, useUrlLocation } from "@/hooks/useUrlLocation";
 import { useVisibleViews } from "@/hooks/useVisibleViews";
-import { WorkspaceBreadcrumb } from "@/components/layout/WorkspaceBreadcrumb";
 
 const VIEW_COMPONENTS: Omit<Record<ViewId, React.ReactNode>, "media-view"> = {
   "tree-view": <FlowPanel />,
@@ -188,7 +187,6 @@ export const MainPanel = () => {
   // active view); navigation itself lives in the left sidebar (AppNav).
   return (
     <Tabs value={activeTab} className="h-full flex flex-col gap-0">
-      <WorkspaceBreadcrumb />
       {Object.entries(viewComponents).map(([view, component]) => (
         <TabWrapper key={view} value={view}>
           {component}

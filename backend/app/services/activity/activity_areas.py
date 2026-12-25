@@ -59,6 +59,7 @@ SNAPSHOT_KEY_AREAS: dict[str, str | None] = {
     "member_links": None,
     "relation": None,
     "relations": None,
+    "section_links": None,
     "story": "stories",
     "story_links": "stories",
     "task_links": "tasks",

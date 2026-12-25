@@ -16,6 +16,13 @@ function isProtectedMediaUrl(src: string): boolean {
 // application-lifetime — fine because a logout clears store data anyway.
 const _cache = new Map<string, string>();
 
+const _loading = new Set<Promise<void>>();
+
+/** Resolves once no media is being fetched for the screen anymore. */
+export async function mediaLoaded(): Promise<void> {
+  while (_loading.size > 0) await Promise.all(_loading);
+}
+
 /**
  * Resolves a media URL to one the browser can load without an Authorization
  * header. Non-media URLs (data: URLs, nullish values) are returned unchanged.
@@ -42,7 +49,7 @@ export function useMediaUrl(
 
     let cancelled = false;
     const headers = mediaHeaders();
-    fetch(src, {
+    const loading = fetch(src, {
       headers,
     })
       .then((r) => {
@@ -57,7 +64,9 @@ export function useMediaUrl(
       })
       .catch(() => {
         if (!cancelled) setResolved(null);
-      });
+      })
+      .finally(() => _loading.delete(loading));
+    _loading.add(loading);
 
     return () => {
       cancelled = true;

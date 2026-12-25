@@ -381,8 +381,25 @@ async function refreshAfterOptimisticFailure(
   }
 }
 
+/** A canvas with its own positions: the workspace, or one of its saved views. */
+export interface CanvasLayout {
+  workspaceId: string;
+  savedViewId: string | null;
+}
+
+/** The canvas open right now, or null when no workspace is open. */
+export function currentCanvasLayout(): CanvasLayout | null {
+  const workspaceId = activeTreeId();
+  return workspaceId
+    ? { workspaceId, savedViewId: useMemberStore.getState().activeSavedViewId }
+    : null;
+}
+
 interface MemberState {
   members: Member[];
+  /** The people could not be loaded, so an empty list doesn't mean there are
+   *  none. */
+  loadFailed: boolean;
   /** Members whose details are up to date; reset by every refresh. */
   detailLoadedIds: Set<string>;
   /** Bumped by every refresh, so an open sheet knows to reload its details. */
@@ -497,8 +514,11 @@ interface MemberState {
     updates: { id: string; isCollapsed: boolean }[],
   ) => Promise<void>;
   isLayouting: boolean;
+  /** Save where people stand. `layout` names the canvas they were moved on
+   *  when that may not be the open one anymore. */
   persistPositions: (
     positions: { id: string; x: number; y: number }[],
+    layout?: CanvasLayout,
   ) => Promise<void>;
   updateLayout: () => Promise<void>;
   addRelation: (
@@ -529,6 +549,7 @@ interface MemberState {
 
 export const useMemberStore = create<MemberState>((set, get) => ({
   members: [],
+  loadFailed: false,
   detailLoadedIds: new Set<string>(),
   detailEpoch: 0,
   windowed: false,
@@ -662,6 +683,13 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     const version = ++memberRefreshVersion;
     const stale = () =>
       !isActiveTree(workspaceId) || version !== memberRefreshVersion;
+    // What is on screen stays. Without anything to keep, or when the user
+    // just asked for another part of the tree, that needs saying.
+    const reportFailure = () => {
+      if (stale()) return;
+      if (get().members.length === 0) set({ loadFailed: true });
+      else if (get().focusPending) toast.error(i18n.t("common.load-error"));
+    };
 
     if (!workspaceId) {
       set({
@@ -704,6 +732,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         // over rather than merging, so nodes revoked or moved out of scope
         // since the last fetch don't linger from an earlier merge.
         set({
+          loadFailed: false,
           members: applyPositionState(
             filterSavedViewMembers(
               keepLoadedDetail(
@@ -729,7 +758,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
           totalMemberCount: nb.total_member_count,
         });
       } catch {
-        // Transient error: leave existing members unchanged.
+        reportFailure();
       }
       return;
     }
@@ -764,6 +793,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         set({
           windowed: true,
           windowedForTreeId: workspaceId,
+          loadFailed: false,
           members: applyPositionState(
             filterSavedViewMembers(
               keepLoadedDetail(
@@ -808,6 +838,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       membersResult.status === "rejected" ||
       relationsResult.status === "rejected"
     ) {
+      reportFailure();
       return;
     }
 
@@ -825,6 +856,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
     set({
       windowed: false,
       windowedForTreeId: null,
+      loadFailed: false,
       members: keepLoadedDetail(appMembers, get().members),
       neighborhoodMemberRows: [],
       neighborhoodRelations: [],
@@ -1094,6 +1126,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       neighborhoodDown: DEFAULT_NEIGHBORHOOD_DEPTH,
       neighborhoodPartners: true,
       members: [],
+      loadFailed: false,
       detailLoadedIds: new Set<string>(),
       windowed: false,
       focusRootId: null,
@@ -1299,11 +1332,11 @@ export const useMemberStore = create<MemberState>((set, get) => ({
 
   // Persist node positions (drag / re-layout) in one request and reflect them
   // locally, instead of re-fetching the whole tree — only coordinates changed.
-  persistPositions: async (positions) => {
-    const workspaceId = activeTreeId();
-    if (!workspaceId || positions.length === 0) return;
+  persistPositions: async (positions, layout) => {
+    const target = layout ?? currentCanvasLayout();
+    if (!target || positions.length === 0) return;
 
-    const savedViewId = get().activeSavedViewId;
+    const { workspaceId, savedViewId } = target;
     const isCurrentView = () =>
       isActiveTree(workspaceId) && get().activeSavedViewId === savedViewId;
     const persist = async (updates: { id: string; x: number; y: number }[]) => {
@@ -1336,19 +1369,32 @@ export const useMemberStore = create<MemberState>((set, get) => ({
       }
     };
 
+    // The canvas was left before the save started: there is nothing to show
+    // or undo on the one that is open now.
+    if (!isCurrentView()) {
+      try {
+        await persist(positions);
+      } catch (error) {
+        toast.error(i18n.t("tree-view.persistence.positions-error"));
+        throw error;
+      }
+      return;
+    }
+
     const oldPositions = capturePositions(get().members, positions);
     set({ members: applyPositionState(get().members, positions) });
 
     try {
       await persist(positions);
     } catch (error) {
+      toast.error(i18n.t("tree-view.persistence.positions-error"));
       if (isCurrentView()) {
         set({ members: applyPositionState(get().members, oldPositions) });
-        toast.error(i18n.t("tree-view.persistence.positions-error"));
         await refreshAfterOptimisticFailure(get().refreshMembers, workspaceId);
       }
       throw error;
     }
+    if (!isActiveTree(workspaceId)) return;
 
     get()._pushHistory({
       undo: async () => {
@@ -1359,7 +1405,6 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         } catch (error) {
           if (isCurrentView()) {
             set({ members: applyPositionState(get().members, positions) });
-            toast.error(i18n.t("tree-view.persistence.positions-error"));
             await refreshAfterOptimisticFailure(
               get().refreshMembers,
               workspaceId,
@@ -1376,7 +1421,6 @@ export const useMemberStore = create<MemberState>((set, get) => ({
         } catch (error) {
           if (isCurrentView()) {
             set({ members: applyPositionState(get().members, oldPositions) });
-            toast.error(i18n.t("tree-view.persistence.positions-error"));
             await refreshAfterOptimisticFailure(
               get().refreshMembers,
               workspaceId,

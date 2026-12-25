@@ -9,6 +9,7 @@ import { useContentManager } from "@/hooks/useContentManager";
 import { compareTasks, type ResearchTask } from "@/types/task";
 import { cn } from "@/lib/utils";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
+import { reportSaveError } from "@/lib/saveError";
 
 type Props = {
   member: Member;
@@ -85,7 +86,9 @@ export const MemberTasks = ({ member, canEdit }: Props) => {
                       type="button"
                       aria-label={task.done ? t("mark-open") : t("mark-done")}
                       title={task.done ? t("mark-open") : t("mark-done")}
-                      onClick={() => void setTaskDone(task.id, !task.done)}
+                      onClick={() =>
+                        void reportSaveError(setTaskDone(task.id, !task.done))
+                      }
                     >
                       {icon}
                     </Button>

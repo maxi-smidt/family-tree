@@ -9,12 +9,13 @@ import {
   type Node,
 } from "@xyflow/react";
 import { useFlowInteractions } from "./useFlowInteractions";
+import { useWorkspaceStore } from "./useWorkspaceStore";
 import { Member } from "@/types/member";
 import type { WorkerUnionInfo } from "@/workers/treeProcessor.types";
 
 const removeRelationBidirectional = vi.fn();
 const updateMemberPartial = vi.fn();
-const persistPositions = vi.fn();
+const persistPositions = vi.fn().mockResolvedValue(undefined);
 const historyEntry = { undo: vi.fn(), redo: vi.fn() };
 const runHistoryGroup = vi.fn(async (fn: () => Promise<void>) => {
   await fn();
@@ -27,6 +28,7 @@ const { toastSuccess, toastError } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/hooks/useMemberStore", () => ({
+  currentCanvasLayout: () => ({ workspaceId: "tree-1", savedViewId: null }),
   useMemberStore: () => ({
     removeRelationBidirectional,
     updateMemberPartial,
@@ -484,5 +486,93 @@ describe("useFlowInteractions – onNodesChange", () => {
     expect(setMembersToDelete).toHaveBeenCalledWith([
       expect.objectContaining({ id: "m2" }),
     ]);
+  });
+});
+
+describe("useFlowInteractions – saving", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    persistPositions.mockResolvedValue(undefined);
+  });
+
+  const move = (x: number) =>
+    new NodeChangeset<Node>([
+      { type: "position", id: "m1", position: { x, y: 40 } },
+    ]);
+
+  it("saves a waiting move to its own canvas when the tree is left", () => {
+    const { result, unmount } = setup([makeMember("m1")], [], []);
+    act(() => result.current.onNodesChange(move(20)));
+    expect(persistPositions).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(persistPositions).toHaveBeenCalledExactlyOnceWith(
+      [{ id: "m1", x: 20, y: 40 }],
+      { workspaceId: "tree-1", savedViewId: null },
+    );
+  });
+
+  it("saves a waiting move right away when another tree opens", () => {
+    const { result } = setup([makeMember("m1")], [], []);
+    act(() => result.current.onNodesChange(move(20)));
+
+    act(() =>
+      useWorkspaceStore.setState({
+        selectedTree: { id: "tree-2", name: "Other", role: "owner" },
+      }),
+    );
+
+    expect(persistPositions).toHaveBeenCalledExactlyOnceWith(
+      [{ id: "m1", x: 20, y: 40 }],
+      { workspaceId: "tree-1", savedViewId: null },
+    );
+  });
+
+  it("says so when a new parent link could not be saved", async () => {
+    updateMemberPartial.mockRejectedValueOnce(new Error("offline"));
+    const { result } = setup([makeMember("m1"), makeMember("m2")], [], []);
+
+    await act(async () =>
+      result.current.onConnect({
+        source: "m1",
+        target: "m2",
+        sourceHandle: "bottom",
+        targetHandle: "top",
+      }),
+    );
+
+    expect(toastError).toHaveBeenCalledOnce();
+  });
+
+  it("puts a line back when removing it failed", async () => {
+    updateMemberPartial.mockRejectedValueOnce(new Error("offline"));
+    const child = makeMember("m2", {
+      parents: { paternalParent: "m1", maternalParent: null },
+    });
+    const edge: Edge = { id: "e:m1:m2", source: "m1", target: "m2" };
+    let edges = [edge];
+    const setEdges = vi.fn((update) => {
+      edges = typeof update === "function" ? update(edges) : update;
+    });
+    const { result } = renderHook(() =>
+      useFlowInteractions(
+        [makeMember("m1"), child],
+        [edge],
+        [],
+        noop,
+        setEdges,
+        noop,
+        noop,
+        noop,
+      ),
+    );
+
+    await act(async () =>
+      result.current.onEdgesChange(new EdgeChangeset([remove(edge.id)])),
+    );
+
+    expect(toastError).toHaveBeenCalledOnce();
+    expect(edges).toEqual([edge]);
   });
 });

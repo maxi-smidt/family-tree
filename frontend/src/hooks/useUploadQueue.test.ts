@@ -4,8 +4,10 @@ import { act, renderHook } from "@testing-library/react";
 const addGalleryImage = vi.fn();
 const refreshGalleryImages = vi.fn();
 const refreshStorageUsage = vi.fn();
+const currentTarget = vi.fn();
 
 vi.mock("@/hooks/useGalleryStore", () => ({
+  currentGalleryUploadTarget: () => currentTarget(),
   useGalleryStore: {
     getState: () => ({ addGalleryImage, refreshGalleryImages }),
   },
@@ -20,7 +22,7 @@ vi.mock("@/hooks/invalidateDerivedViews", () => ({
 }));
 
 vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), warning: vi.fn() },
+  toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() },
 }));
 
 vi.mock("react-i18next", async (importOriginal) => ({
@@ -38,6 +40,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.useFakeTimers();
   refreshGalleryImages.mockResolvedValue(undefined);
+  currentTarget.mockReturnValue({ workspaceId: "tree-1", originArgs: [] });
   vi.stubGlobal("URL", {
     createObjectURL: () => "blob:mock",
     revokeObjectURL: vi.fn(),
@@ -94,5 +97,31 @@ describe("useUploadQueue — auto-dismiss", () => {
 
     expect(result.current.items).toHaveLength(1);
     expect(result.current.items[0].status).toBe("failed");
+  });
+});
+
+describe("useUploadQueue — switching trees", () => {
+  it("keeps sending the photos to the tree they were added in", async () => {
+    addGalleryImage.mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 500)),
+    );
+    const { result } = renderHook(() => useUploadQueue());
+
+    await act(async () => {
+      result.current.enqueue(
+        ["a", "b", "c", "d"].map((name) => imageFile(`${name}.png`)),
+      );
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(addGalleryImage).toHaveBeenCalledTimes(3);
+
+    currentTarget.mockReturnValue({ workspaceId: "tree-2", originArgs: [] });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+
+    expect(addGalleryImage).toHaveBeenCalledTimes(4);
+    for (const [, options] of addGalleryImage.mock.calls)
+      expect(options.target.workspaceId).toBe("tree-1");
   });
 });

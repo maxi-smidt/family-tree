@@ -459,10 +459,6 @@
     "unknown-person": "Unknown person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Linked workspace navigation",
-      "untitled": "Untitled workspace"
-    },
     "presence": {
       "aria-label_one": "{{count}} person is viewing this workspace",
       "aria-label_other": "{{count}} people are viewing this workspace",
@@ -613,7 +609,6 @@
       "inline-edit": {
         "toggle": "Edit in table",
         "toggle-on-hint": "Click a cell to edit. Enter saves, Esc cancels.",
-        "save-error": "Could not save the change. Please try again.",
         "saving": "Saving",
         "gender-aria": "Select gender"
       },
@@ -892,14 +887,12 @@
         },
         "text": {
           "open": "Show the file's text",
-          "open-empty": "Add the file's text",
           "title": "Text of {{name}}",
           "untitled": "file",
           "description": "This file has no text yet. Its text helps you read it and will make it searchable.",
           "empty": "No text yet.",
           "hint": "Write what the file says, in its original language. Markdown works, and the Preview tab shows how it looks.",
           "placeholder": "What the file says…",
-          "source-manual": "Written by hand.",
           "source-ai": "Transcribed automatically.",
           "add": "Add text",
           "edit": "Edit text",
@@ -1345,6 +1338,7 @@
       "connection-path-partial": "Some selected members are not connected.",
       "enable-selection-mode": "Select multiple",
       "export-image": "Export tree as image",
+      "export-image-error": "Could not export the image.",
       "toolbar": "Canvas tools",
       "view": "View",
       "show": "Show on the tree",
@@ -1362,9 +1356,6 @@
       "title": "Start your family tree",
       "description": "Add the first person to get started.",
       "cta": "Add first person"
-    },
-    "windowed": {
-      "banner": "Showing {{count}} of {{total}} members in neighborhood"
     },
     "continuation": {
       "continue-into": "Continue into \"{{name}}\" · {{count}} people",
@@ -1540,8 +1531,6 @@
     "filter-all-types": "All types",
     "filter-clear": "Clear filters",
     "filter-no-matches": "No activity matches these filters.",
-    "error": "Could not load activity.",
-    "retry": "Retry",
     "navigate-hint": "Go to item",
     "diff-changed": "Changed:",
     "diff-arrow": "→",
@@ -2071,6 +2060,20 @@
     "rename-cancel": "Cancel rename"
   },
   "common": {
+    "save-error": "Could not save the change. Please try again.",
+    "load-error": "Could not load this.",
+    "partial-tree": "Showing {{count}} of {{total}} people",
+    "multi-select": {
+      "keys": "Arrow keys to move, Enter to select, Escape to close.",
+      "selected": "{{count}} selected",
+      "results": "{{count}} found",
+      "remove": "Remove {{name}}",
+      "search": "Search…",
+      "clear": "Clear",
+      "close": "Close",
+      "select-all": "Select all"
+    },
+    "retry": "Try again",
     "english": "English",
     "german": "German",
     "theme-toggle": {
@@ -2788,13 +2791,11 @@
       "preview-boundary-count_one": "{{count}} connected person outside the section",
       "preview-boundary-count_other": "{{count}} connected people outside the section",
       "preview-loading": "Loading preview…",
-      "preview-summary": "{{primary}} primary members, {{boundary}} boundary people",
       "preview-overlap": "Connects to \"{{name}}\" ({{count}} shared members)",
       "name-conflict": "A section with this name already exists.",
       "create-error": "The section could not be created.",
       "cancel": "Cancel",
       "create": "Create",
-      "preview-people-count": "{{count}} people total",
       "preview-overlap-read-only": "read-only for you"
     },
     "rename-section": {

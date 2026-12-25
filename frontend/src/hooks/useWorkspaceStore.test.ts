@@ -607,6 +607,8 @@ describe("useWorkspaceStore — loadTrees", () => {
     // Server returns a list that no longer includes tree-a
     vi.mocked(api.get).mockImplementation((path: string) => {
       if (path === "/workspaces") return Promise.resolve([TREE_B]);
+      if (path === `/workspaces/${TREE_A.id}`)
+        return Promise.reject(new ApiError(403, "Forbidden"));
       if (path === `/workspaces/${TREE_B.id}`) return Promise.resolve(TREE_B);
       if (path.includes("/metadata")) return Promise.resolve({});
       return Promise.resolve([]);
@@ -627,12 +629,43 @@ describe("useWorkspaceStore — loadTrees", () => {
       workspaces: [TREE_A],
     });
 
-    vi.mocked(api.get).mockResolvedValueOnce([]);
+    vi.mocked(api.get)
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce(new ApiError(404, "Not Found"));
 
     await useWorkspaceStore.getState().loadTrees();
 
     expect(useWorkspaceStore.getState().selectedTree).toBeUndefined();
     expect(useWorkspaceStore.getState().isReady).toBe(false);
+  });
+
+  it("keeps a tree opened through a public link, which is never in the list", async () => {
+    useWorkspaceStore.setState({
+      selectedTree: TREE_A,
+      isReady: true,
+      workspaces: [TREE_A, TREE_B],
+    });
+    vi.mocked(api.get)
+      .mockResolvedValueOnce([TREE_B])
+      .mockResolvedValueOnce(TREE_A);
+
+    await useWorkspaceStore.getState().loadTrees();
+
+    expect(api.get).toHaveBeenLastCalledWith(`/workspaces/${TREE_A.id}`);
+    expect(useWorkspaceStore.getState().selectedTree).toEqual(TREE_A);
+    expect(useWorkspaceStore.getState().workspaces).toEqual([TREE_A, TREE_B]);
+    expect(useWorkspaceStore.getState().isReady).toBe(true);
+  });
+
+  it("keeps the selected tree when asking for it fails for the moment", async () => {
+    useWorkspaceStore.setState({ selectedTree: TREE_A, isReady: true });
+    vi.mocked(api.get)
+      .mockResolvedValueOnce([TREE_B])
+      .mockRejectedValueOnce(new ApiError(429, "Too many requests"));
+
+    await useWorkspaceStore.getState().loadTrees();
+
+    expect(useWorkspaceStore.getState().selectedTree).toEqual(TREE_A);
   });
 
   it("keeps the selected tree when it is still in the returned list", async () => {

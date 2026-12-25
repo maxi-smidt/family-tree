@@ -34,6 +34,22 @@ export interface AddGalleryImageOptions {
    * invalidateActivityView. Useful for bulk uploads that batch the refresh at
    * the end. Default (undefined / true) keeps current single-upload behaviour. */
   refresh?: boolean;
+  /** Where the image belongs, when that was settled before the upload starts.
+   *  Default: the workspace and section open right now. */
+  target?: GalleryUploadTarget;
+}
+
+export interface GalleryUploadTarget {
+  workspaceId: string;
+  originArgs: [] | [string];
+}
+
+/** The workspace and section open right now, or null when none is open. */
+export function currentGalleryUploadTarget(): GalleryUploadTarget | null {
+  const workspaceId = activeTreeId();
+  return workspaceId
+    ? { workspaceId, originArgs: contentOriginArgs(workspaceId) }
+    : null;
 }
 
 /** The raw picked file plus metadata for a new gallery image. The file is
@@ -141,8 +157,9 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
     image: NewGalleryImage,
     opts?: AddGalleryImageOptions,
   ) => {
-    const workspaceId = activeTreeId();
-    if (!workspaceId) return undefined;
+    const target = opts?.target ?? currentGalleryUploadTarget();
+    if (!target) return undefined;
+    const { workspaceId, originArgs } = target;
 
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -158,7 +175,7 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
         memberIds: image.linkedMemberIds ?? [],
       },
       now,
-      ...contentOriginArgs(workspaceId),
+      ...originArgs,
     );
 
     if (opts?.refresh !== false) {

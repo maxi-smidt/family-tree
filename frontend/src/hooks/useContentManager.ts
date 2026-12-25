@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { reportSaveError } from "@/lib/saveError";
 
 export interface ContentItem {
   id: string;
@@ -24,8 +25,8 @@ export function useContentManager<T extends ContentItem>(
 
   const handleDelete = async () => {
     if (itemToDelete) {
-      await removeItem(itemToDelete.id);
-      setItemToDelete(null);
+      if (await reportSaveError(removeItem(itemToDelete.id)))
+        setItemToDelete(null);
     }
   };
 

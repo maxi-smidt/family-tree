@@ -137,6 +137,54 @@ describe("realtime", () => {
     stopRealtime();
   });
 
+  it("loads again what may have changed while the connection was down", async () => {
+    const { useWorkspaceStore } = await import("@/hooks/useWorkspaceStore");
+    const loadTrees = useWorkspaceStore.getState().loadTrees;
+    const { startRealtime, stopRealtime } = await import("./realtime");
+    startRealtime();
+    const first = await waitForEventSource();
+    first.onopen?.();
+    expect(loadTrees).not.toHaveBeenCalled();
+
+    vi.useFakeTimers();
+    try {
+      first.onerror?.();
+      await vi.advanceTimersByTimeAsync(1000);
+    } finally {
+      vi.useRealTimers();
+    }
+    const second = FakeEventSource.instance!;
+    expect(second).not.toBe(first);
+    second.onopen?.();
+
+    expect(loadTrees).toHaveBeenCalledOnce();
+    stopRealtime();
+  });
+
+  it("replaces a connection that went silent, but not one that is only quiet", async () => {
+    vi.useFakeTimers();
+    try {
+      const { startRealtime, stopRealtime } = await import("./realtime");
+      startRealtime();
+      await vi.advanceTimersByTimeAsync(0);
+      const first = FakeEventSource.instance!;
+      first.onopen?.();
+
+      for (let i = 0; i < 5; i++) {
+        await vi.advanceTimersByTimeAsync(25_000);
+        first.dispatch("ping", {});
+      }
+      expect(first.closed).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(first.closed).toBe(true);
+      expect(FakeEventSource.instance).not.toBe(first);
+      stopRealtime();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("dispatching workspace.ownership_changed triggers loadTrees", async () => {
     const { useWorkspaceStore } = await import("@/hooks/useWorkspaceStore");
     const loadTrees = useWorkspaceStore.getState().loadTrees;
