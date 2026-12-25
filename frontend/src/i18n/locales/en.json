@@ -458,10 +458,6 @@
     "unknown-person": "Unknown person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Linked workspace navigation",
-      "untitled": "Untitled workspace"
-    },
     "presence": {
       "aria-label_one": "{{count}} person is viewing this workspace",
       "aria-label_other": "{{count}} people are viewing this workspace",
@@ -2476,7 +2472,6 @@
       "label-placeholder": "Custom display name",
       "add": "Add type",
       "save-row": "Save",
-      "save-description": "Save description",
       "clear-color": "Clear",
       "clear-pattern": "Clear",
       "clear-width": "Clear",

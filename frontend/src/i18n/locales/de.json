@@ -458,10 +458,6 @@
     "unknown-person": "Unbekannte Person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Navigation verknüpfter Arbeitsbereiche",
-      "untitled": "Unbenannter Arbeitsbereich"
-    },
     "presence": {
       "aria-label_one": "{{count}} Person betrachtet diesen Arbeitsbereich",
       "aria-label_other": "{{count}} Personen betrachten diesen Arbeitsbereich",
@@ -2451,7 +2447,6 @@
       "label-placeholder": "Benutzerdefinierter Anzeigename",
       "add": "Typ hinzufügen",
       "save-row": "Speichern",
-      "save-description": "Beschreibung speichern",
       "clear-color": "Zurücksetzen",
       "clear-pattern": "Zurücksetzen",
       "clear-width": "Zurücksetzen",
