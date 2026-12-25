@@ -771,6 +771,24 @@ describe("useMemberStore — updateMemberPartial", () => {
     expect(useMemberStore.getState().undoStack).toHaveLength(1);
   });
 
+  it("undoing a new portrait takes it away again", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+    vi.mocked(WorkspaceService.updateMember).mockResolvedValue(undefined);
+
+    await useMemberStore
+      .getState()
+      .updateMemberPartial("m1", { imageData: "data:image/png;base64,AA==" });
+    await useMemberStore.getState().undo();
+
+    expect(WorkspaceService.updateMember).toHaveBeenLastCalledWith(
+      TREE_ID,
+      "m1",
+      { imageData: null },
+    );
+  });
+
   it("sends a birth-date change through the atomic member update", async () => {
     selectTree();
     mockServiceWithMember();

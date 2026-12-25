@@ -6,6 +6,7 @@ import { useSavedViewStore } from "@/hooks/useSavedViewStore";
 import { useWorkspaceNavStore } from "@/hooks/useWorkspaceNavStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useEventStore } from "@/hooks/useEventStore";
 import { createMember, type Member } from "@/types/member";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
@@ -124,12 +125,42 @@ describe("GlobalSearch", () => {
       searchOtherTrees: vi.fn().mockResolvedValue([]),
       focusSection: vi.fn().mockResolvedValue(undefined),
     });
+    useEventStore.setState({ events: [], initialized: true });
     useWorkspaceNavStore.getState().clear();
     useNavigationStore.setState({ pendingView: null });
     useDocumentStore.setState({
       focus: null,
       searchDocuments: vi.fn().mockResolvedValue(null),
     });
+  });
+
+  it("finds events no other view has loaded yet", async () => {
+    const refreshEvents = vi.fn().mockImplementation(async () =>
+      useEventStore.setState({
+        initialized: true,
+        events: [
+          {
+            id: "e1",
+            eventType: "marriage",
+            date: "1950",
+            location: "Graz",
+            description: null,
+            memberIds: [],
+          } as never,
+        ],
+      }),
+    );
+    useEventStore.setState({ initialized: false, refreshEvents });
+    render(<GlobalSearch />);
+    expect(refreshEvents).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button"));
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: "graz" },
+    });
+
+    expect(await screen.findByText(/marriage/i)).toBeInTheDocument();
+    expect(refreshEvents).toHaveBeenCalledWith("ws-1");
   });
 
   it("searches document texts and opens the matching file", async () => {
