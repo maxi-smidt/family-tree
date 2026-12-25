@@ -40,7 +40,7 @@ export const useMemberLocator = (
       const centerX = (node?.position.x ?? member.position.x) + width / 2;
       const centerY = (node?.position.y ?? member.position.y) + height / 2;
 
-      rfInstance?.setCenter(centerX, centerY, {
+      void rfInstance?.setCenter(centerX, centerY, {
         zoom: Math.max(rfInstance.getZoom(), 1.2),
         duration: 800,
       });

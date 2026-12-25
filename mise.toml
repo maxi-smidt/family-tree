@@ -49,6 +49,8 @@ run = [
   "npx vitest run",
   "npm run check-i18n",
   "npm run check-no-any",
+  "npm run lint",
+  "npm run check-transport-boundary",
 ]
 
 [tasks."check:backend"]

@@ -289,7 +289,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     );
 
     await get().refreshDocuments(workspaceId);
-    if (touchesMedia(fileOps)) useStorageStore.getState().refreshStorageUsage();
+    if (touchesMedia(fileOps))
+      void useStorageStore.getState().refreshStorageUsage();
     invalidateActivityView();
     return mapDocumentFromDB(row);
   },
@@ -325,7 +326,8 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
     );
 
     await get().refreshDocuments(workspaceId);
-    if (touchesMedia(fileOps)) useStorageStore.getState().refreshStorageUsage();
+    if (touchesMedia(fileOps))
+      void useStorageStore.getState().refreshStorageUsage();
     invalidateActivityView();
   },
 
@@ -335,7 +337,7 @@ export const useDocumentStore = create<DocumentState>((set, get) => ({
 
     await WorkspaceService.removeDocument(workspaceId, id);
     await get().refreshDocuments(workspaceId);
-    useStorageStore.getState().refreshStorageUsage();
+    void useStorageStore.getState().refreshStorageUsage();
     invalidateActivityView();
   },
 

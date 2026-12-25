@@ -41,42 +41,6 @@ export const FamilyNodeContent = ({ member, onOpen }: Props) => {
     </span>
   );
 
-  const sources =
-    member.isMerged &&
-    member.sourceWorkspaceNames &&
-    member.sourceWorkspaceNames.length > 0
-      ? member.sourceWorkspaceNames
-      : member.sourceWorkspaceName
-        ? [member.sourceWorkspaceName]
-        : [];
-
-  const sourceBadges = sources.length > 0 && (
-    <div className="mt-0.5 flex min-w-0 flex-nowrap gap-1">
-      {sources.slice(0, 2).map((tn) => (
-        <span
-          key={tn}
-          title={tn}
-          className={cn(
-            "inline-flex min-w-0 items-center rounded-full border px-1.5 text-[10.5px] leading-4",
-            member.isMerged
-              ? "border-primary/20 bg-primary-soft text-primary"
-              : "bg-muted text-muted-foreground",
-          )}
-        >
-          <span className="truncate">{tn}</span>
-        </span>
-      ))}
-      {sources.length > 2 && (
-        <span
-          title={sources.join(", ")}
-          className="inline-flex shrink-0 items-center rounded-full border border-primary/20 bg-primary-soft px-1.5 text-[10.5px] leading-4 text-primary"
-        >
-          +{sources.length - 2}
-        </span>
-      )}
-    </div>
-  );
-
   return (
     <div className="flex w-full min-w-0 items-center gap-3">
       <MemberAvatar member={member} size="md" />
@@ -88,7 +52,6 @@ export const FamilyNodeContent = ({ member, onOpen }: Props) => {
         >
           {formatLifeDates(member.date)}
         </div>
-        {sourceBadges}
       </div>
     </div>
   );

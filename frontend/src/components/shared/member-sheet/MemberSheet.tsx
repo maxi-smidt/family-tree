@@ -7,7 +7,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Member } from "@/types/member";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { PersonToolbar } from "./PersonHeader";
 import { PersonProfile } from "./PersonProfile";
 import { ADD_ANOTHER, EditMode, SaveStatus, SUBMIT_INTENT } from "./EditMode";
@@ -146,17 +146,20 @@ export const MemberSheet = ({
     isOpen && !!member && !isNewMember,
   );
 
-  const focusFirstName = () =>
-    requestAnimationFrame(() =>
-      document.getElementById(`${editFormId}-firstName`)?.focus(),
-    );
+  const focusFirstName = useCallback(
+    () =>
+      requestAnimationFrame(() =>
+        document.getElementById(`${editFormId}-firstName`)?.focus(),
+      ),
+    [editFormId],
+  );
   // Opened for editing while the form was still loading.
   const [focusFormWhenLoaded, setFocusFormWhenLoaded] = useState(false);
   useEffect(() => {
     if (detail.status === "loading" || !focusFormWhenLoaded) return;
     setFocusFormWhenLoaded(false);
     focusFirstName();
-  }, [detail.status, focusFormWhenLoaded]);
+  }, [detail.status, focusFormWhenLoaded, focusFirstName]);
   // What had the focus before, usually the person that was clicked.
   const openedFromRef = useRef<Element | null>(null);
 

@@ -619,6 +619,8 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   useEffect(() => {
     if (!isReady) return;
     initializeFlow();
+    // Only new people rebuild the canvas; initializeFlow is new every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members, isReady]);
 
   // Re-center when the focus root changes in windowed mode, and once when
@@ -660,6 +662,8 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       previousFocusRef.current = focusKey;
     });
     return () => cancelAnimationFrame(frame);
+    // canvasShowsMembers only reads members and nodePositions.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     focusKey,
     focusPending,
@@ -721,7 +725,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   const rearrangeNodes = () => {
     debouncedSave.cancel();
     pendingUpdates.current = {};
-    updateLayout().then(() => {
+    void updateLayout().then(() => {
       if (rfInstance) fitViewToAllNodes(rfInstance);
     });
   };

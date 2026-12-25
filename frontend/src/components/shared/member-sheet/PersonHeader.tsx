@@ -276,11 +276,6 @@ export function PersonIdentity({
   const { t } = useTranslation(undefined, { keyPrefix: "sheet.member-sheet" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const life = useMemberLife(member);
-  const sources = member.sourceWorkspaceNames?.length
-    ? member.sourceWorkspaceNames
-    : member.sourceWorkspaceName
-      ? [member.sourceWorkspaceName]
-      : [];
   const line = [life.dates, life.age].filter(Boolean).join(" · ");
 
   return (
@@ -326,11 +321,6 @@ export function PersonIdentity({
               {tCommon(`gender.${member.gender}`)}
             </span>
           )}
-          {sources.map((name) => (
-            <Badge key={name} variant="outline" className="max-w-40">
-              <span className="truncate">{name}</span>
-            </Badge>
-          ))}
         </div>
       </div>
     </div>

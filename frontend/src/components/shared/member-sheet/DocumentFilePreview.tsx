@@ -53,7 +53,7 @@ export function DocumentFilePreview({
       viewport.current.scrollLeft = 0;
       viewport.current.scrollTop = 0;
     }
-  }, [page]);
+  }, [page, viewport]);
 
   return (
     <div ref={preview} className="relative flex min-h-0 flex-1 flex-col">

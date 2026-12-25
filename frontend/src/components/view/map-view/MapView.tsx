@@ -93,7 +93,11 @@ L.Icon.Default.mergeOptions({
 });
 
 type LocationType =
-  "event" | "birthplace" | "hometown" | "cemetery" | "places-lived";
+  | "event"
+  | "birthplace"
+  | "hometown"
+  | "cemetery"
+  | "places-lived";
 
 const LOCATION_COLORS: Record<LocationType, string> = {
   event: "var(--color-map-event)",
@@ -991,7 +995,7 @@ export const MapView = () => {
   }, [members, events, visibleLocationTypeSet, birthplacesNeeded]);
 
   useEffect(() => {
-    if (allLocations.length > 0) resolveLocations(allLocations);
+    if (allLocations.length > 0) void resolveLocations(allLocations);
   }, [allLocations, resolveLocations]);
 
   const filteredMembers = useMemo(

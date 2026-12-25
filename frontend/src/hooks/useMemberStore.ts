@@ -1242,7 +1242,7 @@ export const useMemberStore = create<MemberState>((set, get) => ({
 
     const row = await persist(changes);
     if ("imageData" in changes && isActiveTree(workspaceId))
-      useStorageStore.getState().refreshStorageUsage();
+      void useStorageStore.getState().refreshStorageUsage();
 
     if (!currentMember) return row;
 

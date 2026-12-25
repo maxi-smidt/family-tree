@@ -80,13 +80,6 @@ export interface Member {
    * values.
    */
   hasDetail?: boolean;
-  // Only set for members loaded from a virtual view.
-  sourceWorkspaceId?: string;
-  sourceWorkspaceName?: string;
-  sourceWorkspaceIds?: string[];
-  sourceWorkspaceNames?: string[];
-  mergedFromIds?: string[];
-  isMerged?: boolean;
   onEdit?: () => void;
   onView?: () => void;
   onAddRelative?: (kind: RelativeKind) => void;
@@ -142,13 +135,6 @@ export interface MemberDB {
   isCollapsed: number;
   positionX: number;
   positionY: number;
-  // Only present for members returned by virtual view endpoints.
-  sourceWorkspaceId?: string;
-  sourceWorkspaceName?: string;
-  sourceWorkspaceIds?: string[];
-  sourceWorkspaceNames?: string[];
-  mergedFromIds?: string[];
-  isMerged?: boolean;
 }
 
 /** A lightweight member hit returned by the authenticated cross-tree search. */
@@ -261,12 +247,6 @@ export function mapMemberFromDB(
       relationType: r.relation_type as RelationType,
     })),
     diseases: diseases,
-    sourceWorkspaceId: row.sourceWorkspaceId,
-    sourceWorkspaceName: row.sourceWorkspaceName,
-    sourceWorkspaceIds: row.sourceWorkspaceIds,
-    sourceWorkspaceNames: row.sourceWorkspaceNames,
-    mergedFromIds: row.mergedFromIds,
-    isMerged: row.isMerged,
   };
 }
 
