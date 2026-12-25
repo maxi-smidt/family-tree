@@ -1,4 +1,4 @@
-"""Best-effort client IP resolution behind the bundled nginx reverse proxy.
+"""Client IP resolution behind the bundled nginx reverse proxy.
 
 ``Request.client.host`` is the proxy's own bridge address for every request
 in the supported Docker deployment (nginx -> backend), so anything that keys
@@ -8,16 +8,21 @@ nginx forwards instead. See ``frontend/nginx.conf`` for the headers it sets.
 
 from fastapi import Request
 
+from app.core.config import settings
+
 
 def client_ip(request: Request) -> str | None:
-    """Preferring ``X-Forwarded-For``'s first hop, then ``X-Real-IP``, then
-    the raw socket peer (direct, non-proxied deployments)."""
+    """The address our outermost trusted proxy saw the request come from.
+
+    Every proxy appends the peer it saw to ``X-Forwarded-For``, so only the
+    last ``TRUSTED_PROXY_HOPS`` entries were written by our own proxies.
+    Anything further left is whatever the caller sent and is ignored.
+    """
+    hops = settings.TRUSTED_PROXY_HOPS
     forwarded_for = request.headers.get("x-forwarded-for")
-    if forwarded_for:
-        first_hop = forwarded_for.split(",")[0].strip()
-        if first_hop:
-            return first_hop
-    real_ip = request.headers.get("x-real-ip")
-    if real_ip:
-        return real_ip.strip()
+    if hops > 0 and forwarded_for:
+        entries = [entry.strip() for entry in forwarded_for.split(",")]
+        address = entries[-min(hops, len(entries))]
+        if address:
+            return address
     return request.client.host if request.client else None

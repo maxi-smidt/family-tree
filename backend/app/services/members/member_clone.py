@@ -141,5 +141,3 @@ def apply_field_choices(
                 if p not in seen:
                     seen.append(p)
             setattr(clone, field, separator.join(seen) if seen else None)
-
-

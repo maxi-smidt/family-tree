@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import ACCOUNT_PENDING_DELETION, get_current_user
 from app.core.config import settings
 from app.core.rate_limit import login_rate_limiter
+from app.core.request_ip import client_ip
 from app.core.schema_epoch import SCHEMA_EPOCH
 from app.core.security import (
     consume_recovery_code,
@@ -53,6 +54,11 @@ from app.services.media.storage import (
     profile_image_path,
     store_profile_image_upload,
 )
+from app.services.system.accounts import (
+    email_taken,
+    end_sessions,
+    is_last_active_admin,
+)
 from app.services.system.admin_audit import record_admin_audit
 from app.services.system.settings_service import (
     effective_storage_mode,
@@ -64,6 +70,10 @@ from app.services.system.user_deletion import schedule_deletion
 from app.services.unit_of_work import UnitOfWork
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+def _access_token(user: User) -> str:
+    return create_access_token(user.id, token_version=user.token_version)
 
 
 def _current_user_out(db: Session, user: User) -> CurrentUserOut:
@@ -105,8 +115,7 @@ def auth_config(db: Session = Depends(get_db)):
 
 @router.post("/login", response_model=LoginResponse)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    client_ip = request.client.host if request.client else "unknown"
-    rate_key = f"{client_ip}:{payload.username.lower()}"
+    rate_key = f"{client_ip(request) or 'unknown'}:{payload.username.lower()}"
     retry_after = login_rate_limiter.retry_after(rate_key)
     if retry_after is not None:
         raise HTTPException(
@@ -131,7 +140,9 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
     login_rate_limiter.reset(rate_key)
 
     if user.totp_enabled:
-        session_token = create_totp_session_token(user.id)
+        session_token = create_totp_session_token(
+            user.id, token_version=user.token_version
+        )
         return LoginResponse(totp_required=True, totp_session_token=session_token)
 
     with UnitOfWork(db):
@@ -143,7 +154,7 @@ def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)
             subject_id=user.id,
             subject_label=user.username,
         )
-    token = create_access_token(user.id)
+    token = _access_token(user)
     return LoginResponse(access_token=token, user=_current_user_out(db, user))
 
 
@@ -155,22 +166,26 @@ def verify_totp(
     import jwt as pyjwt
 
     try:
-        user_id = decode_totp_session_token(payload.session_token)
+        user_id, token_version = decode_totp_session_token(payload.session_token)
     except pyjwt.InvalidTokenError as exc:
         raise HTTPException(
             status_code=401, detail="Invalid or expired session token"
         ) from exc
 
     user = db.get(User, user_id)
-    if user is None or not user.totp_enabled or user.totp_secret is None:
+    if (
+        user is None
+        or not user.totp_enabled
+        or user.totp_secret is None
+        or token_version != user.token_version
+    ):
         raise HTTPException(status_code=401, detail="Invalid session")
     if not user.is_active:
         raise HTTPException(status_code=403, detail="Account disabled")
     if user.deletion_requested_at is not None:
         raise HTTPException(status_code=403, detail=ACCOUNT_PENDING_DELETION)
 
-    client_ip = request.client.host if request.client else "unknown"
-    rate_key = f"{client_ip}:{user.username.lower()}:totp"
+    rate_key = f"{client_ip(request) or 'unknown'}:{user.username.lower()}:totp"
     retry_after = login_rate_limiter.retry_after(rate_key)
     if retry_after is not None:
         raise HTTPException(
@@ -201,7 +216,7 @@ def verify_totp(
             subject_label=user.username,
             details={"two_factor": True},
         )
-    token = create_access_token(user.id)
+    token = _access_token(user)
     return Token(access_token=token, user=_current_user_out(db, user))
 
 
@@ -216,6 +231,8 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
     exists = db.scalar(select(User).where(User.username == payload.username))
     if exists:
         raise HTTPException(status_code=409, detail="Username already taken")
+    if email_taken(db, payload.email):
+        raise HTTPException(status_code=409, detail="Email already in use")
 
     # The very first registered account becomes an admin.
     is_first = db.scalar(select(func.count()).select_from(User)) == 0
@@ -240,7 +257,7 @@ def register(payload: UserCreate, db: Session = Depends(get_db)):
             details={"self_registration": True, "is_admin": is_first},
         )
     db.refresh(user)
-    token = create_access_token(user.id)
+    token = _access_token(user)
     return Token(access_token=token, user=_current_user_out(db, user))
 
 
@@ -254,7 +271,7 @@ def refresh_access_token(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
 ):
     """Issue a new access token while the current session is still valid."""
-    token = create_access_token(user.id)
+    token = _access_token(user)
     return Token(access_token=token, user=_current_user_out(db, user))
 
 
@@ -342,12 +359,8 @@ def delete_account(
     db: Session = Depends(get_db),
 ):
     """Schedule deletion of the calling user's own account."""
-    if user.is_admin:
-        admin_count = db.scalar(
-            select(func.count()).select_from(User).where(User.is_admin.is_(True))
-        )
-        if admin_count <= 1:
-            raise HTTPException(status_code=400, detail="cannot_delete_last_admin")
+    if is_last_active_admin(db, user):
+        raise HTTPException(status_code=400, detail="cannot_delete_last_admin")
 
     if user.auth_provider == "local":
         if not payload.password:
@@ -385,8 +398,7 @@ def restore_account(
     db: Session = Depends(get_db),
 ):
     """Restore an account the user themselves scheduled for deletion."""
-    client_ip = request.client.host if request.client else "unknown"
-    rate_key = f"{client_ip}:{payload.username.lower()}"
+    rate_key = f"{client_ip(request) or 'unknown'}:{payload.username.lower()}"
     retry_after = login_rate_limiter.retry_after(rate_key)
     if retry_after is not None:
         raise HTTPException(
@@ -425,22 +437,27 @@ def restore_account(
     db.refresh(user)
 
     login_rate_limiter.reset(rate_key)
-    token = create_access_token(user.id)
+    token = _access_token(user)
     return Token(access_token=token, user=_current_user_out(db, user))
 
 
-@router.post("/password", status_code=204)
+@router.post("/password", response_model=Token)
 def change_password(
     payload: PasswordChange,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
+    """Change the caller's password and end all of their other sessions.
+
+    The response carries a new access token for the session that made the change.
+    """
     if user.hashed_password is None or not verify_password(
         payload.current_password, user.hashed_password
     ):
         raise HTTPException(status_code=400, detail="Current password is incorrect")
-    with UnitOfWork(db):
+    with UnitOfWork(db) as uow:
         user.hashed_password = hash_password(payload.new_password)
+        end_sessions(uow, user)
         record_admin_audit(
             db,
             actor=user,
@@ -449,6 +466,8 @@ def change_password(
             subject_id=user.id,
             subject_label=user.username,
         )
+    db.refresh(user)
+    return Token(access_token=_access_token(user), user=_current_user_out(db, user))
 
 
 # ---------------------------------------------------------------------------
@@ -462,14 +481,14 @@ def totp_qr_code(
 ):
     """Return the current TOTP provisioning URI as a QR code PNG (base64 data URI).
 
-    Only valid while a totp_secret is stored (between setup and enable/cancel).
+    Only valid during setup: once 2FA is on, the secret is never shown again.
     """
     import base64
     import io
 
     import qrcode
 
-    if user.totp_secret is None:
+    if user.totp_secret is None or user.totp_enabled:
         raise HTTPException(status_code=404, detail="No TOTP setup in progress")
 
     uri = get_totp_provisioning_uri(user.totp_secret, user.username)
@@ -489,12 +508,15 @@ def setup_totp(
 
     Generates a new secret and returns the provisioning URI.  The secret is
     stored but 2FA is NOT yet active until /2fa/enable is called with a valid
-    code.
+    code. While 2FA is on it has to be disabled first, which asks for the
+    password and a code.
     """
     if user.auth_provider != "local":
         raise HTTPException(
             status_code=400, detail="2FA is only available for local accounts"
         )
+    if user.totp_enabled:
+        raise HTTPException(status_code=400, detail="2FA is already enabled")
 
     secret = generate_totp_secret()
     # Generate recovery codes now so they can be shown to the user during setup.

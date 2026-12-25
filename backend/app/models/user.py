@@ -1,4 +1,4 @@
-from sqlalchemy import JSON, BigInteger, Boolean, String
+from sqlalchemy import JSON, BigInteger, Boolean, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, new_uuid, utcnow_iso
@@ -20,6 +20,10 @@ class User(Base):
 
     # Null for accounts that authenticate exclusively through an OAuth provider.
     hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    # Access tokens carry the version they were issued with; raising it ends
+    # every session signed in before (see ``end_sessions``).
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)

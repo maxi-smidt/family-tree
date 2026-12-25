@@ -72,9 +72,7 @@ def _document_ids(
     )
 
 
-def _event_out(
-    db: Session, context: WorkspaceAccessContext, event: Event
-) -> EventOut:
+def _event_out(db: Session, context: WorkspaceAccessContext, event: Event) -> EventOut:
     return EventOut.model_validate(event).model_copy(
         update={"document_ids": _document_ids(db, context, event.id)}
     )

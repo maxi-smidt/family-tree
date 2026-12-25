@@ -234,8 +234,7 @@ def get_section_members(
     needs this to know what it's replacing."""
     section = _get_readable_section(db, tree, section_id, context)
     return member_field_mask(db, context).all(
-        MemberSurfaceOut(**row._mapping)
-        for row in section_member_rows(db, tree, section)
+        MemberSurfaceOut(**row._mapping) for row in section_member_rows(db, tree, section)
     )
 
 

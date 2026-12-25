@@ -73,7 +73,7 @@ def test_change_password(client, db):
         headers=auth(user),
         json={"current_password": "pw123456", "new_password": "newpw789"},
     )
-    assert res.status_code == 204
+    assert res.status_code == 200
 
     assert (
         client.post(

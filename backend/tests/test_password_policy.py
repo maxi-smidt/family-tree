@@ -70,7 +70,7 @@ def test_change_password_accepts_valid_new_password(client, db):
         headers=auth(user),
         json={"current_password": "pw123456", "new_password": VALID_PW},
     )
-    assert res.status_code == 204
+    assert res.status_code == 200
 
 
 # --- Admin password reset ----------------------------------------------------

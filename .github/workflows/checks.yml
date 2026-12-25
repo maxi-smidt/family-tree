@@ -195,6 +195,7 @@ jobs:
           NEIGHBORHOOD_QUERY_TIMEOUT_MS=4500
           FRONTEND_URL=http://sentinel-frontend
           CORS_ORIGINS=http://sentinel-cors
+          TRUSTED_PROXY_HOPS=3
           ALLOW_SELF_REGISTRATION=true
           MATRICULA_MAX_REQUESTS=12
           MATRICULA_RATE_LIMIT_WINDOW_SECONDS=90

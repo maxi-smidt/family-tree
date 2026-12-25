@@ -224,8 +224,6 @@ class MemberCollapsedUpdate(FamilyTreeBaseModel):
     is_collapsed: bool
 
 
-
-
 # --- Relations -------------------------------------------------------------
 class RelationOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)

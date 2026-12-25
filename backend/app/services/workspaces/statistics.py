@@ -76,12 +76,8 @@ def compute_statistics(members: list[Member], workspace_id: str) -> StatisticsRe
 
         # Sort keys hold the normalised ISO date when free-text dates were
         # imported (e.g. GEDCOM "ABT 1920"); fall back to the display value.
-        birth_year = extract_year(m.date_of_birth_sort) or extract_year(
-            m.date_of_birth
-        )
-        death_year = extract_year(m.date_of_death_sort) or extract_year(
-            m.date_of_death
-        )
+        birth_year = extract_year(m.date_of_birth_sort) or extract_year(m.date_of_birth)
+        death_year = extract_year(m.date_of_death_sort) or extract_year(m.date_of_death)
 
         if not death_year and not m.deceased:
             living += 1

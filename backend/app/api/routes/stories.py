@@ -71,9 +71,7 @@ def _document_ids(
     )
 
 
-def _story_out(
-    db: Session, context: WorkspaceAccessContext, story: Story
-) -> StoryOut:
+def _story_out(db: Session, context: WorkspaceAccessContext, story: Story) -> StoryOut:
     return StoryOut.model_validate(story).model_copy(
         update={"document_ids": _document_ids(db, context, story.id)}
     )

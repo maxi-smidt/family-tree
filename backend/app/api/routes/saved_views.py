@@ -42,9 +42,7 @@ from app.services.saved_views.saved_views import (
 from app.services.unit_of_work import UnitOfWork
 from app.services.workspaces.visibility import WorkspaceAccessContext
 
-router = APIRouter(
-    prefix="/workspaces/{workspace_id}/saved-views", tags=["saved-views"]
-)
+router = APIRouter(prefix="/workspaces/{workspace_id}/saved-views", tags=["saved-views"])
 
 
 @router.get("", response_model=list[SavedViewOut])
