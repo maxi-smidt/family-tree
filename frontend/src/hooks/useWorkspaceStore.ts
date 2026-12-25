@@ -115,6 +115,18 @@ const selectFallbackTree = async (get: () => DatabaseState) => {
   }
 };
 
+// The tree as the server sees it now, or null when the user can't open it.
+const readUnlistedTree = async (tree: Workspace): Promise<Workspace | null> => {
+  try {
+    return await api.get<Workspace>(`/workspaces/${tree.id}`);
+  } catch (error) {
+    // Only a refusal means it is gone; anything else may pass.
+    const refused =
+      error instanceof ApiError && [401, 403, 404].includes(error.status);
+    return refused ? null : tree;
+  }
+};
+
 export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
   workspaces: [],
   selectedTree: undefined,
@@ -124,15 +136,25 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
 
   loadTrees: async () => {
     const workspaces = await api.get<Workspace[]>("/workspaces");
-    set({ workspaces });
-    // Drop a stale selection that no longer exists / is no longer accessible.
     const selected = get().selectedTree;
-    if (!selected) return;
-    const freshSelected = workspaces.find((t) => t.id === selected.id);
-    if (freshSelected) {
-      set({ selectedTree: freshSelected });
+    if (!selected || workspaces.some((t) => t.id === selected.id)) {
+      set({
+        workspaces,
+        selectedTree: workspaces.find((t) => t.id === selected?.id),
+      });
       return;
     }
+    // A tree opened through a public link is never in the user's own list, so
+    // ask for it before taking it for gone.
+    const unlisted = await readUnlistedTree(selected);
+    const stillSelected = get().selectedTree?.id === selected.id;
+    if (unlisted && stillSelected) {
+      set({ workspaces: [unlisted, ...workspaces], selectedTree: unlisted });
+      return;
+    }
+    set({ workspaces });
+    if (!stillSelected) return;
+    // Drop a stale selection that no longer exists / is no longer accessible.
     await get().disconnect();
     await selectFallbackTree(get);
   },

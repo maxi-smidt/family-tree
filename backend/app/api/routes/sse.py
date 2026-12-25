@@ -24,6 +24,9 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/sse", tags=["sse"])
 
+_POLL_INTERVAL = 1.0  # seconds between disconnect checks
+_HEARTBEAT_INTERVAL = 25.0  # seconds between SSE heartbeats
+
 
 def _resolve_user_from_ticket(ticket: str, db: Session) -> str:
     """Validate *ticket* using the provided *db* session and return the user_id.
@@ -41,6 +44,27 @@ def _resolve_user_from_ticket(ticket: str, db: Session) -> str:
     if user.deletion_requested_at is not None:
         raise HTTPException(status_code=401, detail=ACCOUNT_PENDING_DELETION)
     return user_id
+
+
+async def _messages(request: Request, queue: asyncio.Queue) -> AsyncGenerator[str, None]:
+    """The queued events and a regular heartbeat, until the client is gone.
+
+    The heartbeat keeps proxies / load-balancers from closing an idle
+    connection. It is a named event rather than a comment, so the client can
+    tell a quiet connection from a dead one. The client listens for nothing
+    else, so it is sent on time however many events pass in between.
+    """
+    clock = asyncio.get_running_loop().time
+    last_ping = clock()
+    while not await request.is_disconnected():
+        try:
+            event = await asyncio.wait_for(queue.get(), timeout=_POLL_INTERVAL)
+            yield f"event: {event['type']}\ndata: {json.dumps(event['data'])}\n\n"
+        except TimeoutError:
+            pass
+        if clock() - last_ping >= _HEARTBEAT_INTERVAL:
+            last_ping = clock()
+            yield "event: ping\ndata: {}\n\n"
 
 
 @router.post("/ticket")
@@ -70,28 +94,8 @@ async def stream_events(
             # Signal a successful connection immediately.
             yield "event: connected\ndata: {}\n\n"
 
-            elapsed = 0.0
-            _POLL_INTERVAL = 1.0  # seconds between disconnect checks
-            _HEARTBEAT_INTERVAL = 25.0  # seconds between SSE heartbeats
-
-            while True:
-                if await request.is_disconnected():
-                    break
-
-                try:
-                    event = await asyncio.wait_for(queue.get(), timeout=_POLL_INTERVAL)
-                    elapsed = 0.0
-                    payload = json.dumps(event["data"])
-                    yield f"event: {event['type']}\ndata: {payload}\n\n"
-                except TimeoutError:
-                    elapsed += _POLL_INTERVAL
-                    if elapsed >= _HEARTBEAT_INTERVAL:
-                        # Heartbeat keeps proxies / load-balancers from
-                        # closing the idle connection. A named event rather
-                        # than a comment, so the client can tell a quiet
-                        # connection from a dead one.
-                        yield "event: ping\ndata: {}\n\n"
-                        elapsed = 0.0
+            async for message in _messages(request, queue):
+                yield message
         finally:
             event_bus.unsubscribe(user_id, queue)
 
