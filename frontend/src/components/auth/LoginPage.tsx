@@ -14,6 +14,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { LegalDocsDialog } from "@/components/legal/LegalDocsDialog";
+import { useLanguageSwitch } from "@/hooks/useLanguageSwitch";
 import { toast } from "sonner";
 import { Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -273,6 +274,7 @@ export const LoginPage = () => {
 /** Offers the other UI language, named in that language ("Deutsch"). */
 const LanguageSwitch = () => {
   const { i18n } = useTranslation();
+  const switchLanguage = useLanguageSwitch();
   const current = i18n.resolvedLanguage === "de" ? "de" : "en";
   const other = current === "de" ? "en" : "de";
   return (
@@ -280,11 +282,10 @@ const LanguageSwitch = () => {
       type="button"
       lang={other}
       className="hover:text-foreground"
-      onClick={() => void i18n.changeLanguage(other)}
+      onClick={() => switchLanguage(other)}
     >
-      {i18n.t(other === "de" ? "common.german" : "common.english", {
-        lng: other,
-      })}
+      {/* Not a translated text: the other language isn't loaded yet. */}
+      {other === "de" ? "Deutsch" : "English"}
     </button>
   );
 };

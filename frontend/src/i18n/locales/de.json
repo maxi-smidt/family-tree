@@ -2073,6 +2073,7 @@
   "common": {
     "english": "Englisch",
     "german": "Deutsch",
+    "language-load-failed": "Die Sprache konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
     "theme-toggle": {
       "to-dark": "Zu dunklem Modus wechseln",
       "to-light": "Zu hellem Modus wechseln"

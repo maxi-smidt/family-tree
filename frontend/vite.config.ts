@@ -52,6 +52,11 @@ export default defineConfig({
             return "command";
           }
 
+          // One chunk per language, named so scripts/check-bundle-size.mjs can
+          // count the one that every visit loads.
+          const locale = /[\\/]i18n[\\/]locales[\\/](\w+)\.json$/.exec(id);
+          if (locale) return `locale-${locale[1]}`;
+
           if (!id.includes("node_modules")) return;
 
           // Pin the React runtime and the UI/i18n/state libraries that the
