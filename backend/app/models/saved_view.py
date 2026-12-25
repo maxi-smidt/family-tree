@@ -83,7 +83,9 @@ class SavedView(Base):
 
     __mapper_args__ = {"version_id_col": version}
 
-    sections: Mapped[list[SavedViewSection]] = relationship(cascade="all, delete-orphan")
+    sections: Mapped[list[SavedViewSection]] = relationship(
+        cascade="all, delete-orphan"
+    )
     positions: Mapped[list[SavedViewPosition]] = relationship(
         cascade="all, delete-orphan"
     )

@@ -248,12 +248,16 @@ def compute_member_merge_preview(
 
     transfer = MemberMergeTransferCounts(
         relations=relations,
-        events=_count("events", lambda: _count_new_event_links(db, tree, keep, remove)),
+        events=_count(
+            "events", lambda: _count_new_event_links(db, tree, keep, remove)
+        ),
         stories=_count("stories", lambda: _links(StoryMemberLink, "story_id")),
         gallery=_count("gallery", lambda: _links(GalleryMemberLink, "gallery_image_id")),
         documents=_count("sources", lambda: _links(DocumentMemberLink, "document_id")),
         tasks=_count("tasks", lambda: _links(MemberTaskLink, "task_id")),
-        diseases=_count("diseases", lambda: _count_new_diseases(db, keep.id, remove.id)),
+        diseases=_count(
+            "diseases", lambda: _count_new_diseases(db, keep.id, remove.id)
+        ),
     )
     return MemberMergePreviewOut(
         pair=pair, transfer=transfer, would_create_cycle=would_create_cycle

@@ -107,10 +107,19 @@ export function onStartupInProgress(handler: () => void) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Names of the request fields a 422 complained about, otherwise empty. */
+  fields: string[];
+  constructor(status: number, message: string, fields: string[] = []) {
     super(message);
     this.status = status;
+    this.fields = fields;
   }
+}
+
+/** One entry of FastAPI's 422 body. */
+interface ValidationIssue {
+  loc: (string | number)[];
+  msg: string;
 }
 
 interface RequestOptions {
@@ -142,7 +151,8 @@ async function request<T>(
   const headers: Record<string, string> = {
     [SCHEMA_EPOCH_HEADER]: String(FRONTEND_SCHEMA_EPOCH),
   };
-  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+  const requestToken = authToken;
+  if (requestToken) headers["Authorization"] = `Bearer ${requestToken}`;
   if (publicTreeToken) headers["X-Public-Workspace-Token"] = publicTreeToken;
 
   let payload: BodyInit | undefined;
@@ -181,13 +191,26 @@ async function request<T>(
 
   if (!response.ok) {
     let detail = response.statusText;
+    let fields: string[] = [];
     try {
       const data = await response.json();
-      detail = data.detail || detail;
+      if (Array.isArray(data.detail)) {
+        const issues = data.detail as ValidationIssue[];
+        fields = issues.map(({ loc }) => String(loc[loc.length - 1]));
+        detail = issues.map((issue) => issue.msg).join(", ") || detail;
+      } else {
+        detail = data.detail || detail;
+      }
     } catch {
       // non-JSON error body
     }
-    if (response.status === 401 && !SEMANTIC_401_DETAILS.has(detail)) {
+    // A token that was replaced while this request was under way (after a
+    // password change, for example) says nothing about the current session.
+    if (
+      response.status === 401 &&
+      !SEMANTIC_401_DETAILS.has(detail) &&
+      requestToken === authToken
+    ) {
       unauthorizedHandler?.();
     }
     if (response.status === 409 && detail === SCHEMA_EPOCH_MISMATCH_DETAIL) {
@@ -196,7 +219,7 @@ async function request<T>(
     if (response.status === 503 && detail === STARTUP_IN_PROGRESS_DETAIL) {
       startupInProgressHandler?.();
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, detail, fields);
   }
 
   if (options.raw) return response as unknown as T;

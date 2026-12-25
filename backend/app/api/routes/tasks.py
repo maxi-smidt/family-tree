@@ -110,8 +110,8 @@ def list_tasks(
     )
     if content_filter is not None:
         filters.append(content_filter)
-    statement = (
-        select(MemberTask).where(*filters).order_by(MemberTask.created_at, MemberTask.id)
+    statement = select(MemberTask).where(*filters).order_by(
+        MemberTask.created_at, MemberTask.id
     )
     tasks = db.scalars(apply_pagination(statement, pagination)).all()
     return _tasks_out(db, list(tasks))

@@ -175,7 +175,9 @@ def redact_skipped(
     skipped: Iterable[UndoSkippedItem], hidden_areas: Collection[str]
 ) -> list[UndoSkippedItem]:
     """The references an undo skipped, without those of hidden areas."""
-    return [item for item in skipped if _KEY_AREAS.get(item.table) not in hidden_areas]
+    return [
+        item for item in skipped if _KEY_AREAS.get(item.table) not in hidden_areas
+    ]
 
 
 def undo_areas(target_type: str, snapshot: Mapping[str, object]) -> set[str]:

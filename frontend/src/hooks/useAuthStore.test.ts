@@ -165,6 +165,19 @@ describe("useAuthStore account workflows", () => {
     });
   });
 
+  it("keeps this session signed in with the token a password change returns", async () => {
+    mocks.token = "old-token";
+    mocks.post.mockResolvedValue(REFRESHED_SESSION);
+
+    await useAuthStore.getState().changePassword("old", "new");
+
+    expect(mocks.token).toBe(REFRESHED_SESSION.access_token);
+    expect(useAuthStore.getState()).toMatchObject({
+      status: "authenticated",
+      accountOperation: "idle",
+    });
+  });
+
   it("does not restore a user after the session changes during refresh", async () => {
     let resolveUser: (user: User) => void = () => undefined;
     mocks.get.mockReturnValue(

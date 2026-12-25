@@ -176,6 +176,7 @@ def copy_sections(db: Session, ctx: MergeContext) -> None:
                 db.add(SectionMember(section_id=sec, member_id=mid))
 
 
+
 def copy_saved_views(db: Session, ctx: MergeContext, owner_id: str) -> None:
     """Copy the requesting user's own saved views into the new tree.
 

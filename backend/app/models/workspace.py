@@ -204,7 +204,9 @@ class WorkspaceSectionPublicLink(Base):
             ondelete="RESTRICT",
             name="fk_section_public_links_section",
         ),
-        Index("ix_section_public_links_workspace_section", "workspace_id", "section_id"),
+        Index(
+            "ix_section_public_links_workspace_section", "workspace_id", "section_id"
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)

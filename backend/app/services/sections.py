@@ -264,7 +264,9 @@ def delete_section(
         target = get_section(db, tree, reassign_scope_to)
         if target.id == section.id:
             raise InvalidInputError("Cannot reassign a section's content to itself")
-        reassign_section_scopes(db, from_section_id=section.id, to_section_id=target.id)
+        reassign_section_scopes(
+            db, from_section_id=section.id, to_section_id=target.id
+        )
         db.flush()
     drop_saved_view_section(db, section.id)
     db.delete(section)
@@ -303,7 +305,9 @@ def compute_section_preview(
     db: Session, tree: Workspace, root_member_id: str, direction: Direction
 ) -> SectionPreview:
     primary = _seed_member_ids(db, tree, root_member_id, direction)
-    relations = list(db.scalars(select(Relation).where(Relation.workspace_id == tree.id)))
+    relations = list(
+        db.scalars(select(Relation).where(Relation.workspace_id == tree.id))
+    )
     boundary = _boundary_member_ids(relations, primary)
     return SectionPreview(
         primary_member_ids=sorted(primary),

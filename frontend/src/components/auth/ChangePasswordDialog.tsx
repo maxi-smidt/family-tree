@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { FieldLabel } from "@/components/ui/field";
 import { useAuthStore } from "@/hooks/useAuthStore";
+import { accountErrorKey } from "@/utils/accountErrors";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
@@ -22,6 +23,9 @@ type Props = {
 export const ChangePasswordDialog = ({ isOpen, onClose }: Props) => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "auth.change-password",
+  });
+  const { t: tReason } = useTranslation(undefined, {
+    keyPrefix: "auth.account-errors",
   });
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -54,7 +58,8 @@ export const ChangePasswordDialog = ({ isOpen, onClose }: Props) => {
       onClose();
     } catch (err) {
       console.error(err);
-      toast.error(t("error"));
+      const reason = accountErrorKey(err);
+      toast.error(reason ? tReason(reason) : t("error"));
     }
   };
 

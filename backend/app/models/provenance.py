@@ -61,7 +61,9 @@ class ContentScope(Base):
             ondelete="RESTRICT",
             name="fk_content_scopes_section",
         ),
-        Index("ix_content_scopes_workspace_id_section_id", "workspace_id", "section_id"),
+        Index(
+            "ix_content_scopes_workspace_id_section_id", "workspace_id", "section_id"
+        ),
     )
 
     content_type: Mapped[str] = mapped_column(String(32), primary_key=True)

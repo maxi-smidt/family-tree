@@ -72,7 +72,9 @@ def row_to_dict(obj: Base) -> dict:
     return {attr.key: getattr(obj, attr.key) for attr in inspect(obj).mapper.column_attrs}
 
 
-def member_delete_snapshot(db: Session, member: Member) -> DeleteSnapshot[MemberSnapshot]:
+def member_delete_snapshot(
+    db: Session, member: Member
+) -> DeleteSnapshot[MemberSnapshot]:
     """Full pre-image of a member row and its cascade children.
 
     Must be called BEFORE ``db.delete(member)``. Captures everything the DB
@@ -191,7 +193,9 @@ def gallery_delete_snapshot(
     snapshot: GalleryImageSnapshot = {
         "version": SNAPSHOT_VERSION,
         "gallery_image": row_to_dict(image),
-        "content_scopes": scope_snapshot(db, [(ContentType.GALLERY_IMAGE, image.id)]),
+        "content_scopes": scope_snapshot(
+            db, [(ContentType.GALLERY_IMAGE, image.id)]
+        ),
         "member_links": [row_to_dict(r) for r in member_links],
         "trashed_media": [image.image_data] if image.image_data else [],
     }
@@ -224,7 +228,9 @@ def document_delete_snapshot(
         )
     ).all()
     citations = db.scalars(
-        select(MemberFieldCitation).where(MemberFieldCitation.document_id == document.id)
+        select(MemberFieldCitation).where(
+            MemberFieldCitation.document_id == document.id
+        )
     ).all()
     snapshot: DocumentSnapshot = {
         "version": SNAPSHOT_VERSION,

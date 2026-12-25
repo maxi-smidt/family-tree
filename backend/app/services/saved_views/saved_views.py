@@ -86,9 +86,9 @@ def _validate_section_ids(
 
 
 def _replace_sections(db: Session, view: SavedView, section_ids: list[str]) -> None:
-    db.query(SavedViewSection).filter(SavedViewSection.saved_view_id == view.id).delete(
-        synchronize_session=False
-    )
+    db.query(SavedViewSection).filter(
+        SavedViewSection.saved_view_id == view.id
+    ).delete(synchronize_session=False)
     for section_id in section_ids:
         db.add(
             SavedViewSection(
@@ -377,6 +377,6 @@ def drop_saved_view_section(db: Session, section_id: str) -> None:
     Mirrors ``degrade_saved_views_for_member``: a view's section filter
     simply narrows by one entry rather than blocking the section's delete.
     """
-    db.query(SavedViewSection).filter(SavedViewSection.section_id == section_id).delete(
-        synchronize_session=False
-    )
+    db.query(SavedViewSection).filter(
+        SavedViewSection.section_id == section_id
+    ).delete(synchronize_session=False)
