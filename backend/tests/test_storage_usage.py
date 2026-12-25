@@ -6,6 +6,7 @@ import io
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -18,7 +19,6 @@ from app.services.media.storage import (
 )
 from app.services.media.storage_usage import (
     _media_bytes,
-    _row_bytes,
     _tree_model_bytes,
     check_full_usage_quota,
     check_media_quota,
@@ -112,6 +112,11 @@ def test_tree_bytes_grows_with_member(db: Session):
     assert after > before
 
 
+def _row_bytes(row) -> int:
+    values = (getattr(row, column.key) for column in inspect(type(row)).columns)
+    return sum(len(str(value).encode()) for value in values if value is not None)
+
+
 def test_tree_bytes_include_every_batch_and_only_the_requested_workspace(db, tree, owner):
     from app.models import Member
 
@@ -124,8 +129,8 @@ def test_tree_bytes_include_every_batch_and_only_the_requested_workspace(db, tre
     db.add_all(members)
     db.commit()
 
-    # Compare with the original fully materialized query. Reload first so
-    # column defaults (e.g. float positions) have their persisted types.
+    # The database adds the bytes up; compare with doing it row by row. Reload
+    # first so column defaults (e.g. float positions) have their persisted types.
     db.expunge_all()
     rows = db.query(Member).filter_by(workspace_id=tree.id).all()
     expected = sum(_row_bytes(row) for row in rows)

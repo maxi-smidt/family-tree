@@ -70,6 +70,7 @@ beforeEach(() => {
     redoStack: [],
     windowed: false,
     windowedForTreeId: null,
+    fullyLoadedForTreeId: null,
     focusRootId: null,
     focusSectionIds: null,
     neighborhoodUp: 3,
@@ -103,6 +104,38 @@ beforeEach(() => {
 });
 
 describe("useMemberStore — refreshMembers", () => {
+  it("keeps loading the new workspace when a save in the old one ends", async () => {
+    selectTree();
+    useMemberStore.setState({
+      members: [{ ...createMember({ x: 0, y: 0 }), id: "old" }],
+      fullyLoadedForTreeId: "tree-new",
+    });
+    let saved!: () => void;
+    vi.mocked(WorkspaceService.updateMemberPositions).mockReturnValueOnce(
+      new Promise<void>((resolve) => (saved = resolve)),
+    );
+    const saving = useMemberStore
+      .getState()
+      .persistPositions([{ id: "old", x: 40, y: 80 }]);
+
+    useWorkspaceStore.setState({
+      selectedTree: { ...makeTree(), id: "tree-new" },
+    });
+    mockServiceEmpty();
+    let loaded!: (rows: MemberDB[]) => void;
+    vi.mocked(WorkspaceService.getMembers).mockReturnValueOnce(
+      new Promise((resolve) => (loaded = resolve)),
+    );
+    const loading = useMemberStore.getState().refreshMembers("tree-new");
+
+    saved();
+    await saving;
+    loaded([MEMBER_DB_ROW]);
+    await loading;
+
+    expect(useMemberStore.getState().members.map((m) => m.id)).toEqual(["m1"]);
+  });
+
   it("clears members when no tree is selected", async () => {
     useMemberStore.setState({ members: [{ id: "stale" } as never] });
 
@@ -156,6 +189,41 @@ describe("useMemberStore — refreshMembers", () => {
     // enough to render the canvas, so a full load still follows.
     expect(WorkspaceService.getMembers).toHaveBeenCalledWith(TREE_ID, true);
     expect(useMemberStore.getState().windowed).toBe(false);
+  });
+
+  it("skips the probe when refreshing a small workspace it already loaded", async () => {
+    selectTree();
+    mockServiceWithMember();
+
+    await useMemberStore.getState().refreshMembers();
+    await useMemberStore.getState().refreshMembers();
+
+    expect(WorkspaceService.getNeighborhood).toHaveBeenCalledTimes(1);
+    expect(WorkspaceService.getMembers).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the objects of people a refresh did not change", async () => {
+    selectTree();
+    const second = { ...MEMBER_DB_ROW, id: "m2" };
+    vi.mocked(WorkspaceService.getRelations).mockResolvedValue([]);
+    vi.mocked(WorkspaceService.getMembers).mockResolvedValue([
+      MEMBER_DB_ROW,
+      second,
+    ]);
+    await useMemberStore.getState().refreshMembers();
+    const before = useMemberStore.getState().members;
+
+    await useMemberStore.getState().refreshMembers();
+    expect(useMemberStore.getState().members).toBe(before);
+
+    vi.mocked(WorkspaceService.getMembers).mockResolvedValue([
+      MEMBER_DB_ROW,
+      { ...second, firstName: "Jane" },
+    ]);
+    await useMemberStore.getState().refreshMembers();
+    const after = useMemberStore.getState().members;
+    expect(after[0]).toBe(before[0]);
+    expect(after[1].firstName).toBe("Jane");
   });
 
   it("enters windowed mode straight from the probe for a large workspace, without ever fetching the full graph", async () => {
@@ -736,7 +804,7 @@ describe("useMemberStore — removeMember", () => {
 });
 
 describe("useMemberStore — updateMemberPartial", () => {
-  it("calls WorkspaceService.updateMember with the changes then refreshes", async () => {
+  it("sends the changes, and refreshes when the answer has no row", async () => {
     selectTree();
     mockServiceWithMember();
     await useMemberStore.getState().refreshMembers();
@@ -754,6 +822,62 @@ describe("useMemberStore — updateMemberPartial", () => {
       expect.objectContaining({ firstName: "Johnny" }),
     );
     expect(WorkspaceService.getMembers).toHaveBeenCalledTimes(2); // initial + after update
+  });
+
+  it("shows a plain edit from the answer without loading the tree again", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+    vi.clearAllMocks();
+    vi.mocked(WorkspaceService.updateMember).mockResolvedValue({
+      ...MEMBER_DB_ROW,
+      firstName: "Johnny",
+    });
+
+    await useMemberStore
+      .getState()
+      .updateMemberPartial("m1", { firstName: "Johnny" });
+
+    expect(useMemberStore.getState().members[0].firstName).toBe("Johnny");
+    expect(WorkspaceService.getMembers).not.toHaveBeenCalled();
+    expect(WorkspaceService.getNeighborhood).not.toHaveBeenCalled();
+  });
+
+  it.each([{ gender: "f" as const }, { paternalParentId: "m2" }])(
+    "refreshes after a change that reaches other people: %o",
+    async (changes) => {
+      selectTree();
+      mockServiceWithMember();
+      await useMemberStore.getState().refreshMembers();
+      vi.mocked(WorkspaceService.updateMember).mockResolvedValue(MEMBER_DB_ROW);
+
+      await useMemberStore.getState().updateMemberPartial("m1", changes);
+
+      expect(WorkspaceService.getMembers).toHaveBeenCalledTimes(2);
+    },
+  );
+
+  it("refreshes when a load that started before the save is still running", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+
+    let answerOldLoad!: (rows: MemberDB[]) => void;
+    vi.mocked(WorkspaceService.getMembers).mockReturnValueOnce(
+      new Promise((resolve) => (answerOldLoad = resolve)),
+    );
+    const oldLoad = useMemberStore.getState().refreshMembers();
+    const saved = { ...MEMBER_DB_ROW, firstName: "Johnny" };
+    vi.mocked(WorkspaceService.updateMember).mockResolvedValue(saved);
+    vi.mocked(WorkspaceService.getMembers).mockResolvedValue([saved]);
+
+    await useMemberStore
+      .getState()
+      .updateMemberPartial("m1", { firstName: "Johnny" });
+    answerOldLoad([MEMBER_DB_ROW]);
+    await oldLoad;
+
+    expect(useMemberStore.getState().members[0].firstName).toBe("Johnny");
   });
 
   it("adds a history entry after updateMemberPartial", async () => {
@@ -1346,7 +1470,9 @@ describe("useMemberStore — runHistoryGroup", () => {
 
   it("places a new person within the step that created them", async () => {
     selectTree();
-    vi.mocked(WorkspaceService.updateMemberPositions).mockResolvedValue(undefined);
+    vi.mocked(WorkspaceService.updateMemberPositions).mockResolvedValue(
+      undefined,
+    );
     const log: string[] = [];
     const creation = entry(log, "create");
     const person = { ...createMember({ x: 0, y: 0 }), id: "new" };

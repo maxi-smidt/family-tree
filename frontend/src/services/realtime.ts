@@ -8,7 +8,7 @@
 
 import { toast } from "sonner";
 import i18n from "@/i18n/i18n";
-import { api } from "@/services/api";
+import { api, CLIENT_ID } from "@/services/api";
 import { useActivityStore } from "@/hooks/useActivityStore";
 import { useAdminViewStore } from "@/hooks/useAdminViewStore";
 import { useAuthStore } from "@/hooks/useAuthStore";
@@ -140,10 +140,7 @@ async function connect(): Promise<void> {
   });
 
   const domainRefreshers: Record<string, (workspaceId: string) => void> = {
-    member: (id) => {
-      void useMemberStore.getState().refreshMembers(id);
-      refreshLoadedCitations(id);
-    },
+    member: (id) => void useMemberStore.getState().refreshMembers(id),
     event: (id) => void useEventStore.getState().refreshEvents(id),
     story: (id) => void useStoryStore.getState().refreshStories(id),
     task: refreshTaskStore,
@@ -161,12 +158,19 @@ async function connect(): Promise<void> {
       workspace_id: string;
       domain: string;
       actor_user_id?: string;
+      client_id?: string;
     };
     if (!isActiveTree(data.workspace_id)) return;
     if (data.actor_user_id) {
       usePresenceStore.getState().markActivity(data.actor_user_id);
     }
-    domainRefreshers[data.domain]?.(data.workspace_id);
+    // Only this tab's saves in the member store carry its id, and that store
+    // has applied them already. Reloading here would fetch the whole tree
+    // again after every edit. Other domains (a birth event that follows the
+    // birth date) still reload.
+    if (data.domain !== "member" || data.client_id !== CLIENT_ID)
+      domainRefreshers[data.domain]?.(data.workspace_id);
+    if (data.domain === "member") refreshLoadedCitations(data.workspace_id);
   });
 
   // An AI transcription this person started finished (#1123). Everyone
@@ -261,11 +265,13 @@ async function connect(): Promise<void> {
     const data = JSON.parse((e as MessageEvent).data) as {
       workspace_id: string;
       actor_user_id?: string;
+      client_id?: string;
     };
     if (!isActiveTree(data.workspace_id)) return;
     if (data.actor_user_id) {
       usePresenceStore.getState().markActivity(data.actor_user_id);
     }
+    if (data.client_id === CLIENT_ID) return;
     void useMemberStore.getState().refreshMembers(data.workspace_id);
   });
 

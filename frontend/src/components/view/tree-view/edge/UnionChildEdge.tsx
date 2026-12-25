@@ -1,11 +1,11 @@
 import {
-  BaseEdge,
   Edge,
   EdgeProps,
   getBezierPath,
   getSmoothStepPath,
   getStraightPath,
 } from "@xyflow/react";
+import { EdgeLine } from "@/components/view/tree-view/edge/EdgeLine";
 import { NODE_HEIGHT } from "@/constants";
 import { UNION_NODE_SIZE } from "@/components/view/tree-view/node/UnionNode";
 
@@ -72,7 +72,7 @@ export const UnionChildEdge = ({
   }
 
   return (
-    <BaseEdge
+    <EdgeLine
       path={edgePath}
       markerEnd={markerEnd}
       style={style}

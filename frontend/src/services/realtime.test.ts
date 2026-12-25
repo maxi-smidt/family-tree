@@ -48,6 +48,7 @@ class FakeEventSource {
 // ---------------------------------------------------------------------------
 
 vi.mock("@/services/api", () => ({
+  CLIENT_ID: "this-tab",
   api: {
     post: vi.fn().mockResolvedValue({ ticket: "test-sse-ticket" }),
   },
@@ -256,6 +257,42 @@ describe("realtime", () => {
 
     expect(markActivity).toHaveBeenCalledWith("editor-1");
     stopRealtime();
+  });
+
+  it("reloads people for others' changes but not for this tab's own", async () => {
+    const { useMemberStore } = await import("@/hooks/useMemberStore");
+    const { useEventStore } = await import("@/hooks/useEventStore");
+    const { startRealtime, stopRealtime } = await import("./realtime");
+    const refreshMembers = vi
+      .spyOn(useMemberStore.getState(), "refreshMembers")
+      .mockResolvedValue(undefined);
+    const refreshEvents = vi
+      .spyOn(useEventStore.getState(), "refreshEvents")
+      .mockResolvedValue(undefined);
+    startRealtime();
+    await waitForEventSource();
+    const change = (type: string, domain: string, clientId?: string) =>
+      FakeEventSource.instance!.dispatch(type, {
+        workspace_id: "t1",
+        domain,
+        client_id: clientId,
+      });
+
+    change("workspace.content_changed", "member", "this-tab");
+    change("workspace.layout_changed", "member", "this-tab");
+    expect(refreshMembers).not.toHaveBeenCalled();
+    // A birth date edit also changes the birth event, which has its own store.
+    change("workspace.content_changed", "event", "this-tab");
+    expect(refreshEvents).toHaveBeenCalledTimes(1);
+
+    change("workspace.content_changed", "member", "other-tab");
+    change("workspace.content_changed", "member");
+    change("workspace.layout_changed", "member", "other-tab");
+    expect(refreshMembers).toHaveBeenCalledTimes(3);
+
+    stopRealtime();
+    refreshMembers.mockRestore();
+    refreshEvents.mockRestore();
   });
 
   it.each(["done", "failed"])(

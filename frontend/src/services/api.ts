@@ -21,6 +21,11 @@ export const FRONTEND_SCHEMA_EPOCH = 2;
 const SCHEMA_EPOCH_HEADER = "X-Schema-Epoch";
 const SCHEMA_EPOCH_MISMATCH_DETAIL = "schema_epoch_mismatch";
 
+/** Identifies this browser tab to the backend. Live-update events carry it
+ *  back, so a tab can recognise the changes it made itself. */
+export const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const CLIENT_ID_HEADER = "X-Client-Id";
+
 /** Detail on a 503 while the backend's database startup is still running
  *  (see app.main.StartupGateMiddleware, #1020) — routed to the maintenance
  *  screen instead of the generic "can't reach the server" retry screen. */
@@ -120,6 +125,13 @@ interface RequestOptions {
   raw?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  ownChange?: boolean;
+}
+
+interface WriteOptions {
+  /** The caller applies the change to its own store, so the live update this
+   *  request causes must not make this tab reload the same data again. */
+  ownChange?: boolean;
 }
 
 function buildUrl(path: string, params?: RequestOptions["params"]): string {
@@ -144,6 +156,8 @@ async function request<T>(
   };
   if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
   if (publicTreeToken) headers["X-Public-Workspace-Token"] = publicTreeToken;
+
+  if (options.ownChange) headers[CLIENT_ID_HEADER] = CLIENT_ID;
 
   let payload: BodyInit | undefined;
   if (options.formData) {
@@ -210,13 +224,20 @@ export const api = {
     params?: RequestOptions["params"],
     timeoutMs?: number,
   ) => request<T>("GET", path, { params, timeoutMs }),
-  post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>("POST", path, { body, signal }),
+  post: <T>(
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    options?: WriteOptions,
+  ) => request<T>("POST", path, { body, signal, ...options }),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body }),
-  patch: <T>(path: string, body?: unknown) =>
-    request<T>("PATCH", path, { body }),
-  del: <T>(path: string, params?: RequestOptions["params"]) =>
-    request<T>("DELETE", path, { params }),
+  patch: <T>(path: string, body?: unknown, options?: WriteOptions) =>
+    request<T>("PATCH", path, { body, ...options }),
+  del: <T>(
+    path: string,
+    params?: RequestOptions["params"],
+    options?: WriteOptions,
+  ) => request<T>("DELETE", path, { params, ...options }),
   postForm: <T>(path: string, formData: FormData, timeoutMs?: number) =>
     request<T>("POST", path, { formData, timeoutMs }),
   getRaw: (
