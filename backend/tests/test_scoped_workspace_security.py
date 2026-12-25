@@ -135,6 +135,8 @@ def test_media_follows_record_visibility(
     headers = auth(user)
     if public:
         link = create_section_public_link(db, workspace_id=tree.id, section_id=shared.id)
+        # Hiding living people narrows media further (test_public_hide_living).
+        link.hide_living = False
         db.commit()
         headers = {
             "X-Public-Workspace-Token": create_public_tree_token(

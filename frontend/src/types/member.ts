@@ -149,6 +149,8 @@ export interface MemberDB {
   sourceWorkspaceNames?: string[];
   mergedFromIds?: string[];
   isMerged?: boolean;
+  /** A living person a public link hides: only their place in the tree is sent. */
+  hidden?: boolean;
 }
 
 /** A lightweight member hit returned by the authenticated cross-tree search. */

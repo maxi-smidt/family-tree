@@ -240,11 +240,13 @@
         "hint": "Jeder mit dem Link kann diesen Arbeitsbereich lesen (nur Ansicht). Kein Konto erforderlich.",
         "disable": "Privat machen",
         "confirm-enable-title": "Diesen Arbeitsbereich öffentlich teilen?",
-        "confirm-enable-description": "Jeder mit diesem Link kann Namen, Profilbilder, Geschlecht, Geburts- und Sterbedaten sowie Familienbeziehungen ohne Konto ansehen.",
+        "confirm-enable-description": "Jeder mit diesem Link kann Namen, Profilbilder, Geschlecht, Geburts- und Sterbedaten sowie Familienbeziehungen ohne Konto ansehen. Lebende Personen bleiben verborgen, bis du sie zeigst.",
         "confirm-enable-action": "Ich verstehe — öffentlich machen",
         "confirm-disable-title": "Arbeitsbereich privat machen?",
         "confirm-disable-description": "Der öffentliche Link funktioniert dann nicht mehr. Bestehende Mitglieder behalten ihren Zugang.",
         "error": "Öffentlicher Zugang konnte nicht aktualisiert werden.",
+        "hide-living": "Lebende Personen verbergen",
+        "hide-living-hint": "Sie erscheinen als „Lebende Person“, ohne Namen, Foto und Daten. Wer nicht als verstorben eingetragen ist, gilt als lebend, außer bei Geburt vor über 110 Jahren.",
         "password": {
           "hint": "Optional ein Passwort verlangen, bevor anonyme Besucher diesen Arbeitsbereich ansehen können.",
           "placeholder": "Neues Passwort",
@@ -1294,6 +1296,7 @@
   },
   "tree-view": {
     "node": {
+      "living": "Lebende Person",
       "disease-indicator_one": "{{count}} genetische Erkrankung",
       "disease-indicator_other": "{{count}} genetische Erkrankungen",
       "disease-severity": {

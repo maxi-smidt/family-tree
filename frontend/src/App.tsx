@@ -8,6 +8,7 @@ import {
 } from "@/hooks/useUrlLocation";
 import { toast } from "sonner";
 import i18n from "@/i18n/i18n";
+import { isPublicTreeOnly } from "@/types/workspace";
 import { resetLegalStoreForSession } from "@/hooks/useLegalStore";
 import {
   resetTreeStoreForSession,
@@ -92,8 +93,10 @@ export const App = () => {
           useAuthStore.getState();
         if (targetWorkspaceId) {
           try {
-            await openTreeById(targetWorkspaceId);
-            useAuthStore.setState({ pendingPublicTreeId: null });
+            const tree = await openTreeById(targetWorkspaceId);
+            if (!isPublicTreeOnly(tree)) {
+              useAuthStore.setState({ pendingPublicTreeId: null });
+            }
             return;
           } catch {
             if (!cancelled) setPublicTreeFallback(true);
@@ -132,6 +135,20 @@ export const App = () => {
       stopRealtime();
     };
   }, [status, userId, loadTrees, openTreeById]);
+
+  // A signed-in visitor of a link that hides living people gets the public
+  // viewer, however the workspace was opened. Subscribing rather than reacting
+  // to a render keeps the full app from loading views it may not read.
+  useEffect(
+    () =>
+      useWorkspaceStore.subscribe(({ selectedTree }) => {
+        if (selectedTree && isPublicTreeOnly(selectedTree)) {
+          useAuthStore.setState({ pendingPublicTreeId: selectedTree.id });
+          setPublicTreeFallback(true);
+        }
+      }),
+    [],
+  );
 
   // The Toaster lives at the root so toasts are visible in every auth state —
   // including the login screen, which renders outside the authenticated Layout.

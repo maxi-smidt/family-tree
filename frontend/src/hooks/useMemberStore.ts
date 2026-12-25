@@ -287,6 +287,15 @@ function filterPendingDeletions(
   );
 }
 
+// A public link that hides living people sends them without a name.
+function nameHiddenRows(rows: MemberDB[]): MemberDB[] {
+  return rows.map((row) =>
+    row.hidden
+      ? { ...row, firstName: i18n.t("tree-view.node.living"), lastName: "" }
+      : row,
+  );
+}
+
 // Synchronously map raw rows into Member[], dropping any member with a pending
 // optimistic deletion. Used for bounded datasets (windowed neighborhood loads),
 // where the synchronous map is cheap. For potentially large full loads use
@@ -297,7 +306,7 @@ function buildAppMembers(
   workspaceId: string,
 ): Member[] {
   return filterPendingDeletions(
-    mapMembersFromRows(memberRows, relations),
+    mapMembersFromRows(nameHiddenRows(memberRows), relations),
     workspaceId,
   );
 }
@@ -312,15 +321,16 @@ async function buildAppMembersOffThread(
   relations: RelationDB[],
   workspaceId: string,
 ): Promise<Member[]> {
+  const rows = nameHiddenRows(memberRows);
   let mapped: Member[];
   try {
     mapped = await treeProcessorClient.parseMembers(
       workspaceId,
-      memberRows,
+      rows,
       relations,
     );
   } catch {
-    mapped = mapMembersFromRows(memberRows, relations);
+    mapped = mapMembersFromRows(rows, relations);
   }
   return filterPendingDeletions(mapped, workspaceId);
 }

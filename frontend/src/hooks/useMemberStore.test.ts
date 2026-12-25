@@ -128,6 +128,31 @@ describe("useMemberStore — refreshMembers", () => {
     expect(WorkspaceService.getMembers).toHaveBeenCalledWith(TREE_ID, true);
   });
 
+  it("shows people a public link hides as Living", async () => {
+    selectTree("viewer");
+    const hidden = {
+      id: "m2",
+      firstName: null,
+      lastName: null,
+      dateOfBirth: null,
+      hidden: true,
+      positionX: 0,
+      positionY: 0,
+    } as unknown as MemberDB;
+    vi.mocked(WorkspaceService.getMembers).mockResolvedValue([
+      MEMBER_DB_ROW,
+      hidden,
+    ]);
+    vi.mocked(WorkspaceService.getRelations).mockResolvedValue([]);
+
+    await useMemberStore.getState().refreshMembers();
+
+    const names = useMemberStore
+      .getState()
+      .members.map((m) => `${m.firstName} ${m.lastName}`.trim());
+    expect(names).toEqual(["John Doe", "Living"]);
+  });
+
   it("calls getMembers and getRelations in parallel (diseases deferred to fetchMemberDetail)", async () => {
     selectTree();
     mockServiceEmpty();

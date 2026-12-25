@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useAuthStore } from "@/hooks/useAuthStore";
@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { ShareTreeDialog } from "@/components/view/database-management-view/dialog/ShareTreeDialog";
 import { PasswordDialog } from "@/components/shared/dialog/PasswordDialog";
 import { useHiddenAreasNote } from "@/hooks/useHiddenAreasNote";
 import { Workspace } from "@/types/workspace";
@@ -27,6 +26,13 @@ import {
   Activity,
   Settings,
 } from "lucide-react";
+
+// Lazy so the dialog stays out of the initial bundle.
+const ShareTreeDialog = lazy(() =>
+  import("@/components/view/database-management-view/dialog/ShareTreeDialog").then(
+    (m) => ({ default: m.ShareTreeDialog }),
+  ),
+);
 
 interface MobileManagementSheetProps {
   open: boolean;
@@ -262,15 +268,17 @@ export const MobileManagementSheet = ({
       </Sheet>
 
       {selectedTree && isOwner && (
-        <ShareTreeDialog
-          tree={selectedTree}
-          isOpen={shareOpen}
-          onClose={() => {
-            setShareOpen(false);
-            void loadTrees();
-          }}
-          onTreeUpdated={updateTree}
-        />
+        <Suspense fallback={null}>
+          <ShareTreeDialog
+            tree={selectedTree}
+            isOpen={shareOpen}
+            onClose={() => {
+              setShareOpen(false);
+              void loadTrees();
+            }}
+            onTreeUpdated={updateTree}
+          />
+        </Suspense>
       )}
 
       <PasswordDialog

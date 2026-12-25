@@ -234,6 +234,7 @@ test("public tree — unauthenticated visitor can read members", async ({
   await createMember(adminApi, tree.id, {
     firstName: "PublicPerson",
     lastName: "X",
+    deceased: true,
   });
 
   // Make tree public
@@ -264,11 +265,13 @@ test("public tree link — anonymous visitor loads photos and custom relations",
   const first = await createMember(adminApi, tree.id, {
     firstName: "PublicPhoto",
     lastName: "Person",
+    deceased: true,
     imageData,
   });
   const second = await createMember(adminApi, tree.id, {
     firstName: "PublicRelation",
     lastName: "Person",
+    deceased: true,
   });
   await adminApi.post("/admin/relation-types", {
     id: customRelationId,
@@ -370,6 +373,52 @@ test("public tree link — signed-in visitor opens the linked tree normally", as
       "Read-only view — log in to explore the full interactive tree.",
     ),
   ).not.toBeVisible();
+});
+
+test("public tree link — living people are hidden, also from signed-in visitors", async ({
+  adminApi,
+  page,
+  secondUser,
+  secondApi,
+  seedTree,
+}) => {
+  const tree = await seedTree("E2E-HideLiving");
+  await createMember(adminApi, tree.id, {
+    firstName: "LivingSecret",
+    lastName: "X",
+    dateOfBirth: "1990-05-01",
+  });
+  await createMember(adminApi, tree.id, {
+    firstName: "LongGone",
+    lastName: "X",
+    dateOfBirth: "1850-05-01",
+    positionY: 200,
+  });
+  await adminApi.patch(`/workspaces/${tree.id}/public`, {
+    public_role: "viewer",
+  });
+
+  const expectHidden = async () => {
+    await expect(page.getByRole("heading", { name: tree.name })).toBeVisible();
+    await expect(page.getByText("LongGone X")).toBeVisible();
+    await expect(page.getByText("Living", { exact: true })).toBeVisible();
+    await expect(page.getByText("LivingSecret")).toHaveCount(0);
+  };
+  await page.goto(`/#public=${tree.id}`);
+  await expectHidden();
+
+  // An account adds nothing: the same viewer, and no way to the other views.
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.locator("#username").fill(secondUser.username);
+  await page.locator("#password").fill(secondUser.password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.locator("#password")).toHaveCount(0);
+  await page.goto("about:blank");
+  await page.goto(`/#public=${tree.id}`);
+  await expectHidden();
+  await expect(
+    secondApi.get(`/workspaces/${tree.id}/events`),
+  ).rejects.toThrow();
 });
 
 test("public tree disabled — unauthenticated read returns 403", async ({
