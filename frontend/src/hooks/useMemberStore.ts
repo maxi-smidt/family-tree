@@ -724,6 +724,9 @@ export const useMemberStore = create<MemberState>((set, get) => ({
   },
 
   _loadMembers: async (workspaceId) => {
+    // A save can end after its workspace was left. Counting its reload would
+    // make the load of the workspace open now look outdated.
+    if (workspaceId && !isActiveTree(workspaceId)) return;
     const version = ++memberRefreshVersion;
     const stale = () =>
       !isActiveTree(workspaceId) || version !== memberRefreshVersion;

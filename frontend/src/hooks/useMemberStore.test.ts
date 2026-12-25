@@ -104,6 +104,38 @@ beforeEach(() => {
 });
 
 describe("useMemberStore — refreshMembers", () => {
+  it("keeps loading the new workspace when a save in the old one ends", async () => {
+    selectTree();
+    useMemberStore.setState({
+      members: [{ ...createMember({ x: 0, y: 0 }), id: "old" }],
+      fullyLoadedForTreeId: "tree-new",
+    });
+    let saved!: () => void;
+    vi.mocked(WorkspaceService.updateMemberPositions).mockReturnValueOnce(
+      new Promise<void>((resolve) => (saved = resolve)),
+    );
+    const saving = useMemberStore
+      .getState()
+      .persistPositions([{ id: "old", x: 40, y: 80 }]);
+
+    useWorkspaceStore.setState({
+      selectedTree: { ...makeTree(), id: "tree-new" },
+    });
+    mockServiceEmpty();
+    let loaded!: (rows: MemberDB[]) => void;
+    vi.mocked(WorkspaceService.getMembers).mockReturnValueOnce(
+      new Promise((resolve) => (loaded = resolve)),
+    );
+    const loading = useMemberStore.getState().refreshMembers("tree-new");
+
+    saved();
+    await saving;
+    loaded([MEMBER_DB_ROW]);
+    await loading;
+
+    expect(useMemberStore.getState().members.map((m) => m.id)).toEqual(["m1"]);
+  });
+
   it("clears members when no tree is selected", async () => {
     useMemberStore.setState({ members: [{ id: "stale" } as never] });
 
