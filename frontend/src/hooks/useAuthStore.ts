@@ -394,12 +394,12 @@ export const useAuthStore = create<AuthState>((set) => ({
     await useAuthStore.getState().refreshMe();
   },
 
-  changePassword: async (currentPassword: string, newPassword: string) => {
-    const response = await runAccountOperation(set, "changing-password", () =>
-      AuthService.changePassword(currentPassword, newPassword),
-    );
-    applyToken(response);
-  },
+  changePassword: (currentPassword: string, newPassword: string) =>
+    runAccountOperation(set, "changing-password", async () =>
+      applyToken(
+        await AuthService.changePassword(currentPassword, newPassword),
+      ),
+    ),
 
   updateProfile: async (firstName: string, lastName: string) => {
     const user = await runAccountOperation(set, "saving-profile", () =>
