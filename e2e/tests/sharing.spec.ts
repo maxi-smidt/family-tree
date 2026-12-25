@@ -6,6 +6,7 @@
 
 import { test, expect } from "../fixtures";
 import { createMember } from "../fixtures/seed";
+import { loginAs } from "../fixtures/ui";
 import { CURRENT_SCHEMA_EPOCH, SCHEMA_EPOCH_HEADER } from "../fixtures/api";
 import { API_URL } from "../playwright.config";
 import { randomUUID } from "crypto";
@@ -398,6 +399,10 @@ test("public tree link — living people are hidden, also from signed-in visitor
     public_role: "viewer",
   });
 
+  const own = await secondApi.post<{ name: string }>("/workspaces", {
+    name: "E2E-VisitorsOwn",
+  });
+
   const expectHidden = async () => {
     await expect(page.getByRole("heading", { name: tree.name })).toBeVisible();
     await expect(page.getByText("LongGone X")).toBeVisible();
@@ -408,17 +413,19 @@ test("public tree link — living people are hidden, also from signed-in visitor
   await expectHidden();
 
   // An account adds nothing: the same viewer, and no way to the other views.
-  await page.getByRole("button", { name: "Log in" }).click();
-  await page.locator("#username").fill(secondUser.username);
-  await page.locator("#password").fill(secondUser.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.locator("#password")).toHaveCount(0);
+  await loginAs(page, secondUser);
   await page.goto("about:blank");
   await page.goto(`/#public=${tree.id}`);
   await expectHidden();
   await expect(
     secondApi.get(`/workspaces/${tree.id}/events`),
   ).rejects.toThrow();
+
+  // The way out leads to their own workspaces, not to the login page.
+  await page.getByRole("button", { name: "Workspaces" }).click();
+  await expect(page.locator('[data-testid="tree-selector"]')).toContainText(
+    own.name,
+  );
 });
 
 test("public tree disabled — unauthenticated read returns 403", async ({
