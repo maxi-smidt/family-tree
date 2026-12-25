@@ -6,8 +6,10 @@ import hashlib
 import struct
 import time
 import zlib
+from io import BytesIO
 
 import pytest
+from PIL import ExifTags, Image
 
 from app.core.media_config import (
     DEFAULT_MAX_DOCUMENT_UPLOAD_MB,
@@ -693,3 +695,30 @@ def test_streamed_images_complete_under_concurrent_near_limit_uploads(
     }
     assert stored == {png_a, png_b}
     assert not list((tmp_path / "media" / _TREE_ID).glob(".image-upload-*.tmp"))
+
+
+def test_portrait_phone_photo_is_stored_upright(tmp_path, monkeypatch):
+    # Phones save a portrait photo as sideways pixels plus a rotation flag. The
+    # top of this one is red, which is the left edge of the sideways pixels.
+    monkeypatch.setattr("app.core.config.settings.DATA_PATH", tmp_path)
+    sideways = Image.new("RGB", (400, 200), "blue")
+    sideways.paste("red", (0, 0, 40, 200))
+    exif = sideways.getexif()
+    exif[ExifTags.Base.Orientation] = 6
+    photo = BytesIO()
+    sideways.save(photo, "JPEG", exif=exif)
+    limits = _LIMITS.model_copy(
+        update={"stored_image_width": 200, "stored_image_height": 200}
+    )
+
+    url, _ = asyncio.run(
+        store_image_upload(
+            _TREE_ID, _image_upload("a.jpg", "image/jpeg", photo.getvalue()), limits
+        )
+    )
+
+    path = tmp_path / "media" / url.removeprefix(f"{MEDIA_URL_PREFIX}/")
+    with Image.open(path) as stored:
+        assert stored.size == (100, 200)
+        red, _, blue = stored.convert("RGB").getpixel((50, 5))
+        assert red > 200 > 60 > blue
