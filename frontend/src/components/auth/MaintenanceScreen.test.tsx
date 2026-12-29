@@ -20,7 +20,7 @@ describe("MaintenanceScreen", () => {
     render(<MaintenanceScreen />);
     expect(screen.queryByText("Starting Family Tree")).not.toBeInTheDocument();
 
-    act(() => vi.advanceTimersByTime(1500));
+    void act(() => vi.advanceTimersByTime(1500));
     expect(screen.getByText("Starting Family Tree")).toBeInTheDocument();
   });
 
@@ -28,7 +28,7 @@ describe("MaintenanceScreen", () => {
     render(<MaintenanceScreen />);
     expect(retryAuthCheck).toHaveBeenCalledTimes(1);
 
-    act(() => vi.advanceTimersByTime(3000));
+    void act(() => vi.advanceTimersByTime(3000));
     expect(retryAuthCheck).toHaveBeenCalledTimes(4);
   });
 });

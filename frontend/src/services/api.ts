@@ -21,6 +21,11 @@ export const FRONTEND_SCHEMA_EPOCH = 2;
 const SCHEMA_EPOCH_HEADER = "X-Schema-Epoch";
 const SCHEMA_EPOCH_MISMATCH_DETAIL = "schema_epoch_mismatch";
 
+/** Identifies this browser tab to the backend. Live-update events carry it
+ *  back, so a tab can recognise the changes it made itself. */
+export const CLIENT_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+const CLIENT_ID_HEADER = "X-Client-Id";
+
 /** Detail on a 503 while the backend's database startup is still running
  *  (see app.main.StartupGateMiddleware, #1020) — routed to the maintenance
  *  screen instead of the generic "can't reach the server" retry screen. */
@@ -107,10 +112,19 @@ export function onStartupInProgress(handler: () => void) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  /** Names of the request fields a 422 complained about, otherwise empty. */
+  fields: string[];
+  constructor(status: number, message: string, fields: string[] = []) {
     super(message);
     this.status = status;
+    this.fields = fields;
   }
+}
+
+/** One entry of FastAPI's 422 body. */
+interface ValidationIssue {
+  loc: (string | number)[];
+  msg: string;
 }
 
 interface RequestOptions {
@@ -120,6 +134,13 @@ interface RequestOptions {
   raw?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  ownChange?: boolean;
+}
+
+interface WriteOptions {
+  /** The caller applies the change to its own store, so the live update this
+   *  request causes must not make this tab reload the same data again. */
+  ownChange?: boolean;
 }
 
 function buildUrl(path: string, params?: RequestOptions["params"]): string {
@@ -142,8 +163,11 @@ async function request<T>(
   const headers: Record<string, string> = {
     [SCHEMA_EPOCH_HEADER]: String(FRONTEND_SCHEMA_EPOCH),
   };
-  if (authToken) headers["Authorization"] = `Bearer ${authToken}`;
+  const requestToken = authToken;
+  if (requestToken) headers["Authorization"] = `Bearer ${requestToken}`;
   if (publicTreeToken) headers["X-Public-Workspace-Token"] = publicTreeToken;
+
+  if (options.ownChange) headers[CLIENT_ID_HEADER] = CLIENT_ID;
 
   let payload: BodyInit | undefined;
   if (options.formData) {
@@ -181,13 +205,26 @@ async function request<T>(
 
   if (!response.ok) {
     let detail = response.statusText;
+    let fields: string[] = [];
     try {
       const data = await response.json();
-      detail = data.detail || detail;
+      if (Array.isArray(data.detail)) {
+        const issues = data.detail as ValidationIssue[];
+        fields = issues.map(({ loc }) => String(loc[loc.length - 1]));
+        detail = issues.map((issue) => issue.msg).join(", ") || detail;
+      } else {
+        detail = data.detail || detail;
+      }
     } catch {
       // non-JSON error body
     }
-    if (response.status === 401 && !SEMANTIC_401_DETAILS.has(detail)) {
+    // A token that was replaced while this request was under way (after a
+    // password change, for example) says nothing about the current session.
+    if (
+      response.status === 401 &&
+      !SEMANTIC_401_DETAILS.has(detail) &&
+      requestToken === authToken
+    ) {
       unauthorizedHandler?.();
     }
     if (response.status === 409 && detail === SCHEMA_EPOCH_MISMATCH_DETAIL) {
@@ -196,7 +233,7 @@ async function request<T>(
     if (response.status === 503 && detail === STARTUP_IN_PROGRESS_DETAIL) {
       startupInProgressHandler?.();
     }
-    throw new ApiError(response.status, detail);
+    throw new ApiError(response.status, detail, fields);
   }
 
   if (options.raw) return response as unknown as T;
@@ -210,13 +247,20 @@ export const api = {
     params?: RequestOptions["params"],
     timeoutMs?: number,
   ) => request<T>("GET", path, { params, timeoutMs }),
-  post: <T>(path: string, body?: unknown, signal?: AbortSignal) =>
-    request<T>("POST", path, { body, signal }),
+  post: <T>(
+    path: string,
+    body?: unknown,
+    signal?: AbortSignal,
+    options?: WriteOptions,
+  ) => request<T>("POST", path, { body, signal, ...options }),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, { body }),
-  patch: <T>(path: string, body?: unknown) =>
-    request<T>("PATCH", path, { body }),
-  del: <T>(path: string, params?: RequestOptions["params"]) =>
-    request<T>("DELETE", path, { params }),
+  patch: <T>(path: string, body?: unknown, options?: WriteOptions) =>
+    request<T>("PATCH", path, { body, ...options }),
+  del: <T>(
+    path: string,
+    params?: RequestOptions["params"],
+    options?: WriteOptions,
+  ) => request<T>("DELETE", path, { params, ...options }),
   postForm: <T>(path: string, formData: FormData, timeoutMs?: number) =>
     request<T>("POST", path, { formData, timeoutMs }),
   getRaw: (

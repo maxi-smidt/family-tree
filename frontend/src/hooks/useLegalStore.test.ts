@@ -49,6 +49,24 @@ describe("useLegalStore", () => {
     expect(LegalService.getPublicDocuments).toHaveBeenLastCalledWith("en");
   });
 
+  it("ignores a late answer for the previous locale", async () => {
+    let answerGerman: (value: typeof documents) => void = () => {};
+    vi.mocked(LegalService.getPublicDocuments)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerGerman = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({ ...documents, locale: "en" });
+
+    const german = useLegalStore.getState().load("de");
+    await useLegalStore.getState().load("en");
+    answerGerman(documents);
+    await german;
+
+    expect(useLegalStore.getState().documents?.locale).toBe("en");
+  });
+
   it("load swallows errors and clears the loading flag", async () => {
     vi.mocked(LegalService.getPublicDocuments).mockRejectedValue(
       new Error("network"),

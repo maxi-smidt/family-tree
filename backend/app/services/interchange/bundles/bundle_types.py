@@ -80,6 +80,30 @@ class GedcomCitation(TypedDict):
     member_id: str
 
 
+class GedcomEvent(TypedDict):
+    """Event row consumed/produced by the GEDCOM serializer/parser."""
+
+    id: str
+    event_type: str
+    date: str
+    location: str | None
+    description: str | None
+
+
+class GedcomEventLink(TypedDict):
+    """Event-member link consumed/produced by the GEDCOM serializer/parser."""
+
+    event_id: str
+    member_id: str
+
+
+class GedcomEventDocumentLink(TypedDict):
+    """Event-document link consumed by the GEDCOM serializer."""
+
+    event_id: str
+    document_id: str
+
+
 BundleCitationRow = GedcomCitation
 """Citation/document-member link row used inside bundles."""
 
@@ -98,6 +122,8 @@ class GedcomParseResult(TypedDict):
 
     members: list[GedcomMember]
     relations: list[GedcomRelation]
+    events: list[GedcomEvent]
+    event_links: list[GedcomEventLink]
     _head_file: NotRequired[str | None]
 
 

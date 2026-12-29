@@ -1,11 +1,13 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { LoadError } from "@/components/shared/LoadError";
 import { useActivityStore } from "@/hooks/useActivityStore";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { Activity, isUndoableDelete } from "@/types/activity";
 import { canEditArea } from "@/utils/accessLevels";
 import { undoAreas } from "@/utils/activityAreas";
+import { describeChanges } from "@/utils/activityDiff";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { ViewLayout } from "@/components/layout/ViewLayout";
 import { ListPagination } from "@/components/view/list-view/ListPagination";
@@ -13,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Empty,
-  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
@@ -126,40 +127,30 @@ const TARGET_TONE: Record<string, string> = {
   share: "bg-gender-m-bg text-gender-m",
 };
 
-// Fields we do not want to surface in the diff.
-const SKIP_DIFF_FIELDS = new Set([
-  "positionX",
-  "positionY",
-  "isCollapsed",
-  "imageData",
-]);
-
 function DiffDisplay({ details }: { details: Record<string, unknown> }) {
   const { t } = useTranslation(undefined, { keyPrefix: "activity-view" });
+  const { t: tAll } = useTranslation();
 
   const before = details.before as Record<string, unknown> | undefined;
   const after = details.after as Record<string, unknown> | undefined;
   if (!before || !after) return null;
 
-  const changedFields = Object.keys(before).filter(
-    (k) => !SKIP_DIFF_FIELDS.has(k) && before[k] !== after[k],
-  );
-  const top = changedFields.slice(0, 3);
+  const top = describeChanges(before, after, tAll).slice(0, 3);
   if (top.length === 0) return null;
 
   return (
     <div className="mt-1.5 flex flex-wrap gap-1.5">
       <span className="sr-only">{t("diff-changed")}</span>
-      {top.map((field) => (
+      {top.map(({ field, label, values }) => (
         <Badge key={field} variant="muted" className="max-w-full font-normal">
-          <span className="font-semibold">{field}</span>
-          <span className="max-w-[10rem] truncate">
-            {String(before[field] ?? "—")}
-          </span>
-          <span aria-hidden="true">{t("diff-arrow")}</span>
-          <span className="max-w-[10rem] truncate">
-            {String(after[field] ?? "—")}
-          </span>
+          <span className="font-semibold">{label}</span>
+          {values && (
+            <>
+              <span className="max-w-[10rem] truncate">{values.before}</span>
+              <span aria-hidden="true">{t("diff-arrow")}</span>
+              <span className="max-w-[10rem] truncate">{values.after}</span>
+            </>
+          )}
         </Badge>
       ))}
     </div>
@@ -368,6 +359,7 @@ const ALL_TARGET_TYPES = [
 
 export const ActivityView = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "activity-view" });
+  const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const {
     activities,
     actors,
@@ -552,19 +544,7 @@ export const ActivityView = () => {
       </AlertDialog>
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         {error && activities.length === 0 ? (
-          <Empty className="flex-1">
-            <EmptyHeader>
-              <EmptyMedia variant="icon">
-                <ActivityIcon className="text-destructive" />
-              </EmptyMedia>
-              <EmptyTitle>{t("error")}</EmptyTitle>
-            </EmptyHeader>
-            <EmptyContent>
-              <Button size="sm" onClick={() => void retry()}>
-                {t("retry")}
-              </Button>
-            </EmptyContent>
-          </Empty>
+          <LoadError onRetry={() => void retry()} />
         ) : loading && !initialized ? (
           <div className="max-w-3xl space-y-3">
             <Skeleton className="h-4 w-20" />
@@ -609,9 +589,9 @@ export const ActivityView = () => {
 
       {error && activities.length > 0 && (
         <div className="mt-3 flex items-center justify-between rounded-xl border border-destructive/30 bg-destructive-soft px-3 py-2 text-sm text-destructive">
-          <span>{t("error")}</span>
+          <span>{tCommon("load-error")}</span>
           <Button variant="outline" size="sm" onClick={() => void retry()}>
-            {t("retry")}
+            {tCommon("retry")}
           </Button>
         </div>
       )}

@@ -1,11 +1,13 @@
 from sqlalchemy import (
     JSON,
+    Boolean,
     ForeignKey,
     ForeignKeyConstraint,
     Index,
     Integer,
     String,
     UniqueConstraint,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -29,6 +31,11 @@ class Workspace(Base):
     # Incremented whenever public access or its password changes so previously
     # issued unlock tokens are revoked immediately.
     public_access_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Show living people on the public link only as "Living", without a name,
+    # portrait or dates. Turned on again whenever the link is enabled.
+    public_hide_living: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true()
+    )
     # Set on ownership transfer; cleared on revert or next transfer.
     previous_owner_id: Mapped[str | None] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -223,4 +230,8 @@ class WorkspaceSectionPublicLink(Base):
     # unlock tokens for *this* link stop working without affecting any other
     # link's tokens.
     access_version: Mapped[int] = mapped_column(Integer, default=0)
+    # Same meaning as ``Workspace.public_hide_living``, for this link only.
+    hide_living: Mapped[bool] = mapped_column(
+        Boolean, default=True, server_default=true()
+    )
     created_at: Mapped[str] = mapped_column(String(40), default=utcnow_iso)

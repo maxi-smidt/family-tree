@@ -21,6 +21,7 @@ from app.models.content import (
     StoryMemberLink,
 )
 from app.models.family import Member, MemberDisease, Relation
+from app.models.section import Section, SectionMember
 from tests.conftest import API, add_member, auth, make_tree, make_user, share
 
 # Minimal 1x1 PNG streamed as a multipart gallery upload.
@@ -125,6 +126,8 @@ def test_undo_member_delete_restores_full_cascade(client, db):
         )
     )
     db.add(DocumentMemberLink(document_id="doc1", member_id="m1"))
+    db.add(Section(id="sec1", workspace_id=tree.id, name="Doe branch"))
+    db.add(SectionMember(section_id="sec1", member_id="m1"))
     db.commit()
     del member
 
@@ -144,6 +147,7 @@ def test_undo_member_delete_restores_full_cascade(client, db):
     assert body["restored"]["story_links"] == 1
     assert body["restored"]["gallery_links"] == 1
     assert body["restored"]["document_links"] == 1
+    assert body["restored"]["section_links"] == 1
     assert body["skipped"] == []
 
     restored = db.get(Member, "m1")
@@ -159,6 +163,7 @@ def test_undo_member_delete_restores_full_cascade(client, db):
     link = db.get(GalleryMemberLink, ("g1", "m1"))
     assert link is not None and link.x == 0.1 and link.h == 0.4
     assert db.get(DocumentMemberLink, ("doc1", "m1")) is not None
+    assert db.get(SectionMember, ("sec1", "m1")) is not None
 
     # The undo itself is logged as a new create row referencing the entry.
     undo_row = db.get(ActivityLog, body["undo_entry_id"])

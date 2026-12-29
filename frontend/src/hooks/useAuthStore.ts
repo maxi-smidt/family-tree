@@ -10,6 +10,7 @@ import {
   setAuthToken,
   STARTUP_IN_PROGRESS_DETAIL,
 } from "@/services/api";
+import { clearMediaCache } from "@/services/mediaCache";
 import { WorkspaceSharingService } from "@/services/WorkspaceSharingService";
 import { AuthService, TwoFactorSetup } from "@/services/AuthService";
 import { Workspace } from "@/types/workspace";
@@ -302,6 +303,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   logout: () => {
     clearSessionTimers();
     setAuthToken(null);
+    clearMediaCache();
     set({
       user: null,
       status: "unauthenticated",
@@ -395,8 +397,10 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
 
   changePassword: (currentPassword: string, newPassword: string) =>
-    runAccountOperation(set, "changing-password", () =>
-      AuthService.changePassword(currentPassword, newPassword),
+    runAccountOperation(set, "changing-password", async () =>
+      applyToken(
+        await AuthService.changePassword(currentPassword, newPassword),
+      ),
     ),
 
   updateProfile: async (firstName: string, lastName: string) => {

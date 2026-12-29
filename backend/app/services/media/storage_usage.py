@@ -68,33 +68,45 @@ class MediaQuotaWarning(TypedDict):
 # ---------------------------------------------------------------------------
 
 
-def _row_bytes(obj: Base) -> int:
-    """Estimate the byte footprint of a single ORM row.
-
-    Sums ``len(str(value).encode())`` for every non-None persisted column value.
-    This is a deliberately rough, backend-agnostic estimate used only for
-    relative quota accounting: it runs identically on SQLite and Postgres but
-    does not reflect on-disk storage exactly (``str(value)`` is the Python
-    representation, not the DB-serialised form). It stays consistent after
-    deletes because it is recomputed from the live rows on every read.
-    """
-    mapper = sa.inspect(type(obj)).mapper
-    total = 0
-    for col in mapper.columns:
-        value = getattr(obj, col.key, None)
-        if value is not None:
-            total += len(str(value).encode())
-    return total
+def _byte_length(db: Session, column: sa.ColumnElement) -> sa.ColumnElement[int]:
+    """SQL for the UTF-8 length of *column*'s value written out as text."""
+    if isinstance(column.type, sa.Boolean):
+        length = sa.case((column.is_(True), len("True")), else_=len("False"))
+        return sa.case((column.is_(None), 0), else_=length)
+    if db.get_bind().dialect.name == "sqlite":
+        # length() counts characters for text, but bytes for a blob.
+        text_length = sa.func.length(
+            sa.cast(sa.cast(column, sa.Text), sa.LargeBinary), type_=sa.Integer
+        )
+    else:
+        text_length = sa.func.octet_length(sa.cast(column, sa.Text), type_=sa.Integer)
+    return sa.func.coalesce(text_length, 0)
 
 
 def _tree_model_bytes_for_tree_ids(db: Session, workspace_ids: list[str]) -> int:
-    """Sum structured rows in bounded batches, one query per model."""
+    """Estimate the bytes of all structured rows, one query per model.
+
+    Sums the length of every column value written out as text. This is a
+    deliberately rough estimate used only for relative quota accounting and
+    does not reflect on-disk storage exactly. The database adds it up, because
+    every save of a person checks it: loading the rows of a large tree here
+    took a second or more. It stays consistent after deletes because it is
+    recomputed from the live rows on every read.
+    """
     if not workspace_ids:
         return 0
 
-    def sum_rows(statement: sa.Select) -> int:
-        rows = db.scalars(statement.execution_options(yield_per=256))
-        return sum(_row_bytes(row) for row in rows)
+    def sum_rows(
+        model: type[Base], workspace_id: sa.ColumnElement, parent: type[Base] | None
+    ) -> int:
+        row_bytes = sum(
+            (_byte_length(db, column) for column in sa.inspect(model).columns),
+            sa.literal(0),
+        )
+        statement = sa.select(sa.func.sum(row_bytes)).select_from(model)
+        if parent is not None:
+            statement = statement.join(parent)
+        return int(db.scalar(statement.where(workspace_id.in_(workspace_ids))) or 0)
 
     total = 0
     for model in (
@@ -110,7 +122,7 @@ def _tree_model_bytes_for_tree_ids(db: Session, workspace_ids: list[str]) -> int
         DocumentFileText,
         MemberFieldCitation,
     ):
-        total += sum_rows(sa.select(model).where(model.workspace_id.in_(workspace_ids)))
+        total += sum_rows(model, model.workspace_id, None)
 
     # Link rows belong to the workspace of their parent, via its foreign key.
     for model, parent in (
@@ -123,9 +135,7 @@ def _tree_model_bytes_for_tree_ids(db: Session, workspace_ids: list[str]) -> int
         (EventDocumentLink, Document),
         (StoryDocumentLink, Document),
     ):
-        total += sum_rows(
-            sa.select(model).join(parent).where(parent.workspace_id.in_(workspace_ids))
-        )
+        total += sum_rows(model, parent.workspace_id, parent)
     return total
 
 

@@ -52,6 +52,7 @@ import { useAuthStore } from "@/hooks/useAuthStore";
 import { useAdminViewStore } from "@/hooks/useAdminViewStore";
 import { useAdminSettings } from "@/hooks/useAdminSettings";
 import { useAdminUsers } from "@/hooks/useAdminUsers";
+import { accountErrorKey } from "@/utils/accountErrors";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 
@@ -61,6 +62,9 @@ const MAX_DOCUMENT_UPLOAD_MB = 1024;
 
 export const AdminView = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "admin" });
+  const { t: tReason } = useTranslation(undefined, {
+    keyPrefix: "auth.account-errors",
+  });
   const currentUser = useAuthStore((s) => s.user);
   const refreshConfig = useAuthStore((s) => s.refreshConfig);
   const closeAdmin = useAdminViewStore((s) => s.closeAdmin);
@@ -104,6 +108,12 @@ export const AdminView = () => {
     void loadSettings();
   }, [loadUsers, loadSettings, purgeTick]);
 
+  /** Say what was wrong if the server told us, else the general message. */
+  const showAccountError = (err: unknown, fallbackKey: string) => {
+    const reason = accountErrorKey(err);
+    toast.error(reason ? tReason(reason) : t(fallbackKey));
+  };
+
   const handleCreateUser = async () => {
     try {
       await createUser({
@@ -116,7 +126,7 @@ export const AdminView = () => {
       toast.success(t("user-created"));
     } catch (err) {
       console.error(err);
-      toast.error(t("user-create-error"));
+      showAccountError(err, "user-create-error");
     }
   };
 
@@ -125,7 +135,7 @@ export const AdminView = () => {
       await updateUser(user.id, changes);
     } catch (err) {
       console.error(err);
-      toast.error(t("user-update-error"));
+      showAccountError(err, "user-update-error");
     }
   };
 
@@ -173,7 +183,7 @@ export const AdminView = () => {
       toast.success(t("delete-dialog.scheduled"));
     } catch (err) {
       console.error(err);
-      toast.error(t("user-delete-error"));
+      showAccountError(err, "user-delete-error");
     } finally {
       setUserToDelete(null);
     }
@@ -185,7 +195,7 @@ export const AdminView = () => {
       toast.success(t("deletion-canceled"));
     } catch (err) {
       console.error(err);
-      toast.error(t("user-update-error"));
+      showAccountError(err, "user-update-error");
     }
   };
 
@@ -198,7 +208,7 @@ export const AdminView = () => {
       setResetPassword("");
     } catch (err) {
       console.error(err);
-      toast.error(t("password-reset-error"));
+      showAccountError(err, "password-reset-error");
     }
   };
 

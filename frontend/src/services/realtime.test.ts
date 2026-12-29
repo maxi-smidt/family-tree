@@ -48,6 +48,7 @@ class FakeEventSource {
 // ---------------------------------------------------------------------------
 
 vi.mock("@/services/api", () => ({
+  CLIENT_ID: "this-tab",
   api: {
     post: vi.fn().mockResolvedValue({ ticket: "test-sse-ticket" }),
   },
@@ -112,13 +113,16 @@ async function waitForEventSource(): Promise<FakeEventSource> {
 }
 
 describe("realtime", () => {
-  beforeEach(() => {
+  beforeEach(async () => {
     // Install the fake EventSource globally before each test.
     vi.stubGlobal("EventSource", FakeEventSource);
     FakeEventSource.instance = null;
 
     // Reset module state between tests by re-importing.
     vi.resetModules();
+    // The re-imported i18n has no texts yet.
+    const { switchLanguage } = await import("@/i18n/i18n");
+    await switchLanguage("en");
   });
 
   afterEach(() => {
@@ -135,6 +139,54 @@ describe("realtime", () => {
     expect(eventSource.url).toContain("test-sse-ticket");
 
     stopRealtime();
+  });
+
+  it("loads again what may have changed while the connection was down", async () => {
+    const { useWorkspaceStore } = await import("@/hooks/useWorkspaceStore");
+    const loadTrees = useWorkspaceStore.getState().loadTrees;
+    const { startRealtime, stopRealtime } = await import("./realtime");
+    startRealtime();
+    const first = await waitForEventSource();
+    first.onopen?.();
+    expect(loadTrees).not.toHaveBeenCalled();
+
+    vi.useFakeTimers();
+    try {
+      first.onerror?.();
+      await vi.advanceTimersByTimeAsync(1000);
+    } finally {
+      vi.useRealTimers();
+    }
+    const second = FakeEventSource.instance!;
+    expect(second).not.toBe(first);
+    second.onopen?.();
+
+    expect(loadTrees).toHaveBeenCalledOnce();
+    stopRealtime();
+  });
+
+  it("replaces a connection that went silent, but not one that is only quiet", async () => {
+    vi.useFakeTimers();
+    try {
+      const { startRealtime, stopRealtime } = await import("./realtime");
+      startRealtime();
+      await vi.advanceTimersByTimeAsync(0);
+      const first = FakeEventSource.instance!;
+      first.onopen?.();
+
+      for (let i = 0; i < 5; i++) {
+        await vi.advanceTimersByTimeAsync(25_000);
+        first.dispatch("ping", {});
+      }
+      expect(first.closed).toBe(false);
+
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(first.closed).toBe(true);
+      expect(FakeEventSource.instance).not.toBe(first);
+      stopRealtime();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("dispatching workspace.ownership_changed triggers loadTrees", async () => {
@@ -256,6 +308,42 @@ describe("realtime", () => {
 
     expect(markActivity).toHaveBeenCalledWith("editor-1");
     stopRealtime();
+  });
+
+  it("reloads people for others' changes but not for this tab's own", async () => {
+    const { useMemberStore } = await import("@/hooks/useMemberStore");
+    const { useEventStore } = await import("@/hooks/useEventStore");
+    const { startRealtime, stopRealtime } = await import("./realtime");
+    const refreshMembers = vi
+      .spyOn(useMemberStore.getState(), "refreshMembers")
+      .mockResolvedValue(undefined);
+    const refreshEvents = vi
+      .spyOn(useEventStore.getState(), "refreshEvents")
+      .mockResolvedValue(undefined);
+    startRealtime();
+    await waitForEventSource();
+    const change = (type: string, domain: string, clientId?: string) =>
+      FakeEventSource.instance!.dispatch(type, {
+        workspace_id: "t1",
+        domain,
+        client_id: clientId,
+      });
+
+    change("workspace.content_changed", "member", "this-tab");
+    change("workspace.layout_changed", "member", "this-tab");
+    expect(refreshMembers).not.toHaveBeenCalled();
+    // A birth date edit also changes the birth event, which has its own store.
+    change("workspace.content_changed", "event", "this-tab");
+    expect(refreshEvents).toHaveBeenCalledTimes(1);
+
+    change("workspace.content_changed", "member", "other-tab");
+    change("workspace.content_changed", "member");
+    change("workspace.layout_changed", "member", "other-tab");
+    expect(refreshMembers).toHaveBeenCalledTimes(3);
+
+    stopRealtime();
+    refreshMembers.mockRestore();
+    refreshEvents.mockRestore();
   });
 
   it.each(["done", "failed"])(

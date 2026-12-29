@@ -52,6 +52,8 @@ import {
 } from "@/types/document";
 import { formatDate } from "@/utils/dateUtils";
 import { openMember } from "@/utils/openMember";
+import { reportSaveError } from "@/lib/saveError";
+import { LoadError } from "@/components/shared/LoadError";
 
 type DocumentFilter = "all" | "unlinked" | "without-transcription";
 
@@ -101,7 +103,6 @@ export const DocumentsView = () => {
   const selectedTree = useWorkspaceStore((state) => state.selectedTree);
   const restrictions = selectedTree?.restrictions ?? [];
   const canAccessEvents = !restrictions.includes("events");
-  const canAccessStories = !restrictions.includes("stories");
   const [searchTerm, setSearchTerm] = useState("");
   const [documentFilter, setDocumentFilter] = useState<DocumentFilter>("all");
   const [page, setPage] = useState(0);
@@ -112,10 +113,10 @@ export const DocumentsView = () => {
     null,
   );
 
-  useDeferredStoreLoad(initialized, refreshDocuments);
+  const load = useDeferredStoreLoad(initialized, refreshDocuments);
   useLoadCitations();
-  useDeferredStoreLoad(eventsInitialized || !canAccessEvents, refreshEvents);
-  useDeferredStoreLoad(storiesInitialized || !canAccessStories, refreshStories);
+  useDeferredStoreLoad(eventsInitialized, refreshEvents, "events");
+  useDeferredStoreLoad(storiesInitialized, refreshStories, "stories");
 
   useEffect(() => {
     setPage(0);
@@ -213,8 +214,8 @@ export const DocumentsView = () => {
 
   const handleDelete = async () => {
     if (!documentToDelete) return;
-    await removeDocument(documentToDelete.id);
-    setDocumentToDelete(null);
+    if (await reportSaveError(removeDocument(documentToDelete.id)))
+      setDocumentToDelete(null);
   };
 
   const handleAdd = () => {
@@ -289,7 +290,9 @@ export const DocumentsView = () => {
         )
       }
     >
-      {!isReady || !initialized ? (
+      {load.failed ? (
+        <LoadError onRetry={load.retry} />
+      ) : !isReady || !initialized ? (
         <DocumentsSkeleton />
       ) : documents.length === 0 ? (
         <Empty className="flex-1 border">

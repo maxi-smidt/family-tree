@@ -177,7 +177,7 @@ describe("ImageSheet", () => {
     expect(chip).toHaveTextContent("Ada Lovelace");
     expect(chip).toHaveTextContent("1815");
     expect(
-      screen.getByRole("region", { name: "Linked Members 1" }),
+      screen.getByRole("region", { name: "Linked people 1" }),
     ).toContainElement(chip);
   });
 

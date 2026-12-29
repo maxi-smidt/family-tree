@@ -45,6 +45,7 @@ import { RelationshipGalaxy } from "./RelationshipGalaxy";
 import { SelectionBar } from "./SelectionBar";
 import { SurnameStreams } from "./SurnameStreams";
 import type { ChartProps } from "./types";
+import { LoadError } from "@/components/shared/LoadError";
 
 const CHARTS: Record<
   VisualizationChart,
@@ -63,6 +64,8 @@ export const VisualizationsView = () => {
     keyPrefix: "visualizations-view",
   });
   const members = useMemberStore((s) => s.members);
+  const loadFailed = useMemberStore((s) => s.loadFailed);
+  const refreshMembers = useMemberStore((s) => s.refreshMembers);
   const events = useEventStore((s) => s.events);
   const eventsInitialized = useEventStore((s) => s.initialized);
   const refreshEvents = useEventStore((s) => s.refreshEvents);
@@ -71,7 +74,7 @@ export const VisualizationsView = () => {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   // Couples get their dates from marriage events.
-  useDeferredStoreLoad(eventsInitialized, refreshEvents);
+  useDeferredStoreLoad(eventsInitialized, refreshEvents, "events");
 
   const graph = useMemo(
     () => buildFamilyGraph(members, events),
@@ -162,7 +165,9 @@ export const VisualizationsView = () => {
         )
       }
     >
-      {!focus || !branches ? (
+      {loadFailed ? (
+        <LoadError onRetry={() => void refreshMembers()} />
+      ) : !focus || !branches ? (
         <Empty className="flex-1">
           <EmptyHeader>
             <EmptyMedia variant="icon">
