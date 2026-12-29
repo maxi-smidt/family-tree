@@ -55,7 +55,7 @@ export function DeleteAccountPanel() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    loadOwnedTrees().then((owned) => {
+    void loadOwnedTrees().then((owned) => {
       setOwnedTrees(owned);
       setTransferStates(
         Object.fromEntries(owned.map((t) => [t.id, defaultTransferState()])),

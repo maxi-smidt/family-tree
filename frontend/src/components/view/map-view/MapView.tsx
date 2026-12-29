@@ -82,6 +82,8 @@ import {
 import { MapBackdrop } from "./MapBackdrop";
 import "./map.css";
 import { PersonName } from "@/components/shared/PersonName";
+import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 // Fix Leaflet default icon paths in bundler environments
 delete (L.Icon.Default.prototype as unknown as Record<string, unknown>)
@@ -93,7 +95,11 @@ L.Icon.Default.mergeOptions({
 });
 
 type LocationType =
-  "event" | "birthplace" | "hometown" | "cemetery" | "places-lived";
+  | "event"
+  | "birthplace"
+  | "hometown"
+  | "cemetery"
+  | "places-lived";
 
 const LOCATION_COLORS: Record<LocationType, string> = {
   event: "var(--color-map-event)",
@@ -800,7 +806,7 @@ export const MapView = () => {
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: "map-view.view",
   });
-  const { members } = useMemberStore();
+  const { members, loadFailed, refreshMembers } = useMemberStore();
   const pendingMapFocus = useNavigationStore((s) => s.pendingMapFocus);
   const clearMapFocus = useNavigationStore((s) => s.clearMapFocus);
   const {
@@ -817,7 +823,11 @@ export const MapView = () => {
   } = useGeocodeStore();
   const geocodePending = useGeocodeStore((s) => s.pendingCount > 0);
 
-  useDeferredStoreLoad(eventsInitialized, refreshEvents);
+  const eventsLoad = useDeferredStoreLoad(
+    eventsInitialized,
+    refreshEvents,
+    "events",
+  );
 
   const [selectedMemberId, setSelectedMemberId] = useState<string | "all">(
     "all",
@@ -991,7 +1001,7 @@ export const MapView = () => {
   }, [members, events, visibleLocationTypeSet, birthplacesNeeded]);
 
   useEffect(() => {
-    if (allLocations.length > 0) resolveLocations(allLocations);
+    if (allLocations.length > 0) void resolveLocations(allLocations);
   }, [allLocations, resolveLocations]);
 
   const filteredMembers = useMemo(
@@ -1514,9 +1524,14 @@ export const MapView = () => {
         </div>
       }
     >
+      <PartialTreeNotice className="mb-2" />
       <div className="flex min-h-0 flex-1 gap-4">
         <div className="ft-family-map relative flex min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs">
-          {mapEmpty && loading && !noLocationTypesVisible ? (
+          {loadFailed ? (
+            <LoadError onRetry={() => void refreshMembers()} />
+          ) : mapEmpty && eventsLoad.failed ? (
+            <LoadError onRetry={eventsLoad.retry} />
+          ) : mapEmpty && loading && !noLocationTypesVisible ? (
             <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
               <Spinner className="size-6 text-muted-foreground" />
               <p className="text-sm text-muted-foreground">

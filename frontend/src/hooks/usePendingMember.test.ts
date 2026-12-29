@@ -187,13 +187,36 @@ describe("usePendingMember — new relatives", () => {
       ...createMember({ x: 0, y: -200 }),
       id: "first-parent",
     };
-    useMemberStore.setState({ members: [PARENT, first] });
+    useMemberStore.setState({
+      members: [
+        {
+          ...PARENT,
+          parents: { paternalParent: first.id, maternalParent: null },
+        },
+        first,
+      ],
+    });
     const { result } = renderHook(() => usePendingMember());
 
     act(() => result.current.addRelative("parent", "parent-1"));
     await act(() => result.current.saveNewMember({ firstName: "Eva" }));
 
     expect(addMember.mock.calls[0][0].position).toEqual({ x: 300, y: -200 });
+  });
+
+  it("puts another child on the row its siblings stand on", async () => {
+    const sibling: Member = {
+      ...createMember({ x: 0, y: 325 }),
+      id: "sibling",
+      parents: { paternalParent: PARENT.id, maternalParent: null },
+    };
+    useMemberStore.setState({ members: [PARENT, sibling] });
+    const { result } = renderHook(() => usePendingMember());
+
+    act(() => result.current.addRelative("child", "parent-1"));
+    await act(() => result.current.saveNewMember({ firstName: "Eva" }));
+
+    expect(addMember.mock.calls[0][0].position).toEqual({ x: 300, y: 325 });
   });
 
   it("moves a person added from the toolbar off an occupied spot", () => {

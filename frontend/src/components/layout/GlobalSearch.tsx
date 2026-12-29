@@ -91,6 +91,9 @@ export function GlobalSearch({ className }: { className?: string }) {
   );
   const members = useMemberStore((s) => s.members);
   const events = useEventStore((s) => s.events);
+  const eventsInitialized = useEventStore((s) => s.initialized);
+  const refreshEvents = useEventStore((s) => s.refreshEvents);
+  useDeferredStoreLoad(eventsInitialized || !open, refreshEvents, "events");
   const setMapFocus = useNavigationStore((s) => s.setMapFocus);
   const navigateTo = useNavigationStore((s) => s.navigateTo);
   const {

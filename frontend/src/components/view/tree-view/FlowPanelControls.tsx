@@ -15,6 +15,7 @@ import {
   Plus,
   Redo2,
   Route,
+  SquareDashedMousePointer,
   Undo2,
   UserPlus,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import { createMember, type Member } from "@/types/member";
 import { fitViewToAllNodes } from "@/utils/flowFit";
 import { ShortcutHint } from "@/components/ui/shortcut-hint";
 import { useTreeNavigationShortcuts } from "@/hooks/useTreeNavigationShortcuts";
+import { reportSaveError } from "@/lib/saveError";
 
 type Props = {
   /** For people who can't edit: moving around, and what changes nothing. */
@@ -63,6 +65,7 @@ export const FlowPanelControls = ({
   const redo = useMemberStore((s) => s.redo);
   const undoStack = useMemberStore((s) => s.undoStack);
   const redoStack = useMemberStore((s) => s.redoStack);
+  const hasPeople = useMemberStore((s) => s.members.length > 0);
   const isLockedScreen = useFamilyTreeSettings((s) => s.isLockedScreen);
 
   const addPerson = () => {
@@ -83,7 +86,7 @@ export const FlowPanelControls = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <ToolbarButton
-                onClick={() => undo()}
+                onClick={() => void reportSaveError(undo())}
                 disabled={undoStack.length === 0}
                 aria-label={t("undo")}
               >
@@ -95,7 +98,7 @@ export const FlowPanelControls = ({
           <Tooltip>
             <TooltipTrigger asChild>
               <ToolbarButton
-                onClick={() => redo()}
+                onClick={() => void reportSaveError(redo())}
                 disabled={redoStack.length === 0}
                 aria-label={t("redo")}
               >
@@ -194,16 +197,28 @@ export const FlowPanelControls = ({
               : t("enable-connection-mode")}
           </TooltipContent>
         </Tooltip>
+        {!navigationOnly && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ToolbarButton
+                active={isSelectionMode}
+                onClick={onToggleSelectionMode}
+                disabled={isLockedScreen || !hasPeople}
+                aria-label={t("enable-selection-mode")}
+              >
+                <SquareDashedMousePointer />
+              </ToolbarButton>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              {t("enable-selection-mode")}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </ToolbarGroup>
 
       <ToolbarSeparator />
 
-      <CanvasViewMenu
-        readOnly={navigationOnly}
-        isSelectionMode={isSelectionMode}
-        onToggleSelectionMode={onToggleSelectionMode}
-        onRearrange={onRearrange}
-      />
+      <CanvasViewMenu readOnly={navigationOnly} onRearrange={onRearrange} />
     </>
   );
 };

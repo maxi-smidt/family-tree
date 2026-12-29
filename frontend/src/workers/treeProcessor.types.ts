@@ -75,6 +75,7 @@ export interface LayoutRequest {
   reqId: number;
   treeId: string;
   members: Member[];
+  rowGap?: number;
 }
 
 export interface LayoutResponse {

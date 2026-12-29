@@ -68,6 +68,8 @@ function diseaseImpliesRisk(
   }
 }
 
+const NO_MEMBERS: Member[] = [];
+
 function calculateDiseaseRisk(member: Member, allMembers: Member[]): boolean {
   if (member.diseases && member.diseases.length > 0) return false;
 
@@ -100,7 +102,11 @@ function calculateDiseaseRisk(member: Member, allMembers: Member[]): boolean {
 
 export const FamilyNode = ({ data, selected }: NodeProps<Node<Member>>) => {
   const { isDiseaseMode, showTaskIndicators } = useFamilyTreeSettings();
-  const { members } = useMemberStore();
+  // Only the risk marker needs the other people; without it a card must not
+  // re-render whenever anything in the member store changes.
+  const members = useMemberStore((s) =>
+    isDiseaseMode ? s.members : NO_MEMBERS,
+  );
   const { t } = useTranslation(undefined, {
     keyPrefix: "tree-view.node",
   });

@@ -40,21 +40,12 @@ interface DatabaseMetaData {
   overlapCount?: number;
 }
 
-/** One hop in the tree-in-tree breadcrumb: a tree the user navigated *from*. */
-interface WorkspaceNavEntry {
-  id: string;
-  name: string;
-}
-
 interface DatabaseState {
   workspaces: Workspace[];
   selectedTree: Workspace | undefined;
   metadata: DatabaseMetaData;
   relationTypes: RelationTypeDB[];
   isReady: boolean;
-  // Ancestor chain for the tree-in-tree feature: the workspaces the user came from
-  // when following member→tree links. Empty when viewing a top-level tree.
-  workspaceNavStack: WorkspaceNavEntry[];
 
   loadTrees: () => Promise<void>;
   openTreeById: (workspaceId: string) => Promise<Workspace>;
@@ -70,7 +61,6 @@ interface DatabaseState {
     name: string,
     options?: { select?: boolean },
   ) => Promise<Workspace>;
-  navigateToTreeStack: (index: number) => Promise<void>;
   renameTree: (tree: Workspace, name: string) => Promise<void>;
   updateTree: (tree: Workspace) => void;
   deleteTree: (tree: Workspace) => Promise<void>;
@@ -125,25 +115,46 @@ const selectFallbackTree = async (get: () => DatabaseState) => {
   }
 };
 
+// The tree as the server sees it now, or null when the user can't open it.
+const readUnlistedTree = async (tree: Workspace): Promise<Workspace | null> => {
+  try {
+    return await api.get<Workspace>(`/workspaces/${tree.id}`);
+  } catch (error) {
+    // Only a refusal means it is gone; anything else may pass.
+    const refused =
+      error instanceof ApiError && [401, 403, 404].includes(error.status);
+    return refused ? null : tree;
+  }
+};
+
 export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
   workspaces: [],
   selectedTree: undefined,
   metadata: {},
   relationTypes: [],
   isReady: false,
-  workspaceNavStack: [],
 
   loadTrees: async () => {
     const workspaces = await api.get<Workspace[]>("/workspaces");
-    set({ workspaces });
-    // Drop a stale selection that no longer exists / is no longer accessible.
     const selected = get().selectedTree;
-    if (!selected) return;
-    const freshSelected = workspaces.find((t) => t.id === selected.id);
-    if (freshSelected) {
-      set({ selectedTree: freshSelected });
+    if (!selected || workspaces.some((t) => t.id === selected.id)) {
+      set({
+        workspaces,
+        selectedTree: workspaces.find((t) => t.id === selected?.id),
+      });
       return;
     }
+    // A tree opened through a public link is never in the user's own list, so
+    // ask for it before taking it for gone.
+    const unlisted = await readUnlistedTree(selected);
+    const stillSelected = get().selectedTree?.id === selected.id;
+    if (unlisted && stillSelected) {
+      set({ workspaces: [unlisted, ...workspaces], selectedTree: unlisted });
+      return;
+    }
+    set({ workspaces });
+    if (!stillSelected) return;
+    // Drop a stale selection that no longer exists / is no longer accessible.
     await get().disconnect();
     await selectFallbackTree(get);
   },
@@ -191,14 +202,6 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
       await get().selectTree(tree);
     }
     return tree;
-  },
-
-  // Jump back to an ancestor in the breadcrumb, dropping everything below it.
-  navigateToTreeStack: async (index: number) => {
-    const entry = get().workspaceNavStack[index];
-    if (!entry) return;
-    set((s) => ({ workspaceNavStack: s.workspaceNavStack.slice(0, index) }));
-    await get().connect({ id: entry.id, name: entry.name });
   },
 
   renameTree: async (tree: Workspace, name: string) => {
@@ -253,9 +256,6 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
 
   selectTree: async (tree: Workspace | undefined) => {
     treeRequestVersion += 1;
-    // Picking a tree directly (e.g. from the database selector) resets the
-    // tree-in-tree breadcrumb; only link-following keeps the ancestor chain.
-    set({ workspaceNavStack: [] });
     if (!tree) {
       await get().disconnect();
       return;
@@ -404,7 +404,6 @@ export const resetTreeStoreForSession = () => {
     metadata: {},
     relationTypes: [],
     isReady: false,
-    workspaceNavStack: [],
   });
   clearDataStores();
 };

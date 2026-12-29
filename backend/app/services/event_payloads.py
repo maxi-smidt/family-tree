@@ -27,6 +27,7 @@ class WorkspaceContentChangedData(TypedDict):
     workspace_id: str
     domain: str
     actor_user_id: NotRequired[str]
+    client_id: NotRequired[str]
 
 
 class WorkspaceAccessChangedData(TypedDict):
@@ -45,6 +46,7 @@ class WorkspaceOwnershipChangedData(TypedDict):
 class WorkspaceLayoutChangedData(TypedDict):
     workspace_id: str
     actor_user_id: NotRequired[str]
+    client_id: NotRequired[str]
 
 
 class JobProgressData(TypedDict):
@@ -114,6 +116,10 @@ class SessionInvalidateData(TypedDict):
     reason: Literal["deactivated", "pending_deletion"]
 
 
+class SessionsEndedData(TypedDict):
+    """Payload for the internal ``sessions.ended`` signal — nothing to tell."""
+
+
 class FriendRequestReceivedData(TypedDict):
     requester_id: str
     requester_username: str
@@ -151,6 +157,7 @@ EventPayload = (
     | BackupCompletedData
     | PurgeRanData
     | SessionInvalidateData
+    | SessionsEndedData
     | FriendRequestReceivedData
     | InvitationReceivedData
     | DocumentTranscriptionFinishedData

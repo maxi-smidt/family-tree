@@ -46,7 +46,7 @@ from app.models import (
     WorkspaceSectionGrant,
     WorkspaceSectionPublicLink,
 )
-from app.services.event_bus import workspace_audience
+from app.services.event_bus import workspace_wide_user_ids
 
 # Content models that carry an independent origin scope. Anything not listed
 # here inherits its audience from a parent — see ``models.provenance``.
@@ -275,9 +275,9 @@ def scope_audience(db: Session, tree: Workspace, section_id: str | None) -> list
     A concrete section narrows the audience to whoever holds a workspace-wide
     grant plus whoever holds a grant naming that section specifically (#993).
     """
-    # workspace_audience already covers the owner and every workspace-wide
+    # workspace_wide_user_ids covers the owner and every workspace-wide
     # grant holder — the part of the audience that is scope-independent.
-    principals = workspace_audience(db, tree)
+    principals = workspace_wide_user_ids(db, tree)
     section_grant_query = select(WorkspaceSectionGrant.user_id).where(
         WorkspaceSectionGrant.workspace_id == tree.id
     )
