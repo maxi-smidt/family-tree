@@ -100,8 +100,7 @@ export function DecadeChartCard({
 
   const decadeName = (decade: string) =>
     t("decade", { year: decade.replace(/s$/, "") });
-  const shortDecade = (decade: string) =>
-    data.length > 12 ? decade.replace(/s$/, "") : `'${decade.slice(2, 4)}`;
+  const shortDecade = (decade: string) => decade.replace(/s$/, "");
 
   return (
     <Card className={cn("min-h-80", className)}>

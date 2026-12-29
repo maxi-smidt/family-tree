@@ -28,8 +28,11 @@ export const useLegalStore = create<LegalState>((set, get) => ({
     set({ loading: true, locale });
     try {
       const documents = await LegalService.getPublicDocuments(locale);
+      // A slower answer for the previous language must not replace this one.
+      if (get().locale !== locale) return;
       set({ documents, loaded: true, loading: false });
     } catch {
+      if (get().locale !== locale) return;
       set({ loading: false });
     }
   },
