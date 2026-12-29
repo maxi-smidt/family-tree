@@ -54,10 +54,12 @@ test("list view — members listed; search narrows results", async ({
   await selectTree(adminPage, tree.name);
   await clickTab(adminPage, /people/i);
 
-  await expect(adminPage.getByRole("cell", { name: /^Alice/ })).toBeVisible({
-    timeout: 10_000,
-  });
-  await expect(adminPage.getByRole("cell", { name: /^Bob/ })).toBeVisible({
+  await expect(adminPage.getByRole("gridcell", { name: /^Alice/ })).toBeVisible(
+    {
+      timeout: 10_000,
+    },
+  );
+  await expect(adminPage.getByRole("gridcell", { name: /^Bob/ })).toBeVisible({
     timeout: 10_000,
   });
 
@@ -67,8 +69,12 @@ test("list view — members listed; search narrows results", async ({
     .or(adminPage.getByPlaceholder(/search|filter/i));
   if (await searchInput.isVisible()) {
     await searchInput.fill("Alice");
-    await expect(adminPage.getByRole("cell", { name: /^Bob/ })).toHaveCount(0);
-    await expect(adminPage.getByRole("cell", { name: /^Alice/ })).toBeVisible();
+    await expect(adminPage.getByRole("gridcell", { name: /^Bob/ })).toHaveCount(
+      0,
+    );
+    await expect(
+      adminPage.getByRole("gridcell", { name: /^Alice/ }),
+    ).toBeVisible();
   }
 });
 

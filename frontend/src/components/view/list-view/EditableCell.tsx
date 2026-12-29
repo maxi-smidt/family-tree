@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Loader2, Mars, Venus, VenusAndMars } from "lucide-react";
@@ -6,7 +6,6 @@ import { Input } from "@/components/ui/input";
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMemberStore } from "@/hooks/useMemberStore";
-import { formatDate as formatLocaleDate } from "@/utils/dateUtils";
 import type { Member, MemberUpdate, Gender } from "@/types/member";
 import type { ListColumnId } from "./columns";
 import i18n from "@/i18n/i18n";
@@ -14,6 +13,8 @@ import i18n from "@/i18n/i18n";
 interface EditableCellProps {
   member: Member;
   columnId: ListColumnId;
+  /** Saved, unchanged or cancelled: the cell shows its value again. */
+  onDone: () => void;
 }
 
 type CellCategory = "text" | "gender" | "date";
@@ -86,17 +87,12 @@ function buildChanges(
   }
 }
 
-function formatDate(dateString: string | null | undefined): string {
-  if (!dateString) return "-";
-  return formatLocaleDate(dateString);
-}
-
-export function EditableCell({ member, columnId }: EditableCellProps) {
+/** The input that takes a cell's place while it is being edited. */
+export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const { updateMemberPartial } = useMemberStore();
 
-  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const category = getCellCategory(columnId);
@@ -104,7 +100,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
   // ── TEXT state ──────────────────────────────────────────────────────────────
   const textOriginal =
     category === "text" ? (getTextValue(member, columnId) ?? null) : null;
-  const [textDraft, setTextDraft] = useState<string>("");
+  const [textDraft, setTextDraft] = useState<string>(textOriginal ?? "");
 
   // ── DATE state ──────────────────────────────────────────────────────────────
   const dateOriginal =
@@ -113,13 +109,16 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
       : columnId === "death"
         ? (member.date.death ?? null)
         : null;
-  const [dateDraft, setDateDraft] = useState<string | null>(null);
+  const [dateDraft, setDateDraft] = useState<string | null>(dateOriginal);
 
   // ── GENDER state ─────────────────────────────────────────────────────────────
   const genderOriginal = member.gender;
   const [genderDraft, setGenderDraft] = useState(genderOriginal);
 
   const dateContainerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dateContainerRef.current?.querySelector("input")?.focus();
+  }, []);
 
   if (!category) {
     // Non-editable column — render nothing special (parent shouldn't reach here)
@@ -131,32 +130,20 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
     setSaving(true);
     try {
       await updateMemberPartial(member.id, changes);
-      setEditing(false);
     } catch {
-      // Revert drafts to original values
-      setTextDraft(textOriginal ?? "");
-      setDateDraft(dateOriginal);
-      setGenderDraft(genderOriginal);
       toast.error(i18n.t("common.save-error"));
-      setEditing(false);
-    } finally {
-      setSaving(false);
     }
+    onDone();
   };
 
   // ── TEXT handlers ────────────────────────────────────────────────────────────
-  const enterTextEdit = () => {
-    setTextDraft(textOriginal ?? "");
-    setEditing(true);
-  };
-
   const commitText = async () => {
     const trimmed = textDraft.trim();
     const originalStr = textOriginal ?? "";
 
     // Required field: never clear
     if (isRequiredTextField(columnId) && trimmed === "") {
-      setEditing(false);
+      onDone();
       return;
     }
 
@@ -164,28 +151,18 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
     const newVal = isRequiredTextField(columnId) ? trimmed : textDraft || null;
     const compareNew = typeof newVal === "string" ? newVal : "";
     if (compareNew === originalStr) {
-      setEditing(false);
+      onDone();
       return;
     }
 
     await commit(buildChanges(columnId, newVal));
   };
 
-  const cancelText = () => {
-    setTextDraft(textOriginal ?? "");
-    setEditing(false);
-  };
-
   // ── DATE handlers ────────────────────────────────────────────────────────────
-  const enterDateEdit = () => {
-    setDateDraft(dateOriginal);
-    setEditing(true);
-  };
-
   const commitDate = async () => {
     // Required birth date: never clear
     if (columnId === "birth" && !dateDraft) {
-      setEditing(false);
+      onDone();
       return;
     }
 
@@ -193,16 +170,11 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
     const original = dateOriginal ?? null;
     const current = dateDraft ?? null;
     if (current === original) {
-      setEditing(false);
+      onDone();
       return;
     }
 
     await commit(buildChanges(columnId, dateDraft));
-  };
-
-  const cancelDate = () => {
-    setDateDraft(dateOriginal);
-    setEditing(false);
   };
 
   const handleDateContainerBlur = (e: React.FocusEvent<HTMLDivElement>) => {
@@ -225,24 +197,14 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
   };
 
   // ── GENDER handlers ──────────────────────────────────────────────────────────
-  const enterGenderEdit = () => {
-    setGenderDraft(genderOriginal);
-    setEditing(true);
-  };
-
   const commitGender = async (val: string) => {
     const newGender = val as Gender;
     setGenderDraft(newGender);
     if (newGender === genderOriginal) {
-      setEditing(false);
+      onDone();
       return;
     }
     await commit({ gender: newGender });
-  };
-
-  const cancelGender = () => {
-    setGenderDraft(genderOriginal);
-    setEditing(false);
   };
 
   // ── Saving spinner ───────────────────────────────────────────────────────────
@@ -257,22 +219,6 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
 
   // ── TEXT render ──────────────────────────────────────────────────────────────
   if (category === "text") {
-    const displayVal = textOriginal || "-";
-    if (!editing) {
-      return (
-        <button
-          type="button"
-          className="w-full text-left px-1 py-0.5 rounded border border-dashed border-transparent hover:border-border hover:bg-muted/40 transition-colors text-sm"
-          onClick={enterTextEdit}
-        >
-          {columnId === "firstName" ? (
-            <span className="font-medium">{displayVal}</span>
-          ) : (
-            displayVal
-          )}
-        </button>
-      );
-    }
     return (
       <Input
         size="sm"
@@ -287,7 +233,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
             void commitText();
           } else if (e.key === "Escape") {
             e.preventDefault();
-            cancelText();
+            onDone();
           }
         }}
       />
@@ -296,34 +242,6 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
 
   // ── GENDER render ────────────────────────────────────────────────────────────
   if (category === "gender") {
-    const GenderDisplayIcon = () => {
-      const size = 20;
-      switch (genderOriginal) {
-        case "m":
-          return <Mars size={size} aria-hidden="true" />;
-        case "f":
-          return <Venus size={size} aria-hidden="true" />;
-        default:
-          return <VenusAndMars size={size} aria-hidden="true" />;
-      }
-    };
-
-    if (!editing) {
-      return (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-dashed border-transparent hover:border-border hover:bg-muted/40 transition-colors"
-          aria-label={t("inline-edit.gender-aria")}
-          onClick={enterGenderEdit}
-        >
-          <GenderDisplayIcon />
-          <span className="sr-only">
-            {tCommon(`gender.${genderOriginal ?? "unset"}`)}
-          </span>
-        </button>
-      );
-    }
-
     return (
       <ToggleGroup
         type="single"
@@ -338,7 +256,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
-            cancelGender();
+            onDone();
           }
         }}
         onBlur={(e) => {
@@ -349,18 +267,30 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
           ) {
             return;
           }
-          cancelGender();
+          onDone();
         }}
         className="justify-start"
         aria-label={t("inline-edit.gender-aria")}
       >
-        <ToggleGroupItem value="m" aria-label={tCommon("gender.m")}>
+        <ToggleGroupItem
+          value="m"
+          aria-label={tCommon("gender.m")}
+          autoFocus={genderOriginal !== "f" && genderOriginal !== "o"}
+        >
           <Mars />
         </ToggleGroupItem>
-        <ToggleGroupItem value="f" aria-label={tCommon("gender.f")}>
+        <ToggleGroupItem
+          value="f"
+          aria-label={tCommon("gender.f")}
+          autoFocus={genderOriginal === "f"}
+        >
           <Venus />
         </ToggleGroupItem>
-        <ToggleGroupItem value="o" aria-label={tCommon("gender.o")}>
+        <ToggleGroupItem
+          value="o"
+          aria-label={tCommon("gender.o")}
+          autoFocus={genderOriginal === "o"}
+        >
           <VenusAndMars />
         </ToggleGroupItem>
       </ToggleGroup>
@@ -368,19 +298,6 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
   }
 
   // ── DATE render ──────────────────────────────────────────────────────────────
-  const displayDate = formatDate(dateOriginal);
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        className="w-full text-left px-1 py-0.5 rounded border border-dashed border-transparent hover:border-border hover:bg-muted/40 transition-colors text-sm"
-        onClick={enterDateEdit}
-      >
-        {displayDate}
-      </button>
-    );
-  }
-
   return (
     <div
       ref={dateContainerRef}
@@ -391,7 +308,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
           void commitDate();
         } else if (e.key === "Escape") {
           e.preventDefault();
-          cancelDate();
+          onDone();
         }
       }}
     >

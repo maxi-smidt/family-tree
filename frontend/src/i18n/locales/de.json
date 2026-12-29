@@ -608,9 +608,11 @@
       "filter-other": "Divers",
       "filter-reset": "Filter zurücksetzen",
       "export-csv": "CSV exportieren",
+      "cells-copied_one": "{{count}} Zelle kopiert",
+      "cells-copied_other": "{{count}} Zellen kopiert",
       "inline-edit": {
         "toggle": "In Tabelle bearbeiten",
-        "toggle-on-hint": "Zelle anklicken zum Bearbeiten. Enter speichert, Esc bricht ab.",
+        "toggle-on-hint": "Zelle doppelklicken zum Bearbeiten. Enter speichert, Esc bricht ab.",
         "saving": "Wird gespeichert",
         "gender-aria": "Geschlecht auswählen"
       },

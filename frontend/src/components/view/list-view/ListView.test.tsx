@@ -34,7 +34,7 @@ function renderList(members: Member[] = PEOPLE, role = "owner") {
   renderWithProviders(<ListView />);
 }
 
-const table = () => within(screen.getByRole("table"));
+const table = () => within(screen.getByRole("grid"));
 
 /** First names (test ids) and group headers, top to bottom. */
 const shown = () =>
@@ -106,7 +106,7 @@ describe("ListView", () => {
     });
     expect(useMemberStore.getState().members).toHaveLength(4);
     const names = () =>
-      within(screen.getByRole("table", { hidden: true }))
+      within(screen.getByRole("grid", { hidden: true }))
         .getAllByRole("checkbox", { hidden: true, name: /^Select [A-Z]/ })
         .map((box) => box.getAttribute("aria-label"));
     expect(names()).toEqual(["Select Berta Gruber", "Select Anna Hofer"]);

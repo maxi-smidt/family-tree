@@ -51,6 +51,7 @@ import { formatDate, listName } from "./MemberCell";
 import {
   LIST_TABLE_OPTIONS,
   buildPersonRows,
+  listState,
   peopleInOrder,
   toColumnFilters,
   type PersonRow,
@@ -160,40 +161,60 @@ export const ListView = () => {
     [sizing, inlineEditActive],
   );
 
-  const table = useTable({
-    ...LIST_TABLE_OPTIONS,
-    data: people,
-    state: {
-      columnFilters,
-      sorting: effectiveSorting,
-      grouping: useMemo(() => (groupBy ? [groupBy] : []), [groupBy]),
-      expanded,
-      rowSelection,
-      pagination: { pageIndex: page, pageSize },
-      columnOrder: useMemo(
-        () => ["select", ...columnOrder, "actions"],
-        [columnOrder],
-      ),
-      columnVisibility: useMemo(
-        () => Object.fromEntries(hidden.map((id) => [id, false])),
-        [hidden],
-      ),
-      columnPinning: useMemo(
-        () => ({
-          start: ["select", ...columnOrder.filter((id) => pinned.includes(id))],
-          end: [],
-        }),
-        [columnOrder, pinned],
-      ),
-      columnSizing,
+  const table = useTable(
+    {
+      ...LIST_TABLE_OPTIONS,
+      data: people,
+      state: {
+        columnFilters,
+        sorting: effectiveSorting,
+        grouping: useMemo(() => (groupBy ? [groupBy] : []), [groupBy]),
+        expanded,
+        rowSelection,
+        pagination: { pageIndex: page, pageSize },
+        columnOrder: useMemo(
+          () => ["select", ...columnOrder, "actions"],
+          [columnOrder],
+        ),
+        columnVisibility: useMemo(
+          () => Object.fromEntries(hidden.map((id) => [id, false])),
+          [hidden],
+        ),
+        columnPinning: useMemo(
+          () => ({
+            start: [
+              "select",
+              ...columnOrder.filter((id) => pinned.includes(id)),
+            ],
+            end: [],
+          }),
+          [columnOrder, pinned],
+        ),
+        columnSizing,
+      },
+      onSortingChange: setSorting,
+      onExpandedChange: (updater) =>
+        setChosenExpanded(functionalUpdate(updater, expanded)),
+      onRowSelectionChange: setRowSelection,
+      onColumnSizingChange: (updater) =>
+        setSizing(functionalUpdate(updater, useListSettings.getState().sizing)),
     },
-    onSortingChange: setSorting,
-    onExpandedChange: (updater) =>
-      setChosenExpanded(functionalUpdate(updater, expanded)),
-    onRowSelectionChange: setRowSelection,
-    onColumnSizingChange: (updater) =>
-      setSizing(functionalUpdate(updater, useListSettings.getState().sizing)),
-  });
+    listState,
+  );
+
+  // The selected cells are a block on screen, which another order or page breaks.
+  const { resetCellSelection } = table;
+  useEffect(() => {
+    resetCellSelection(true);
+  }, [
+    resetCellSelection,
+    columnFilters,
+    effectiveSorting,
+    page,
+    pageSize,
+    columnOrder,
+    hidden,
+  ]);
 
   // Groups when grouped, people otherwise.
   const pagedCount = table.getSortedRowModel().rows.length;
@@ -484,6 +505,7 @@ export const ListView = () => {
           resized={Object.keys(sizing).length > 0}
           lifespanAxis={lifespanAxis}
           withSelectionBar={selectedPeople.length > 0}
+          cellText={csvValue}
           onSelect={selectPeople}
           onDelete={(person) => setMembersToDelete([person])}
         />

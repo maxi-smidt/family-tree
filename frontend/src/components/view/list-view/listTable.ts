@@ -1,4 +1,5 @@
 import {
+  cellSelectionFeature,
   columnFilteringFeature,
   columnGroupingFeature,
   columnOrderingFeature,
@@ -17,11 +18,13 @@ import {
   rowSelectionFeature,
   rowSortingFeature,
   tableFeatures,
+  type Cell,
   type ColumnFiltersState,
   type FilterFn,
   type ReactTable,
   type Row,
   type SortFn,
+  type TableState,
 } from "@tanstack/react-table";
 import {
   buildFamilyGraph,
@@ -49,6 +52,7 @@ export interface PersonRow {
 }
 
 const listFeatures = tableFeatures({
+  cellSelectionFeature,
   columnFilteringFeature,
   columnGroupingFeature,
   columnOrderingFeature,
@@ -68,8 +72,10 @@ const listFeatures = tableFeatures({
 });
 type ListFeatures = typeof listFeatures;
 
-export type PeopleTable = ReactTable<ListFeatures, PersonRow>;
+type ListState = Omit<TableState<ListFeatures>, "cellSelection">;
+export type PeopleTable = ReactTable<ListFeatures, PersonRow, ListState>;
 export type PeopleTableRow = Row<ListFeatures, PersonRow>;
+export type PeopleTableCell = Cell<ListFeatures, PersonRow>;
 
 const collator = new Intl.Collator();
 const nameOf = ({ member }: PersonRow) =>
@@ -123,6 +129,7 @@ const listColumns = helper.columns([
     size: 44,
     minSize: 44,
     enableResizing: false,
+    enableCellSelection: false,
   }),
   helper.accessor(nameOf, {
     id: "name",
@@ -211,6 +218,7 @@ const listColumns = helper.columns([
     size: 64,
     minSize: 64,
     enableResizing: false,
+    enableCellSelection: false,
   }),
 ]);
 
@@ -229,10 +237,22 @@ export const LIST_TABLE_OPTIONS = {
   // A page holds whole groups, so none is torn apart.
   paginateExpandedRows: false,
   enableRowSelection: (row: PeopleTableRow) => !row.getIsGrouped(),
-  // Editing a person must not close groups or jump to the first page.
+  enableCellSelection: (cell: PeopleTableCell) => !cell.row.getIsGrouped(),
+  // Editing a person must not close groups, jump to the first page or drop the
+  // selected cells.
+  autoResetCellSelection: false,
   autoResetExpanded: false,
   autoResetPageIndex: false,
 } as const;
+
+/**
+ * What redraws the whole list. Rows follow the selected cells themselves, so
+ * that dragging over cells only touches the rows it changes.
+ */
+export const listState = ({
+  cellSelection: _,
+  ...state
+}: TableState<ListFeatures>): ListState => state;
 
 /** One row per person, by name: that settles every tie in a sort. */
 export function buildPersonRows(

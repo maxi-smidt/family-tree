@@ -608,9 +608,11 @@
       "filter-other": "Other",
       "filter-reset": "Reset filters",
       "export-csv": "Export CSV",
+      "cells-copied_one": "{{count}} cell copied",
+      "cells-copied_other": "{{count}} cells copied",
       "inline-edit": {
         "toggle": "Edit in table",
-        "toggle-on-hint": "Click a cell to edit. Enter saves, Esc cancels.",
+        "toggle-on-hint": "Double-click a cell to edit it. Enter saves, Esc cancels.",
         "saving": "Saving",
         "gender-aria": "Select gender"
       },

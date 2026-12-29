@@ -41,6 +41,9 @@ vi.mock("@/hooks/useMobile", () => ({
   useIsMobile: () => mockUseIsMobile(),
 }));
 
+const onDone = vi.fn();
+beforeEach(() => onDone.mockClear());
+
 const member: Member = {
   id: "member-1",
   gender: "m",
@@ -85,19 +88,13 @@ describe("EditableCell — text field (firstName)", () => {
     useWorkspaceStore.setState({ selectedTree: ownerTree, isReady: true });
   });
 
-  it("1. happy commit: renders idle button, enters edit, changes value, Enter key → updateMemberPartial called once", async () => {
-    render(<EditableCell member={member} columnId="firstName" />);
+  it("1. happy commit: changes value, Enter key → updateMemberPartial called once", async () => {
+    render(
+      <EditableCell member={member} columnId="firstName" onDone={onDone} />,
+    );
 
-    // Idle: button visible with current value
-    const idleBtn = screen.getByRole("button");
-    expect(idleBtn).toHaveTextContent("John");
-
-    // Click to enter edit mode
-    fireEvent.click(idleBtn);
-
-    // Input appears
     const input = screen.getByRole("textbox");
-    expect(input).toBeInTheDocument();
+    expect(input).toHaveValue("John");
 
     // Change value
     fireEvent.change(input, { target: { value: "Jane" } });
@@ -110,13 +107,14 @@ describe("EditableCell — text field (firstName)", () => {
       expect(updateMemberPartial).toHaveBeenCalledWith("member-1", {
         firstName: "Jane",
       });
+      expect(onDone).toHaveBeenCalled();
     });
   });
 
-  it("2. Escape cancels: change value then press Escape → updateMemberPartial NOT called, original shown", async () => {
-    render(<EditableCell member={member} columnId="firstName" />);
-
-    fireEvent.click(screen.getByRole("button"));
+  it("2. Escape cancels: change value then press Escape → updateMemberPartial NOT called, editing ends", async () => {
+    render(
+      <EditableCell member={member} columnId="firstName" onDone={onDone} />,
+    );
 
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "Changed" } });
@@ -126,14 +124,13 @@ describe("EditableCell — text field (firstName)", () => {
       expect(updateMemberPartial).not.toHaveBeenCalled();
     });
 
-    // Original value is shown again
-    expect(screen.getByRole("button")).toHaveTextContent("John");
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 
   it("3. no-op: Enter without changing → updateMemberPartial NOT called", async () => {
-    render(<EditableCell member={member} columnId="firstName" />);
-
-    fireEvent.click(screen.getByRole("button"));
+    render(
+      <EditableCell member={member} columnId="firstName" onDone={onDone} />,
+    );
 
     const input = screen.getByRole("textbox");
     // Don't change — press Enter immediately
@@ -145,9 +142,9 @@ describe("EditableCell — text field (firstName)", () => {
   });
 
   it("3b. blur without changing → updateMemberPartial NOT called", async () => {
-    render(<EditableCell member={member} columnId="firstName" />);
-
-    fireEvent.click(screen.getByRole("button"));
+    render(
+      <EditableCell member={member} columnId="firstName" onDone={onDone} />,
+    );
 
     const input = screen.getByRole("textbox");
     fireEvent.blur(input);
@@ -175,9 +172,13 @@ describe("EditableCell — nullable text field (maidenName)", () => {
   });
 
   it("commits with null when nullable field is cleared", async () => {
-    render(<EditableCell member={memberWithMaiden} columnId="maidenName" />);
-
-    fireEvent.click(screen.getByRole("button"));
+    render(
+      <EditableCell
+        member={memberWithMaiden}
+        columnId="maidenName"
+        onDone={onDone}
+      />,
+    );
 
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "" } });
@@ -200,14 +201,10 @@ describe("EditableCell — location field (birthplace)", () => {
   });
 
   it("shows the current value and commits an edit", async () => {
-    render(<EditableCell member={member} columnId="birthplace" />);
+    render(
+      <EditableCell member={member} columnId="birthplace" onDone={onDone} />,
+    );
 
-    // birthplace now rides in the surface payload, so it renders without a
-    // detail fetch — the idle cell shows the real value straight away.
-    const idleBtn = screen.getByRole("button");
-    expect(idleBtn).toHaveTextContent("Vienna");
-
-    fireEvent.click(idleBtn);
     const input = screen.getByRole("textbox");
     fireEvent.change(input, { target: { value: "Berlin" } });
     fireEvent.keyDown(input, { key: "Enter" });

@@ -1,11 +1,16 @@
 import {
+  useEffect,
+  useRef,
   useState,
+  type ClipboardEvent,
   type CSSProperties,
+  type KeyboardEvent,
   type MouseEvent,
   type TouchEvent,
 } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
 import type { Column, Header } from "@tanstack/react-table";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,12 +25,25 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import type { Member } from "@/types/member";
+import { openMember } from "@/utils/openMember";
+import {
+  neighbour,
+  rowSelectionKey,
+  selectedCellsText,
+  type CellPosition,
+} from "./cellSelection";
 import { COLUMN_TITLE_KEYS, type ListColumnId } from "./columns";
 import { EditableCell } from "./EditableCell";
 import { ListGroupHeader } from "./ListGroupHeader";
 import { ListRowActions } from "./ListRowActions";
 import { MemberCell, listName, type LifespanAxis } from "./MemberCell";
-import { peopleIn, type PeopleTable, type PeopleTableRow } from "./listTable";
+import {
+  peopleIn,
+  type PeopleTable,
+  type PeopleTableCell,
+  type PeopleTableRow,
+  type PersonRow,
+} from "./listTable";
 
 type PeopleColumn = Column<
   PeopleTable["options"]["features"],
@@ -67,13 +85,22 @@ interface ListTableProps {
   /** Whether the user has set any column width themselves. */
   resized: boolean;
   lifespanAxis: LifespanAxis;
+  /** What a cell gives when it is copied. */
+  cellText: (person: PersonRow, columnId: ListColumnId) => string;
   /** Leaves room at the end for the bar floating over the last rows. */
   withSelectionBar: boolean;
   onSelect: (memberIds: string[], selected: boolean) => void;
   onDelete: (member: Member) => void;
 }
 
-/** The people list on a desktop: pinned, resizable, sortable, grouped. */
+/** The cell being edited. A name is edited one of its two parts at a time. */
+interface Editing extends CellPosition {
+  field: ListColumnId;
+  /** Keeps the row from changing its height while the input is open. */
+  height?: number;
+}
+
+/** The people list on a desktop: a spreadsheet that groups and pins. */
 export function ListTable({
   table,
   isReady,
@@ -81,15 +108,20 @@ export function ListTable({
   inlineEdit,
   resized,
   lifespanAxis,
+  cellText,
   withSelectionBar,
   onSelect,
   onDelete,
 }: ListTableProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const [scrolled, setScrolled] = useState(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const gridRef = useRef<HTMLTableElement>(null);
+  const touched = useRef(false);
 
   const columns = table.getVisibleLeafColumns();
   const rows = table.getRowModel().rows;
+  const pinnedWidth = table.getStartTotalSize();
   const withPortrait = !table.getColumn("photo")!.getIsVisible();
 
   // Pinned columns need a solid background, as the others slide below them.
@@ -109,8 +141,204 @@ export function ListTable({
     };
   };
 
+  const isEditing = ({ rowId, columnId }: CellPosition) =>
+    inlineEdit && editing?.rowId === rowId && editing.columnId === columnId;
+
+  const cellElement = ({ rowId, columnId }: CellPosition) =>
+    gridRef.current?.querySelector<HTMLElement>(
+      `[data-row="${CSS.escape(rowId)}"][data-column="${CSS.escape(columnId)}"]`,
+    );
+
+  /** Selects the cell, or stretches the selection up to it. */
+  const goTo = (position: CellPosition, extend = false) => {
+    if (extend) {
+      table.setCellSelection((ranges) => [
+        ...ranges.slice(0, -1),
+        {
+          ...ranges[ranges.length - 1],
+          focusRowId: position.rowId,
+          focusColumnId: position.columnId,
+        },
+      ]);
+    } else {
+      table.setFocusedCell(position.rowId, position.columnId);
+    }
+    const element = cellElement(position);
+    if (!extend) element?.focus({ preventScroll: true });
+    element?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  };
+
+  const startEditing = (position: CellPosition, field?: string) => {
+    table.setFocusedCell(position.rowId, position.columnId);
+    setEditing({
+      ...position,
+      height: cellElement(position)?.offsetHeight,
+      field: (field ??
+        (position.columnId === "name"
+          ? "firstName"
+          : position.columnId)) as ListColumnId,
+    });
+  };
+
+  // An input that closes takes the focus with it; the arrow keys need it back.
+  useEffect(() => {
+    if (editing || document.activeElement !== document.body) return;
+    const [range] = table.atoms.cellSelection.get().slice(-1);
+    if (range) {
+      cellElement({
+        rowId: range.anchorRowId,
+        columnId: range.anchorColumnId,
+      })?.focus({ preventScroll: true });
+    }
+    // Only when editing ends.
+    // eslint-disable-next-line react/exhaustive-deps
+  }, [editing]);
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    const at = cellAt(event);
+    if (!at || event.altKey) return;
+    const { key } = event;
+
+    if (isEditing(at)) {
+      // Dates keep the key to reach their calendar. Leaving the input saves it.
+      const leaves =
+        key === "Tab" &&
+        event.target instanceof HTMLInputElement &&
+        at.columnId !== "birth" &&
+        at.columnId !== "death";
+      const next =
+        leaves &&
+        neighbour(
+          table,
+          at,
+          event.shiftKey ? "ArrowLeft" : "ArrowRight",
+          false,
+        );
+      if (next && next.columnId !== at.columnId) {
+        event.preventDefault();
+        goTo(next);
+      }
+      return;
+    }
+
+    const [range] = table.atoms.cellSelection.get().slice(-1);
+    const toEdge = event.ctrlKey || event.metaKey;
+    if (key === "Escape") {
+      if (!range) return;
+      table.resetCellSelection(true);
+    } else if (toEdge && key.toLowerCase() === "a") {
+      table.selectAllCells();
+    } else if ((key === "Enter" && !toEdge) || key === "F2") {
+      // Links and buttons inside a cell answer to Enter themselves.
+      if (key === "Enter" && event.target !== cellElement(at)) return;
+      if (inlineEdit && EDITABLE_COLUMNS.has(at.columnId)) startEditing(at);
+      else if (key === "Enter" && at.columnId === "name") openMember(at.rowId);
+      else return;
+    } else {
+      const extend = event.shiftKey && !!range;
+      const next = neighbour(
+        table,
+        !range
+          ? at
+          : extend
+            ? { rowId: range.focusRowId, columnId: range.focusColumnId }
+            : { rowId: range.anchorRowId, columnId: range.anchorColumnId },
+        key,
+        toEdge,
+      );
+      if (!next) return;
+      goTo(next, extend);
+    }
+    event.preventDefault();
+  };
+
+  const handleCopy = (event: ClipboardEvent<HTMLElement>) => {
+    const at = cellAt(event);
+    const cells = table.getSelectedCellCount();
+    if (!at || isEditing(at) || cells === 0) return;
+    event.preventDefault();
+    event.clipboardData.setData(
+      "text/plain",
+      selectedCellsText(table, cellText),
+    );
+    toast.success(t("cells-copied", { count: cells }));
+  };
+
+  const firstRow = rows.find((row) => !row.getIsGrouped());
+  const firstColumn = columns.find(
+    ({ columnDef }) => columnDef.enableCellSelection !== false,
+  );
+
+  /** What makes a table cell one that can be selected, and maybe edited. */
+  const cellProps = (cell: PeopleTableCell, editable: boolean) => {
+    if (!cell.getCanSelect()) return {};
+    const position = { rowId: cell.row.id, columnId: cell.column.id };
+    const inEdit = isEditing(position);
+    const edit = (event: MouseEvent<HTMLElement>) =>
+      startEditing(
+        position,
+        (event.target as Element).closest<HTMLElement>("[data-field]")?.dataset
+          .field,
+      );
+    return {
+      "data-row": position.rowId,
+      "data-column": position.columnId,
+      "aria-selected": cell.getIsSelected(),
+      // One cell is reachable with Tab, the arrow keys lead to the others.
+      tabIndex:
+        cell.getIsFocused() ||
+        (cell.row === firstRow &&
+          cell.column === firstColumn &&
+          !table.atoms.cellSelection.get().length)
+          ? 0
+          : -1,
+      onFocus: () => {
+        if (!table.atoms.cellSelection.get().length)
+          table.setFocusedCell(position.rowId, position.columnId);
+      },
+      ...(!inEdit && {
+        onMouseDown: (event: MouseEvent<HTMLElement>) => {
+          if (event.button === 0) cell.getSelectionStartHandler()(event);
+        },
+        onMouseEnter: cell.getSelectionExtendHandler(),
+        onClickCapture: (event: MouseEvent<HTMLElement>) => {
+          // Adding to the selection must not open the person as well.
+          if (event.shiftKey || event.ctrlKey || event.metaKey)
+            event.stopPropagation();
+        },
+        // There is no double-click with a finger.
+        onClick: (event: MouseEvent<HTMLElement>) => {
+          if (editable && touched.current) edit(event);
+        },
+        onDoubleClick: (event: MouseEvent<HTMLElement>) => {
+          if (editable) edit(event);
+        },
+      }),
+    };
+  };
+
+  const editor = ({ original }: PeopleTableRow, current: Editing) => (
+    <EditableCell
+      key={current.field}
+      member={original.member}
+      columnId={current.field}
+      onDone={() =>
+        // By then another cell may be open.
+        setEditing((now) => (now === current ? null : now))
+      }
+    />
+  );
+
   return (
     <Table
+      ref={gridRef}
+      role="grid"
+      aria-multiselectable
+      onPointerDown={(event) => {
+        touched.current = event.pointerType === "touch";
+      }}
+      onKeyDown={handleKeyDown}
+      onCopy={handleCopy}
       className="table-fixed"
       style={{ minWidth: table.getTotalSize() }}
       containerClassName={cn(
@@ -189,68 +417,140 @@ export function ListTable({
                 onSelect={onSelect}
               />
             ) : (
-              <TableRow
+              <table.Subscribe
                 key={row.id}
-                className="group/row [--selected:color-mix(in_oklab,var(--primary-soft)_55%,var(--card))] data-[state=selected]:bg-(--selected)"
-                data-state={row.getIsSelected() ? "selected" : undefined}
+                source={table.atoms.cellSelection}
+                selector={(ranges) =>
+                  // The last part decides whether Tab leads to the first cell.
+                  `${rowSelectionKey(row)} ${row === firstRow && !ranges.length}`
+                }
               >
-                {columns.map((column) => {
-                  const { member } = row.original;
-                  const id = column.id;
-                  const editable = inlineEdit && EDITABLE_COLUMNS.has(id);
-                  const { className, style } = pinned(column);
-                  return (
-                    <TableCell
-                      key={id}
-                      style={style}
-                      className={cn(
-                        editable ? "py-1" : "truncate",
-                        !editable && CELL_CLASSES[id],
-                        id === "actions" && "text-right",
-                        className,
-                      )}
-                    >
-                      {id === "select" ? (
-                        <Checkbox
-                          checked={row.getIsSelected()}
-                          aria-label={t("selection.select-person", {
-                            name: listName(row.original),
-                          })}
-                          onChange={row.getToggleSelectedHandler()}
-                        />
-                      ) : id === "actions" ? (
-                        <ListRowActions
-                          member={member}
-                          canWrite={canWrite}
-                          onDelete={onDelete}
-                        />
-                      ) : editable && id === "name" ? (
-                        <div className="flex gap-1">
-                          <EditableCell member={member} columnId="firstName" />
-                          <EditableCell member={member} columnId="lastName" />
-                        </div>
-                      ) : editable ? (
-                        <EditableCell
-                          member={member}
-                          columnId={id as ListColumnId}
-                        />
-                      ) : (
-                        <MemberCell
-                          person={row.original}
-                          columnId={id as ListColumnId}
-                          withPortrait={withPortrait}
-                          lifespanAxis={lifespanAxis}
-                        />
-                      )}
-                    </TableCell>
-                  );
-                })}
-              </TableRow>
+                {() => (
+                  <TableRow
+                    className="group/row [--selected:color-mix(in_oklab,var(--primary-soft)_55%,var(--card))] data-[state=selected]:bg-(--selected)"
+                    data-state={row.getIsSelected() ? "selected" : undefined}
+                  >
+                    {columns.map((column) => {
+                      const { member } = row.original;
+                      const id = column.id;
+                      const cell = row.getAllCellsByColumnId()[id];
+                      const editable = inlineEdit && EDITABLE_COLUMNS.has(id);
+                      const current = isEditing({ rowId: row.id, columnId: id })
+                        ? editing
+                        : null;
+                      const { className, style } = pinned(column);
+                      return (
+                        <TableCell
+                          key={id}
+                          style={{
+                            ...style,
+                            scrollMarginLeft: pinnedWidth,
+                            height: current?.height,
+                          }}
+                          className={cn(
+                            current ? "py-1" : "truncate",
+                            !current && CELL_CLASSES[id],
+                            id === "actions" && "text-right",
+                            cell.getCanSelect() &&
+                              "relative scroll-mt-11 outline-none",
+                            cell.getCanSelect() && !current && "select-none",
+                            editable && !current && "cursor-cell",
+                            className,
+                          )}
+                          {...cellProps(cell, editable)}
+                        >
+                          {id === "select" ? (
+                            <Checkbox
+                              checked={row.getIsSelected()}
+                              aria-label={t("selection.select-person", {
+                                name: listName(row.original),
+                              })}
+                              onChange={row.getToggleSelectedHandler()}
+                            />
+                          ) : id === "actions" ? (
+                            <ListRowActions
+                              member={member}
+                              canWrite={canWrite}
+                              onDelete={onDelete}
+                            />
+                          ) : current && id === "name" ? (
+                            <div className="flex items-center gap-1.5 font-semibold">
+                              {current.field === "firstName" ? (
+                                <>
+                                  {editor(row, current)}
+                                  <span
+                                    className="max-w-1/2 shrink-0 truncate"
+                                    data-field="lastName"
+                                  >
+                                    {member.lastName}
+                                  </span>
+                                </>
+                              ) : (
+                                <>
+                                  <span
+                                    className="max-w-1/2 shrink-0 truncate"
+                                    data-field="firstName"
+                                  >
+                                    {member.firstName}
+                                  </span>
+                                  {editor(row, current)}
+                                </>
+                              )}
+                            </div>
+                          ) : current ? (
+                            editor(row, current)
+                          ) : (
+                            <MemberCell
+                              person={row.original}
+                              columnId={id as ListColumnId}
+                              withPortrait={withPortrait}
+                              lifespanAxis={lifespanAxis}
+                              editable={editable}
+                            />
+                          )}
+                          <CellSelectionMark cell={cell} />
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                )}
+              </table.Subscribe>
             ),
           )
         )}
       </TableBody>
     </Table>
+  );
+}
+
+/** The cell an event comes from, unless it is a menu or picker opened there. */
+function cellAt(
+  event: KeyboardEvent<HTMLElement> | ClipboardEvent<HTMLElement>,
+): CellPosition | null {
+  const target = event.target as Element;
+  if (!event.currentTarget.contains(target)) return null;
+  const { row, column } =
+    target.closest<HTMLElement>("[data-row]")?.dataset ?? {};
+  return row && column ? { rowId: row, columnId: column } : null;
+}
+
+/** Tints a selected cell and draws its part of the line around the block. */
+function CellSelectionMark({ cell }: { cell: PeopleTableCell }) {
+  if (!cell.getIsSelected()) return null;
+  const edges = cell.getSelectionEdges();
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none absolute inset-0 border-primary",
+        // As in a spreadsheet, the cell it started from stays clear.
+        !cell.getIsFocused() && "bg-primary/10",
+        edges.top && "border-t-2",
+        edges.right && "border-r-2",
+        edges.bottom && "border-b-2",
+        edges.left && "border-l-2",
+      )}
+    />
   );
 }
 

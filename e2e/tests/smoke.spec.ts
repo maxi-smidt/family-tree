@@ -93,7 +93,7 @@ test("seed helper can create a tree and a member via API; UI reflects it after r
     // The canvas panel (which has a "SeedTest Member" card) stays in the DOM
     // but hidden. Target the table cell that only exists in list view.
     await expect(
-      adminPage.getByRole("cell", { name: /^SeedTest/ }),
+      adminPage.getByRole("gridcell", { name: /^SeedTest/ }),
     ).toBeVisible({
       timeout: 15_000,
     });

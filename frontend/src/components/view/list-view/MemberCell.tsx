@@ -28,6 +28,8 @@ interface MemberCellProps {
   /** Without a photo column, the name columns carry the portrait. */
   withPortrait: boolean;
   lifespanAxis: LifespanAxis;
+  /** While editing, a click on the name must not open the person. */
+  editable?: boolean;
 }
 
 /** What one column shows about a person. */
@@ -36,6 +38,7 @@ export function MemberCell({
   columnId,
   withPortrait,
   lifespanAxis,
+  editable = false,
 }: MemberCellProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
@@ -47,13 +50,21 @@ export function MemberCell({
         <span className="flex items-center gap-3">
           {withPortrait && <MemberAvatar member={member} size="sm" />}
           <span className="flex min-w-0 flex-col">
-            <button
-              type="button"
-              className="truncate text-left font-semibold hover:underline focus-visible:underline focus-visible:outline-none"
-              onClick={() => openMember(member.id)}
-            >
-              {listName(person)}
-            </button>
+            {editable ? (
+              <span className="truncate font-semibold">
+                {member.academicTitle && `${member.academicTitle} `}
+                <span data-field="firstName">{member.firstName}</span>{" "}
+                <span data-field="lastName">{member.lastName}</span>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="truncate text-left font-semibold hover:underline focus-visible:underline focus-visible:outline-none"
+                onClick={() => openMember(member.id)}
+              >
+                {listName(person)}
+              </button>
+            )}
             <span className="truncate text-xs text-muted-foreground">
               {member.maidenName
                 ? tCommon("nee", {
