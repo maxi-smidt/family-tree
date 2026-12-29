@@ -7,14 +7,17 @@ public API:
 - ``gedcom_encoding`` — byte-level encoding detection (``decode_gedcom_bytes``)
 - ``gedcom_dates``    — date string ↔ GEDCOM date conversion
 - ``gedcom_records``  — lexical parsing: text → flat tokens → record tree
+- ``gedcom_event_types`` — event types ↔ GEDCOM tags
+- ``gedcom_event_writer`` / ``gedcom_event_reader`` — the events of a file
 - ``gedcom_writer``   — ``serialize_to_gedcom``
 - ``gedcom_reader``   — ``parse_gedcom``
 
 Public API
 ----------
 serialize_to_gedcom(workspace_name, members, relations, documents=, document_files=,
-                     citations=) -> str
-parse_gedcom(text) -> {"members": [...], "relations": [...]}
+                     citations=, events=, event_links=, event_documents=) -> str
+parse_gedcom(text) -> {"members": [...], "relations": [...],
+                       "events": [...], "event_links": [...]}
 """
 
 from __future__ import annotations
