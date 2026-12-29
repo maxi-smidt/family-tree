@@ -14,10 +14,20 @@ from app.services.interchange.bundles.bundle_types import (
     GedcomCitation,
     GedcomDocument,
     GedcomDocumentFile,
+    GedcomEvent,
+    GedcomEventDocumentLink,
+    GedcomEventLink,
     GedcomMember,
     GedcomRelation,
 )
 from app.services.interchange.gedcom.gedcom_dates import MONTHS, to_gedcom_date
+from app.services.interchange.gedcom.gedcom_event_writer import (
+    EventPlan,
+    PlacedEvent,
+    plan_events,
+    write_events,
+    write_vital,
+)
 
 # Couple relation types that map to FAM records.
 _COUPLE_TYPES: frozenset[str] = frozenset({"married", "partner", "divorced"})
@@ -42,6 +52,9 @@ def serialize_to_gedcom(
     documents: list[GedcomDocument] | None = None,
     document_files: list[GedcomDocumentFile] | None = None,
     citations: list[GedcomCitation] | None = None,
+    events: list[GedcomEvent] | None = None,
+    event_links: list[GedcomEventLink] | None = None,
+    event_documents: list[GedcomEventDocumentLink] | None = None,
     app_version: str | None = None,
 ) -> str:
     """Serialize a family tree to a GEDCOM 5.5.1 LINEAGE-LINKED string.
@@ -54,6 +67,9 @@ def serialize_to_gedcom(
         List of member dicts matching the ``Member`` model columns.
     relations:
         List of relation dicts matching the ``Relation`` model columns.
+    events, event_links, event_documents:
+        Event rows and the people and documents linked to them. An event
+        nobody is linked to is left out.
 
     Returns
     -------
@@ -76,6 +92,15 @@ def serialize_to_gedcom(
     sorted_families, fam_xref = _assign_family_xrefs(families, member_xref)
     child_in_fams, spouse_in_fams = _build_family_membership(sorted_families, fam_xref)
     member_by_id: dict[str, GedcomMember] = {m["id"]: m for m in members}
+    event_plan = plan_events(
+        events or [],
+        event_links or [],
+        event_documents or [],
+        members,
+        families,
+        member_xref,
+        source_xref,
+    )
 
     _write_individuals(
         lines,
@@ -84,8 +109,11 @@ def serialize_to_gedcom(
         member_citations,
         child_in_fams,
         spouse_in_fams,
+        event_plan,
     )
-    _write_families(lines, sorted_families, fam_xref, member_xref, member_by_id)
+    _write_families(
+        lines, sorted_families, fam_xref, member_xref, member_by_id, event_plan
+    )
     _write_generic_relations(lines, relations, member_xref)
     _write_sources(lines, documents, source_xref, files_by_document)
 
@@ -239,10 +267,17 @@ def _write_individuals(
     member_citations: dict[str, list[str]],
     child_in_fams: dict[str, list[str]],
     spouse_in_fams: dict[str, list[str]],
+    event_plan: EventPlan,
 ) -> None:
     for member in members:
         _write_individual(
-            lines, member, member_xref, member_citations, child_in_fams, spouse_in_fams
+            lines,
+            member,
+            member_xref,
+            member_citations,
+            child_in_fams,
+            spouse_in_fams,
+            event_plan,
         )
 
 
@@ -253,6 +288,7 @@ def _write_individual(
     member_citations: dict[str, list[str]],
     child_in_fams: dict[str, list[str]],
     spouse_in_fams: dict[str, list[str]],
+    event_plan: EventPlan,
 ) -> None:
     mid = member["id"]
     lines.append(f"0 {member_xref[mid]} INDI")
@@ -309,35 +345,29 @@ def _write_individual(
         if gender == "o":
             lines.append("1 _GENDER o")
 
-    # BIRT
-    dob_ged = to_gedcom_date(member.get("date_of_birth"))
+    # BIRT / DEAT / BURI
     birthplace = (member.get("birthplace") or "").strip()
-    if dob_ged or birthplace:
-        lines.append("1 BIRT")
-        if dob_ged:
-            lines.append(f"2 DATE {dob_ged}")
-        if birthplace:
-            lines.append(f"2 PLAC {birthplace}")
-
-    # DEAT
-    dod_ged = to_gedcom_date(member.get("date_of_death"))
-    if dod_ged:
-        lines.append("1 DEAT")
-        lines.append(f"2 DATE {dod_ged}")
-    elif member.get("deceased"):
-        lines.append("1 DEAT Y")
-
-    # BURI
+    write_vital(lines, event_plan, mid, "birth", member.get("date_of_birth"), birthplace)
+    write_vital(
+        lines,
+        event_plan,
+        mid,
+        "death",
+        member.get("date_of_death"),
+        None,
+        empty_value="Y" if member.get("deceased") else None,
+    )
     cemetery = (member.get("cemetery") or "").strip()
-    if cemetery:
-        lines.append("1 BURI")
-        lines.append(f"2 PLAC {cemetery}")
+    write_vital(lines, event_plan, mid, "burial", None, cemetery)
 
     # RESI
     hometown = (member.get("hometown") or "").strip()
     if hometown:
         lines.append("1 RESI")
         lines.append(f"2 PLAC {hometown}")
+
+    # Every event not already told by the lines above
+    write_events(lines, event_plan, event_plan.by_member.get(mid, []))
 
     # NOTE
     note = (member.get("additional_data") or "").strip()
@@ -376,9 +406,18 @@ def _write_families(
     fam_xref: dict[frozenset, str],
     member_xref: dict[str, str],
     member_by_id: dict[str, GedcomMember],
+    event_plan: EventPlan,
 ) -> None:
     for key, family in sorted_families:
-        _write_family(lines, fam_xref[key], family, member_xref, member_by_id)
+        _write_family(
+            lines,
+            fam_xref[key],
+            family,
+            member_xref,
+            member_by_id,
+            event_plan,
+            event_plan.by_family.get(key, []),
+        )
 
 
 def _assign_husb_wife(
@@ -419,6 +458,8 @@ def _write_family(
     family: _Family,
     member_xref: dict[str, str],
     member_by_id: dict[str, GedcomMember],
+    event_plan: EventPlan,
+    events: list[PlacedEvent],
 ) -> None:
     lines.append(f"0 {fx} FAM")
 
@@ -439,12 +480,13 @@ def _write_family(
         lines.append(f"1 _RELTYPE {couple_type}")
         # A family event with no detail substructures takes the value "Y"
         # in GEDCOM 5.5.1 to assert that it occurred.
-        if couple_type == "married":
+        recorded = {placed.tag for placed in events}
+        if couple_type in ("married", "divorced") and "MARR" not in recorded:
             lines.append("1 MARR Y")
-        elif couple_type == "divorced":
-            lines.append("1 MARR Y")
+        if couple_type == "divorced" and "DIV" not in recorded:
             lines.append("1 DIV Y")
         # "partner" → only _RELTYPE, no MARR
+    write_events(lines, event_plan, events)
 
 
 # ---------------------------------------------------------------------------
