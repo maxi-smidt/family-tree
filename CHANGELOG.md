@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.6.0](https://github.com/maxi-smidt/family-tree/compare/v2.5.0...v2.6.0) (2026-12-29)
+
+
+### Added
+
+* **gedcom:** include events in GEDCOM export and import ([#1222](https://github.com/maxi-smidt/family-tree/issues/1222)) ([7ea3eb0](https://github.com/maxi-smidt/family-tree/commit/7ea3eb05b300dd449e910478a053dadea07a2fe7))
+* **sharing:** hide living people on public links ([#1217](https://github.com/maxi-smidt/family-tree/issues/1217)) ([ff178ed](https://github.com/maxi-smidt/family-tree/commit/ff178edda8aaaf3594faa2233b95d076306f1d4e))
+* **tree:** add select multiple to the toolbar and tidy up wording ([#1215](https://github.com/maxi-smidt/family-tree/issues/1215)) ([c44687e](https://github.com/maxi-smidt/family-tree/commit/c44687e80eaab376d834d5dae2c8a4668a5528fd))
+
+
+### Fixed
+
+* **auth:** end sessions on password change and tighten account rules ([#1218](https://github.com/maxi-smidt/family-tree/issues/1218)) ([bb941cf](https://github.com/maxi-smidt/family-tree/commit/bb941cf042c794fb6a01ccf2b555c51792870935))
+* save to the right tree, show failures and repair visible bugs ([#1220](https://github.com/maxi-smidt/family-tree/issues/1220)) ([e97626e](https://github.com/maxi-smidt/family-tree/commit/e97626e64863875feb354ce348721525c08538f2))
+
+
+### Changed
+
+* **i18n:** load only the active language ([#1216](https://github.com/maxi-smidt/family-tree/issues/1216)) ([6f9a7d4](https://github.com/maxi-smidt/family-tree/commit/6f9a7d42049e5a6e2032925c03e2dee0452873de))
+* make large trees faster ([#1219](https://github.com/maxi-smidt/family-tree/issues/1219)) ([30effa2](https://github.com/maxi-smidt/family-tree/commit/30effa26a2dcfddc7051c6304abfda34e5a057ad))
+
 ## [2.5.0](https://github.com/maxi-smidt/family-tree/compare/v2.4.2...v2.5.0) (2026-12-23)
 
 
