@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Tabs } from "@/components/ui/tabs";
 import { TabWrapper } from "@/components/layout/TabWrapper";
 
@@ -71,7 +72,7 @@ import { useFriendStore } from "@/hooks/useFriendStore";
 import { useIdentityLinkStore } from "@/hooks/useIdentityLinkStore";
 import { useTabPreferences } from "@/hooks/useTabPreferences";
 import { useLegalStore } from "@/hooks/useLegalStore";
-import { LEGAL_DEFAULT_LOCALE } from "@/lib/legalLocale";
+import { legalLocaleFor } from "@/lib/legalLocale";
 import { ViewId } from "@/lib/tabs";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
@@ -135,13 +136,14 @@ export const MainPanel = () => {
     if (user) load();
   }, [user, load]);
 
+  const { i18n } = useTranslation();
   // The legal gate is a compliance requirement, so its documents load as
   // soon as a user is present.
   useEffect(() => {
     if (user && user.legal_acceptance_required && !user.legal_accepted) {
-      void loadLegalDocuments(LEGAL_DEFAULT_LOCALE);
+      void loadLegalDocuments(legalLocaleFor(i18n.resolvedLanguage));
     }
-  }, [user, loadLegalDocuments]);
+  }, [user, loadLegalDocuments, i18n.resolvedLanguage]);
 
   // Keep the account menu's badges (Friends, Identity links)
   // accurate without opening those views.

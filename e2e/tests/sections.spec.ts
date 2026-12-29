@@ -136,8 +136,8 @@ sectionsTest(
     await createSection(page, "Family B"); // empty — Alice is added below
 
     await openSectionActions(page, "Family B");
-    await page.getByRole("menuitem", { name: "Edit members" }).click();
-    const membersDialog = page.getByRole("dialog", { name: /Members of/ });
+    await page.getByRole("menuitem", { name: "Edit people" }).click();
+    const membersDialog = page.getByRole("dialog", { name: /People in/ });
     await membersDialog
       .getByPlaceholder("Search this workspace to add someone…")
       .fill("Alice");
@@ -152,7 +152,7 @@ sectionsTest(
     await sectionRow(page, "Family A").click();
     await expect(memberNode(page, alice.id)).toBeVisible();
     await memberNode(page, alice.id)
-      .getByRole("button", { name: "Edit member" })
+      .getByRole("button", { name: "Edit person" })
       .click();
     const sheet = page.locator('[data-slot="sheet-content"]');
     const updateResponse = page.waitForResponse(
@@ -185,7 +185,7 @@ sectionsTest(
     await page.getByRole("menuitem", { name: "Delete" }).click();
     let alert = page.getByRole("alertdialog");
     await expect(
-      alert.getByText("1 members keep their records", { exact: false }),
+      alert.getByText("The 1 person in it stays in the tree", { exact: false }),
     ).toBeVisible();
     await alert.getByRole("button", { name: "Delete", exact: true }).click();
     await expect(alert).not.toBeVisible();

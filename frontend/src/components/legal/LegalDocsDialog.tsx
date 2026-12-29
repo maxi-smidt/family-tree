@@ -11,11 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { MarkdownContent } from "@/components/shared/MarkdownContent";
 import { useLegalStore } from "@/hooks/useLegalStore";
-import {
-  LEGAL_DEFAULT_LOCALE,
-  LEGAL_LOCALES,
-  LegalLocale,
-} from "@/lib/legalLocale";
+import { LEGAL_LOCALES, LegalLocale, legalLocaleFor } from "@/lib/legalLocale";
 
 interface Props {
   open: boolean;
@@ -39,13 +35,13 @@ export function LegalDocsDialog({
   onOpenChange,
   showTerms = true,
 }: Props) {
-  const { t } = useTranslation(undefined, { keyPrefix: "legal" });
+  const { t, i18n } = useTranslation(undefined, { keyPrefix: "legal" });
   const documents = useLegalStore((s) => s.documents);
   const loaded = useLegalStore((s) => s.loaded);
   const load = useLegalStore((s) => s.load);
 
-  const [viewLocale, setViewLocale] =
-    useState<LegalLocale>(LEGAL_DEFAULT_LOCALE);
+  const [chosenLocale, setChosenLocale] = useState<LegalLocale | null>(null);
+  const viewLocale = chosenLocale ?? legalLocaleFor(i18n.resolvedLanguage);
 
   useEffect(() => {
     if (open) void load(viewLocale);
@@ -68,7 +64,7 @@ export function LegalDocsDialog({
               type="button"
               size="sm"
               variant={viewLocale === loc ? "default" : "outline"}
-              onClick={() => setViewLocale(loc)}
+              onClick={() => setChosenLocale(loc)}
             >
               {t(`lang-${loc}`)}
             </Button>

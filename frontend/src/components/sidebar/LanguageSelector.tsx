@@ -7,19 +7,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SettingsField } from "@/components/sidebar/SettingsField";
+import { useLanguageSwitch } from "@/hooks/useLanguageSwitch";
 
 export function LanguageSelector() {
   const { t, i18n } = useTranslation(undefined, {
     keyPrefix: "sidebar.language-selector",
   });
 
-  const handleLanguageChange = (value: string) => {
-    i18n.changeLanguage(value).then();
-  };
+  const switchLanguage = useLanguageSwitch();
 
   return (
     <SettingsField label={t("select")}>
-      <Select value={i18n.language} onValueChange={handleLanguageChange}>
+      <Select value={i18n.language} onValueChange={switchLanguage}>
         <SelectTrigger size="sm" className="w-full text-xs">
           <SelectValue placeholder={t("select")} />
         </SelectTrigger>
