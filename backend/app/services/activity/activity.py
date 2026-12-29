@@ -42,6 +42,7 @@ from app.models.content import (
 )
 from app.models.family import Member, MemberDisease, Relation
 from app.models.provenance import ContentType
+from app.models.section import SectionMember
 from app.models.user import User
 from app.services.activity.activity_snapshots import (
     DeleteSnapshot,
@@ -78,9 +79,9 @@ def member_delete_snapshot(
     """Full pre-image of a member row and its cascade children.
 
     Must be called BEFORE ``db.delete(member)``. Captures everything the DB
-    cascade will remove: relations on either side, disease records, and the
-    five content link tables (research-task rows themselves survive a member
-    delete; only their links cascade).
+    cascade will remove: relations on either side, disease records, section
+    memberships, and the five content link tables (research-task rows
+    themselves survive a member delete; only their links cascade).
     """
     relations = db.scalars(
         select(Relation).where(
@@ -108,6 +109,9 @@ def member_delete_snapshot(
     document_links = db.scalars(
         select(DocumentMemberLink).where(DocumentMemberLink.member_id == member.id)
     ).all()
+    section_links = db.scalars(
+        select(SectionMember).where(SectionMember.member_id == member.id)
+    ).all()
     citations = db.scalars(
         select(MemberFieldCitation).where(MemberFieldCitation.member_id == member.id)
     ).all()
@@ -125,6 +129,7 @@ def member_delete_snapshot(
         "story_links": [row_to_dict(r) for r in story_links],
         "gallery_links": [row_to_dict(r) for r in gallery_links],
         "document_links": [row_to_dict(r) for r in document_links],
+        "section_links": [row_to_dict(r) for r in section_links],
         "citations": [row_to_dict(c) for c in citations],
     }
     return {"snapshot": snapshot}

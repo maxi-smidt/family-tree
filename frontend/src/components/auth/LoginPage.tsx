@@ -14,6 +14,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { LegalDocsDialog } from "@/components/legal/LegalDocsDialog";
+import { useLanguageSwitch } from "@/hooks/useLanguageSwitch";
+import { accountErrorKey } from "@/utils/accountErrors";
 import { toast } from "sonner";
 import { Network } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -22,6 +24,9 @@ const ADMIN_INITIATED_DELETION = "admin_initiated_deletion";
 
 export const LoginPage = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "auth.login" });
+  const { t: tReason } = useTranslation(undefined, {
+    keyPrefix: "auth.account-errors",
+  });
   const { t: tLegal } = useTranslation(undefined, { keyPrefix: "legal" });
   const config = useAuthStore((s) => s.config);
   const login = useAuthStore((s) => s.login);
@@ -60,7 +65,11 @@ export const LoginPage = () => {
     } catch (err) {
       console.error(err);
       const { key, duration } = authErrorToast(err, mode);
-      toast.error(t(key), duration ? { duration } : undefined);
+      const reason = mode === "register" ? accountErrorKey(err) : null;
+      toast.error(
+        reason ? tReason(reason) : t(key),
+        duration ? { duration } : undefined,
+      );
       if (key === "account-pending-deletion") {
         setPendingDeletion(true);
       }
@@ -273,6 +282,7 @@ export const LoginPage = () => {
 /** Offers the other UI language, named in that language ("Deutsch"). */
 const LanguageSwitch = () => {
   const { i18n } = useTranslation();
+  const switchLanguage = useLanguageSwitch();
   const current = i18n.resolvedLanguage === "de" ? "de" : "en";
   const other = current === "de" ? "en" : "de";
   return (
@@ -280,11 +290,10 @@ const LanguageSwitch = () => {
       type="button"
       lang={other}
       className="hover:text-foreground"
-      onClick={() => void i18n.changeLanguage(other)}
+      onClick={() => switchLanguage(other)}
     >
-      {i18n.t(other === "de" ? "common.german" : "common.english", {
-        lng: other,
-      })}
+      {/* Not a translated text: the other language isn't loaded yet. */}
+      {other === "de" ? "Deutsch" : "English"}
     </button>
   );
 };

@@ -9,6 +9,7 @@ import { Disease } from "@/types/disease";
 import { ConfirmDeleteDialog } from "@/components/shared/dialog/ConfirmDeleteDialog";
 import { Badge } from "@/components/ui/badge";
 import { formatDate } from "@/utils/dateUtils";
+import { reportSaveError } from "@/lib/saveError";
 
 type Props = {
   member: Member;
@@ -58,8 +59,8 @@ export const MemberDiseases = ({ member, canEdit }: Props) => {
 
   const handleDelete = async () => {
     if (diseaseToDelete) {
-      await removeDisease(member.id, diseaseToDelete.id);
-      closeDeleteDialog();
+      if (await reportSaveError(removeDisease(member.id, diseaseToDelete.id)))
+        closeDeleteDialog();
     }
   };
 

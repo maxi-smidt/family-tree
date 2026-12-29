@@ -158,6 +158,15 @@ export const WorkspaceSharingService = {
     });
   },
 
+  setPublicHideLiving(
+    workspaceId: string,
+    hideLiving: boolean,
+  ): Promise<Workspace> {
+    return api.put<Workspace>(`/workspaces/${workspaceId}/public/hide-living`, {
+      hide_living: hideLiving,
+    });
+  },
+
   setPublicPassword(
     workspaceId: string,
     password: string | null,

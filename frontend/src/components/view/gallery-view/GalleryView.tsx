@@ -46,6 +46,7 @@ import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUploadQueue } from "@/hooks/useUploadQueue";
 import { UploadQueuePanel } from "@/components/view/gallery-view/UploadQueuePanel";
+import { LoadError } from "@/components/shared/LoadError";
 
 type SortKey = "createdAt" | "uploadedAt" | "title";
 type SortDirection = "asc" | "desc";
@@ -77,7 +78,7 @@ export const GalleryView = () => {
     useGalleryStore();
   const isReady = useWorkspaceStore((state) => state.isReady);
 
-  useDeferredStoreLoad(initialized, refreshGalleryImages);
+  const load = useDeferredStoreLoad(initialized, refreshGalleryImages);
 
   const selectedTree = useWorkspaceStore((state) => state.selectedTree);
   const canWrite = canEditArea(selectedTree, "gallery");
@@ -236,6 +237,14 @@ export const GalleryView = () => {
     return (
       <ViewLayout title={t("title")}>
         <GallerySkeleton />
+      </ViewLayout>
+    );
+  }
+
+  if (load.failed) {
+    return (
+      <ViewLayout title={t("title")}>
+        <LoadError onRetry={load.retry} />
       </ViewLayout>
     );
   }

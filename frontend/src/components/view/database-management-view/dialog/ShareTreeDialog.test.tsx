@@ -92,6 +92,7 @@ describe("ShareTreeDialog", () => {
       createInvitation: vi.fn(),
       revokeInvitation: vi.fn(),
       setPublicAccess: vi.fn(),
+      setPublicHideLiving: vi.fn(),
       setPublicPassword: vi.fn(),
       grantAccessBatch: vi.fn(),
       revokeAccessBatch: vi.fn(),
@@ -465,7 +466,7 @@ describe("ShareTreeDialog", () => {
     // Confirm in the nested alert dialog.
     expect(
       await screen.findByText(
-        "Anyone with this link can view names, profile photos, gender, birth and death dates, and family relationships without an account.",
+        "Anyone with this link can view names, profile photos, gender, birth and death dates, and family relationships without an account. Living people stay hidden unless you show them.",
       ),
     ).toBeInTheDocument();
     fireEvent.click(
@@ -482,6 +483,49 @@ describe("ShareTreeDialog", () => {
       public_role: "viewer",
     });
     expect(await screen.findByText(/#public=tree-1$/)).toBeInTheDocument();
+  });
+
+  it("hides living people on the public link until the owner turns it off", async () => {
+    const onTreeUpdated = vi.fn();
+    const shared: Workspace = {
+      ...TREE,
+      public_role: "viewer",
+      public_hide_living: true,
+    };
+    const setPublicHideLiving = vi
+      .fn()
+      .mockResolvedValueOnce({ ...shared, public_hide_living: false })
+      .mockRejectedValueOnce(new Error("offline"));
+    useWorkspaceSharingStore.setState({ setPublicHideLiving });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    render(
+      <ShareTreeDialog
+        tree={shared}
+        isOpen
+        onClose={vi.fn()}
+        onTreeUpdated={onTreeUpdated}
+      />,
+    );
+    await screen.findByRole("dialog");
+    selectTab("Public link");
+
+    const toggle = screen.getByRole("switch", { name: "Hide living people" });
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(onTreeUpdated).toHaveBeenCalledWith({
+        ...shared,
+        public_hide_living: false,
+      }),
+    );
+    expect(setPublicHideLiving).toHaveBeenCalledWith(TREE.id, false);
+    expect(toggle).not.toBeChecked();
+
+    // A failed save goes back to what the server still has.
+    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).not.toBeChecked());
+    expect(setPublicHideLiving).toHaveBeenLastCalledWith(TREE.id, true);
   });
 
   it("does not reload sharing data when the tree's public role changes while open", async () => {

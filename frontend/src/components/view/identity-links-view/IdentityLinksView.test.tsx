@@ -93,7 +93,7 @@ describe("IdentityLinksView", () => {
     await act(async () => {
       render(<IdentityLinksView />);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Choose my member" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose my person" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" });
 

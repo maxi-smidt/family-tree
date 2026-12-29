@@ -456,7 +456,7 @@ export const EditMode = ({
         // older response from replacing the status of a newer queued revision.
         if (isCurrent()) setSaveStatus("saved");
         if (!opts?.autosave && isCurrent()) {
-          onSaved?.(snapshot, { addAnother: false });
+          void onSaved?.(snapshot, { addAnother: false });
         }
         return true;
       } catch (err: unknown) {
@@ -541,9 +541,8 @@ export const EditMode = ({
     if (isNew) return;
     if (isDirty) {
       setSaveStatus("saving");
-      autosave();
+      void autosave();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData, isDirty, isNew, autosave]);
 
   // Flush a pending autosave on unmount (sheet closing, switching members)

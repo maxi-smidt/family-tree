@@ -94,7 +94,7 @@ describe("MultiSelect hideSelectedOptions", () => {
 
     openMenu();
     await screen.findByRole("option", { name: /Alan Turing/ });
-    fireEvent.change(screen.getByPlaceholderText("Search options..."), {
+    fireEvent.change(screen.getByPlaceholderText("Search…"), {
       target: { value: "a" },
     });
 
@@ -136,5 +136,31 @@ describe("MultiSelect hideSelectedOptions", () => {
       screen.queryByRole("option", { name: /Alan Turing/ }),
     ).not.toBeInTheDocument();
     expect(onValueChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("MultiSelect announcements", () => {
+  it("leaves no timer behind when it goes away while announcing", () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = render(
+        <MultiSelect options={OPTIONS} onValueChange={vi.fn()} />,
+      );
+      const setTimer = vi.spyOn(globalThis, "setTimeout");
+      const clearTimer = vi.spyOn(globalThis, "clearTimeout");
+      openMenu();
+      const announced = setTimer.mock.results
+        .filter((_, i) => setTimer.mock.calls[i][1] === 100)
+        .map((result) => result.value as unknown);
+      expect(announced.length).toBeGreaterThan(0);
+
+      unmount();
+      expect(clearTimer.mock.calls.map(([timer]) => timer)).toEqual(
+        expect.arrayContaining(announced),
+      );
+    } finally {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    }
   });
 });

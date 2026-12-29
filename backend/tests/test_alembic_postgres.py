@@ -23,7 +23,6 @@ from sqlalchemy import inspect, text
 
 from app.core.config import settings
 from app.db import init_db
-from app.models import User, Workspace
 from tests.postgres import pg_session, requires_postgres
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
@@ -55,25 +54,33 @@ def _upgrade(revision: str = "head") -> None:
 
 def _seed_workspace(dbname: str) -> str:
     with pg_session(dbname) as db:
-        user = User(
-            username="owner",
-            email="owner@example.com",
-            hashed_password="x",
-            auth_provider="local",
+        # Plain SQL: the model already has columns this older schema lacks.
+        user_id = "u-owner"
+        db.execute(
+            text(
+                "INSERT INTO users (id, username, email, hashed_password, is_admin, "
+                "is_active, auth_provider, created_at, totp_enabled) VALUES (:u, "
+                "'owner', 'owner@example.com', 'x', false, true, 'local', 'now', false)"
+            ),
+            {"u": user_id},
         )
-        db.add(user)
-        db.flush()
-        db.add(Workspace(name="Family", owner_id=user.id))
+        db.execute(
+            text(
+                "INSERT INTO workspaces (id, name, owner_id, created_at, "
+                "public_access_version) VALUES ('w-1', 'Family', :u, 'now', 0)"
+            ),
+            {"u": user_id},
+        )
         db.execute(
             text(
                 "INSERT INTO notifications (id, user_id, type, created_at) VALUES "
                 "('n-report', :u, 'migration_report_ready', 'now'), "
                 "('n-friend', :u, 'friend_request_received', 'now')"
             ),
-            {"u": user.id},
+            {"u": user_id},
         )
         db.commit()
-        return user.id
+        return user_id
 
 
 def _mark_conversion(dbname: str, status: str) -> None:
@@ -142,6 +149,46 @@ def test_converted_v2_0_database_drops_migration_state(pg_database, status):
     assert tables.isdisjoint(_DROPPED_TABLES)
     assert member_columns.isdisjoint({"linked_member_id", "linked_workspace_id"})
     assert notification_types == {"friend_request_received"}
+
+
+def test_links_that_are_already_public_keep_showing_everyone(pg_database):
+    _upgrade("v2_2_0_member_field_citations")
+    owner_id = _seed_workspace(pg_database)
+    with pg_session(pg_database) as db:
+        db.execute(
+            text(
+                "INSERT INTO workspaces (id, name, owner_id, created_at, "
+                "public_role, public_access_version) "
+                "VALUES ('w-public', 'Shared', :u, 'now', 'viewer', 1)"
+            ),
+            {"u": owner_id},
+        )
+        db.execute(
+            text(
+                "INSERT INTO sections (id, workspace_id, name, name_normalized, "
+                "position, created_at) "
+                "VALUES ('s-1', 'w-1', 'Branch', 'branch', 0, 'now')"
+            )
+        )
+        db.execute(
+            text(
+                "INSERT INTO workspace_section_public_links "
+                "(id, workspace_id, section_id, role, access_version, created_at) "
+                "VALUES ('l-1', 'w-1', 's-1', 'viewer', 0, 'now')"
+            )
+        )
+        db.commit()
+
+    _upgrade()
+
+    with pg_session(pg_database) as db:
+        hidden = dict(
+            db.execute(text("SELECT id, public_hide_living FROM workspaces")).all()
+        )
+        assert hidden == {"w-1": True, "w-public": False}
+        assert db.scalars(
+            text("SELECT hide_living FROM workspace_section_public_links")
+        ).all() == [False]
 
 
 def test_unfinished_conversion_is_refused(pg_database):

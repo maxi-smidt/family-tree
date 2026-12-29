@@ -40,6 +40,8 @@ interface Props {
 export const PublicTreeViewer = ({ workspaceId }: Props) => {
   const { t } = useTranslation(undefined, { keyPrefix: "public-tree" });
   const { t: tLegal } = useTranslation(undefined, { keyPrefix: "legal" });
+  const { t: tRoot } = useTranslation();
+  const signedIn = useAuthStore((s) => s.status === "authenticated");
   const [state, setState] = useState<ViewState>("loading");
   const [workspaceName, setTreeName] = useState("");
   const [legalDocsOpen, setLegalDocsOpen] = useState(false);
@@ -108,11 +110,20 @@ export const PublicTreeViewer = ({ workspaceId }: Props) => {
     }
   };
 
-  const handleLogin = () => {
+  const handleLeave = async () => {
     // Clearing pendingPublicTreeId lets the login page render; the user can
     // then sign in and open the tree normally.
     useAuthStore.setState({ pendingPublicTreeId: null });
+    if (!signedIn) return;
+    // Someone who is signed in goes on to their own workspaces instead.
+    const { loadTrees } = useWorkspaceStore.getState();
+    await loadTrees().catch(() => {});
+    const { workspaces, selectTree } = useWorkspaceStore.getState();
+    if (workspaces[0]) await selectTree(workspaces[0]).catch(() => {});
   };
+  const leaveLabel = signedIn
+    ? tRoot("database-management-view.title")
+    : t("login-button");
 
   if (state === "loading") {
     return (
@@ -151,8 +162,8 @@ export const PublicTreeViewer = ({ workspaceId }: Props) => {
             <p className="text-sm text-destructive">{t("password.error")}</p>
           )}
         </div>
-        <Button variant="outline" onClick={handleLogin}>
-          {t("login-button")}
+        <Button variant="outline" onClick={() => void handleLeave()}>
+          {leaveLabel}
         </Button>
         <button
           type="button"
@@ -176,7 +187,7 @@ export const PublicTreeViewer = ({ workspaceId }: Props) => {
         <p className="text-lg font-semibold">
           {state === "not-public" ? t("not-public") : t("error")}
         </p>
-        <Button onClick={handleLogin}>{t("login-button")}</Button>
+        <Button onClick={() => void handleLeave()}>{leaveLabel}</Button>
         <button
           type="button"
           className="text-xs text-muted-foreground hover:text-foreground"
@@ -198,7 +209,11 @@ export const PublicTreeViewer = ({ workspaceId }: Props) => {
       <header className="flex-none border-b px-6 py-3 flex items-center justify-between">
         <div>
           <h1 className="text-lg font-bold">{workspaceName}</h1>
-          <p className="text-xs text-muted-foreground">{t("read-only-hint")}</p>
+          {!signedIn && (
+            <p className="text-xs text-muted-foreground">
+              {t("read-only-hint")}
+            </p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -209,8 +224,8 @@ export const PublicTreeViewer = ({ workspaceId }: Props) => {
             {tLegal("legal-link-public")}
           </button>
           <ThemeToggle />
-          <Button variant="outline" onClick={handleLogin}>
-            {t("login-button")}
+          <Button variant="outline" onClick={() => void handleLeave()}>
+            {leaveLabel}
           </Button>
         </div>
       </header>

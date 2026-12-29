@@ -29,8 +29,8 @@ export function authErrorToast(err: unknown, mode: AuthMode): AuthErrorToast {
     return { key: "rate-limit-error" };
   }
 
+  // LoginPage names the reason itself where accountErrorKey knows one.
   if (mode === "register") {
-    if (err.status === 409) return { key: "username-taken" };
     return { key: "register-error" };
   }
 

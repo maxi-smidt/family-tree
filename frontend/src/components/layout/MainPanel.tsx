@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { useTranslation } from "react-i18next";
 import { Tabs } from "@/components/ui/tabs";
 import { TabWrapper } from "@/components/layout/TabWrapper";
 
@@ -71,7 +72,7 @@ import { useFriendStore } from "@/hooks/useFriendStore";
 import { useIdentityLinkStore } from "@/hooks/useIdentityLinkStore";
 import { useTabPreferences } from "@/hooks/useTabPreferences";
 import { useLegalStore } from "@/hooks/useLegalStore";
-import { LEGAL_DEFAULT_LOCALE } from "@/lib/legalLocale";
+import { legalLocaleFor } from "@/lib/legalLocale";
 import { ViewId } from "@/lib/tabs";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
@@ -79,7 +80,6 @@ import { usePresence } from "@/hooks/usePresence";
 import { useActiveViewStore } from "@/hooks/useActiveViewStore";
 import { requestLocationReplace, useUrlLocation } from "@/hooks/useUrlLocation";
 import { useVisibleViews } from "@/hooks/useVisibleViews";
-import { WorkspaceBreadcrumb } from "@/components/layout/WorkspaceBreadcrumb";
 
 const VIEW_COMPONENTS: Omit<Record<ViewId, React.ReactNode>, "media-view"> = {
   "tree-view": <FlowPanel />,
@@ -132,16 +132,17 @@ export const MainPanel = () => {
   const loadIdentityClaimInbox = useIdentityLinkStore((s) => s.loadClaimInbox);
 
   useEffect(() => {
-    if (user) load();
+    if (user) void load();
   }, [user, load]);
 
+  const { i18n } = useTranslation();
   // The legal gate is a compliance requirement, so its documents load as
   // soon as a user is present.
   useEffect(() => {
     if (user && user.legal_acceptance_required && !user.legal_accepted) {
-      void loadLegalDocuments(LEGAL_DEFAULT_LOCALE);
+      void loadLegalDocuments(legalLocaleFor(i18n.resolvedLanguage));
     }
-  }, [user, loadLegalDocuments]);
+  }, [user, loadLegalDocuments, i18n.resolvedLanguage]);
 
   // Keep the account menu's badges (Friends, Identity links)
   // accurate without opening those views.
@@ -188,7 +189,6 @@ export const MainPanel = () => {
   // active view); navigation itself lives in the left sidebar (AppNav).
   return (
     <Tabs value={activeTab} className="h-full flex flex-col gap-0">
-      <WorkspaceBreadcrumb />
       {Object.entries(viewComponents).map(([view, component]) => (
         <TabWrapper key={view} value={view}>
           {component}
