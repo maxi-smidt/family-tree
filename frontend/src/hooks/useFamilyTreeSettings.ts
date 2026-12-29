@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import { isGenerationLineGap } from "@/utils/generationLineSpacing";
+import {
+  getGenerationRowGap,
+  isGenerationLineGap,
+} from "@/utils/generationLineSpacing";
 import type { GenerationLineGap } from "@/utils/generationLineSpacing";
 
 export type EdgeType = "default" | "straight" | "step" | "smoothstep";
@@ -76,3 +79,11 @@ export const useFamilyTreeSettings = create<FamilyTreeSettingsState>()(
     },
   ),
 );
+
+/** Distance between two generations in a workspace, following its lines. */
+export const generationRowGap = (workspaceId: string | null | undefined) =>
+  getGenerationRowGap(
+    workspaceId
+      ? useFamilyTreeSettings.getState().generationLineGaps[workspaceId]
+      : undefined,
+  );

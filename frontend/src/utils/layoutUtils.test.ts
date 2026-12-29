@@ -677,18 +677,17 @@ describe("getLayoutedElements", () => {
 
     const positions = getLayoutedElements(members);
 
-    // Re-captured when the snap grid went from 50 to 25 px; the relative order
-    // is unchanged and the generation rows are now evenly spaced.
+    // Rows are one default line gap (250) apart.
     expect(positions).toEqual({
       abe: { x: 275, y: 0 },
       mona: { x: 0, y: 0 },
       clancy: { x: 975, y: 0 },
       jackie: { x: 550, y: 0 },
-      vm_homer: { x: 150, y: 325 },
-      marge: { x: 425, y: 325 },
-      selma: { x: 975, y: 325 },
-      patty: { x: 700, y: 325 },
-      bart: { x: 275, y: 650 },
+      vm_homer: { x: 150, y: 250 },
+      marge: { x: 425, y: 250 },
+      selma: { x: 975, y: 250 },
+      patty: { x: 700, y: 250 },
+      bart: { x: 275, y: 500 },
     });
   });
 
