@@ -16,11 +16,22 @@ export interface Workspace {
   public_role?: "viewer" | null;
   // True when the public tree requires a password (the hash is never sent).
   public_password_protected?: boolean;
+  // True when the public link shows living people only as "Living".
+  public_hide_living?: boolean;
   // Areas the current user may not see. Empty for owner/admin.
   restrictions?: string[];
   // Areas the current editor may see but not change (#1101).
   read_only?: string[];
   can_create_sections?: boolean;
+}
+
+/**
+ * Whether a signed-in user reaches this workspace only through a public link
+ * that hides living people. The backend then serves the public tree and
+ * nothing else, so the full app has nothing to show.
+ */
+export function isPublicTreeOnly(workspace: Workspace): boolean {
+  return !workspace.role && workspace.public_hide_living === true;
 }
 
 export interface WorkspaceInvitation {

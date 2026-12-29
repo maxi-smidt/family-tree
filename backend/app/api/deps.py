@@ -108,19 +108,6 @@ def get_current_user_optional(
     return user
 
 
-def _public_access_ok(db: Session, tree: Workspace, public_token: str | None) -> bool:
-    """True when some active public grant — workspace-wide or one of #993's
-    section-scoped links — governs this anonymous read.
-
-    Only proves a grant exists; it does not say *which* records it reaches.
-    Every read route narrows further through the ``WorkspaceAccessContext``
-    built from the same grant (see ``get_workspace_access``/#984), so a
-    section link's own password unlocks only its own section rather than the
-    whole consolidated workspace.
-    """
-    return resolve_public_grant_for_read(db, tree, public_token) is not None
-
-
 def _resolve_workspace(
     db: Session,
     workspace_id: str,
@@ -128,7 +115,15 @@ def _resolve_workspace(
     *,
     write: bool,
     public_token: str | None = None,
+    full_records: bool = True,
 ) -> Workspace:
+    """Load the workspace, or refuse the request.
+
+    ``full_records`` marks a route without a reduced public version. A public
+    link that hides living people never opens one of those, not even for a
+    visitor who is signed in: events, stories, photos and documents all name
+    people.
+    """
     tree = db.get(Workspace, workspace_id)
     if tree is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -144,9 +139,14 @@ def _resolve_workspace(
 
     # Anonymous visitors and signed-in nonmembers use the same public grant.
     if not write:
-        if _public_access_ok(db, tree, public_token):
-            return tree
-        if tree.public_role == "viewer":
+        # Only proves that a grant exists, not which records it reaches: every
+        # read route narrows further through the ``WorkspaceAccessContext``
+        # built from the same grant (#984).
+        public_grant = resolve_public_grant_for_read(db, tree, public_token)
+        if public_grant is not None:
+            if not (full_records and public_grant.hide_living):
+                return tree
+        elif tree.public_role == "viewer":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="public_password_required",
@@ -177,7 +177,12 @@ def get_readable_workspace_public(
 ) -> Workspace:
     """Like get_readable_workspace but allows anonymous access to public workspaces."""
     return _resolve_workspace(
-        db, workspace_id, user, write=False, public_token=public_token
+        db,
+        workspace_id,
+        user,
+        write=False,
+        public_token=public_token,
+        full_records=False,
     )
 
 
