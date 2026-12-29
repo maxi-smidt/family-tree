@@ -29,6 +29,8 @@ import type { QualityIssue } from "@/types/quality";
 import { EvidenceCoverageCard } from "@/components/view/quality-report-view/EvidenceCoverageCard";
 import { useCitationsEnabled } from "@/hooks/useCitationStore";
 import { openMember } from "@/utils/openMember";
+import { reportSaveError } from "@/lib/saveError";
+import { LoadError } from "@/components/shared/LoadError";
 
 const ISSUE_TYPE_KEY: Record<string, string> = {
   birth_after_death: "issue-birth-after-death",
@@ -101,7 +103,7 @@ function IssueCard({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => restoreIssue(issue.id)}
+              onClick={() => void reportSaveError(restoreIssue(issue.id))}
             >
               {t("restore")}
             </Button>
@@ -114,7 +116,7 @@ function IssueCard({
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => dismissIssue(issue.id)}
+                onClick={() => void reportSaveError(dismissIssue(issue.id))}
               >
                 {t("not-duplicate")}
               </Button>
@@ -123,7 +125,7 @@ function IssueCard({
             <Button
               variant="ghost"
               size="sm"
-              onClick={() => dismissIssue(issue.id)}
+              onClick={() => void reportSaveError(dismissIssue(issue.id))}
             >
               {t("dismiss")}
             </Button>
@@ -146,7 +148,7 @@ function ResearchTasksCard({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation(undefined, { keyPrefix: "quality-report-view" });
   const { tasks, setTaskDone, refreshTasks, initialized } = useTaskStore();
   const [isTaskDialogOpen, setIsTaskDialogOpen] = useState(false);
-  useDeferredStoreLoad(initialized, refreshTasks);
+  const load = useDeferredStoreLoad(initialized, refreshTasks);
 
   // Open tasks first, then the most recently finished few for context.
   const visible = useMemo(() => {
@@ -180,7 +182,9 @@ function ResearchTasksCard({ canWrite }: { canWrite: boolean }) {
         )}
       </CardHeader>
       <CardContent>
-        {visible.length === 0 ? (
+        {load.failed ? (
+          <LoadError onRetry={load.retry} />
+        ) : visible.length === 0 ? (
           <p className="py-2 text-sm text-muted-foreground">
             {t("open-tasks-empty")}
           </p>
@@ -197,7 +201,9 @@ function ResearchTasksCard({ canWrite }: { canWrite: boolean }) {
                   aria-label={t(
                     task.done ? "open-tasks-mark-open" : "open-tasks-mark-done",
                   )}
-                  onClick={() => void setTaskDone(task.id, !task.done)}
+                  onClick={() =>
+                    void reportSaveError(setTaskDone(task.id, !task.done))
+                  }
                   className={cn(
                     "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border border-input bg-card transition-colors hover:border-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-50",
                     task.done &&
@@ -245,8 +251,14 @@ export const QualityReportView = () => {
   const { t } = useTranslation(undefined, {
     keyPrefix: "quality-report-view",
   });
-  const { report, isLoading, showDismissed, refreshReport, setShowDismissed } =
-    useQualityReportStore();
+  const {
+    report,
+    isLoading,
+    failed,
+    showDismissed,
+    refreshReport,
+    setShowDismissed,
+  } = useQualityReportStore();
   const tasks = useTaskStore((s) => s.tasks);
   const canWrite = useWorkspaceStore((s) =>
     canEditArea(s.selectedTree, "tree"),
@@ -315,7 +327,7 @@ export const QualityReportView = () => {
           label={t("kpi-errors")}
           value={
             <span className={cn(errorCount > 0 && "text-destructive")}>
-              {errorCount}
+              {report ? errorCount : "–"}
             </span>
           }
           note={t("kpi-errors-note")}
@@ -324,7 +336,7 @@ export const QualityReportView = () => {
           label={t("kpi-warnings")}
           value={
             <span className={cn(warningCount > 0 && "text-warning")}>
-              {warningCount}
+              {report ? warningCount : "–"}
             </span>
           }
           note={t("kpi-warnings-note")}
@@ -351,6 +363,10 @@ export const QualityReportView = () => {
               <Skeleton className="h-36 rounded-2xl" />
               <Skeleton className="h-36 rounded-2xl" />
             </>
+          ) : failed && !report ? (
+            <Card>
+              <LoadError onRetry={() => void refreshReport()} />
+            </Card>
           ) : displayedIssues.length === 0 ? (
             <Card className="flex-row items-center gap-3 px-5">
               <CheckCircle2 className="size-5 shrink-0 text-primary" />

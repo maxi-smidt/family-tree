@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import hashlib
+import io
 import struct
 import time
 import zlib
@@ -564,6 +565,34 @@ def test_streamed_image_is_normalized_to_webp(tmp_path, monkeypatch):
     assert url.endswith(".webp")
     # The streamed temp file is consumed, never left behind.
     assert not list((tmp_path / "media" / _TREE_ID).glob(".image-upload-*.tmp"))
+
+
+def test_streamed_photo_is_turned_the_way_its_exif_tag_says(tmp_path, monkeypatch):
+    from PIL import Image
+
+    from app.core.config import settings
+
+    monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
+    # A phone held upright: stored lying down, left half red, right half blue,
+    # with the tag asking viewers to turn it a quarter clockwise.
+    photo = Image.new("RGB", (80, 40), "red")
+    photo.paste("blue", (40, 0, 80, 40))
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    buffer = io.BytesIO()
+    photo.save(buffer, format="JPEG", exif=exif, quality=95)
+
+    url, _ = asyncio.run(
+        store_image_upload(
+            _TREE_ID, _image_upload("p.jpg", "image/jpeg", buffer.getvalue()), _LIMITS
+        )
+    )
+
+    with Image.open(settings.media_root / url[len(MEDIA_URL_PREFIX) + 1 :]) as stored:
+        assert stored.size == (40, 80)
+        top, bottom = stored.getpixel((20, 10)), stored.getpixel((20, 70))
+    assert top[0] > 200 and top[2] < 60
+    assert bottom[2] > 200 and bottom[0] < 60
 
 
 def test_streamed_image_original_mode_preserves_bytes(tmp_path, monkeypatch):

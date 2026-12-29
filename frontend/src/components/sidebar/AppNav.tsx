@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SlidersHorizontal } from "lucide-react";
 import {
@@ -11,8 +11,14 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { MobileManagementSheet } from "@/components/layout/MobileManagementSheet";
 import { useNavEntries } from "@/hooks/useNavEntries";
+
+// Only phones have this sheet.
+const MobileManagementSheet = lazy(() =>
+  import("@/components/layout/MobileManagementSheet").then((m) => ({
+    default: m.MobileManagementSheet,
+  })),
+);
 
 /**
  * The app's primary navigation: every view, grouped into Explore / Insights /
@@ -83,10 +89,12 @@ export const AppNav = () => {
               </SidebarMenuButton>
             </SidebarMenuItem>
           </SidebarMenu>
-          <MobileManagementSheet
-            open={manageOpen}
-            onOpenChange={setManageOpen}
-          />
+          <Suspense fallback={null}>
+            <MobileManagementSheet
+              open={manageOpen}
+              onOpenChange={setManageOpen}
+            />
+          </Suspense>
         </SidebarGroup>
       )}
     </nav>

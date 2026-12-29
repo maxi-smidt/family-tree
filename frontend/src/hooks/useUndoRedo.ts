@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { reportSaveError } from "@/lib/saveError";
 
 export const useUndoRedo = (enabled = true) => {
   const undo = useMemberStore((s) => s.undo);
@@ -24,10 +25,10 @@ export const useUndoRedo = (enabled = true) => {
 
       if (e.key === "z" && !e.shiftKey) {
         e.preventDefault();
-        if (undoStack.length > 0) undo();
+        if (undoStack.length > 0) void reportSaveError(undo());
       } else if ((e.key === "z" && e.shiftKey) || e.key === "y") {
         e.preventDefault();
-        if (redoStack.length > 0) redo();
+        if (redoStack.length > 0) void reportSaveError(redo());
       }
     };
 

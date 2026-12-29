@@ -61,6 +61,17 @@ export function acquireMedia(src: string): {
   };
 }
 
+/** Resolves once no media is being fetched for the screen anymore. */
+export async function mediaLoaded(): Promise<void> {
+  for (;;) {
+    const loading = [...cache.values()]
+      .filter((entry) => entry.users > 0 && entry.objectUrl === null)
+      .map((entry) => entry.loading);
+    if (loading.length === 0) return;
+    await Promise.allSettled(loading);
+  }
+}
+
 /** Free every downloaded file, so nothing of a session outlives its logout. */
 export function clearMediaCache(): void {
   for (const entry of cache.values()) {

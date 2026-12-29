@@ -610,7 +610,6 @@
       "inline-edit": {
         "toggle": "Edit in table",
         "toggle-on-hint": "Click a cell to edit. Enter saves, Esc cancels.",
-        "save-error": "Could not save the change. Please try again.",
         "saving": "Saving",
         "gender-aria": "Select gender"
       },
@@ -1336,6 +1335,7 @@
       "connection-path-partial": "Some selected people are not connected.",
       "enable-selection-mode": "Select multiple",
       "export-image": "Export tree as image",
+      "export-image-error": "Could not export the image.",
       "toolbar": "Canvas tools",
       "view": "View",
       "show": "Show on the tree",
@@ -1353,9 +1353,6 @@
       "title": "Start your family tree",
       "description": "Add the first person to get started.",
       "cta": "Add first person"
-    },
-    "windowed": {
-      "banner": "Showing {{count}} of {{total}} people in neighborhood"
     },
     "continuation": {
       "continue-into": "Continue into \"{{name}}\" · {{count}} people",
@@ -1531,8 +1528,6 @@
     "filter-all-types": "All types",
     "filter-clear": "Clear filters",
     "filter-no-matches": "No activity matches these filters.",
-    "error": "Could not load activity.",
-    "retry": "Retry",
     "navigate-hint": "Go to item",
     "diff-changed": "Changed:",
     "diff-arrow": "→",
@@ -2068,6 +2063,20 @@
     "rename-cancel": "Cancel rename"
   },
   "common": {
+    "save-error": "Could not save the change. Please try again.",
+    "load-error": "Could not load this.",
+    "partial-tree": "Showing {{count}} of {{total}} people",
+    "multi-select": {
+      "keys": "Arrow keys to move, Enter to select, Escape to close.",
+      "selected": "{{count}} selected",
+      "results": "{{count}} found",
+      "remove": "Remove {{name}}",
+      "search": "Search…",
+      "clear": "Clear",
+      "close": "Close",
+      "select-all": "Select all"
+    },
+    "retry": "Try again",
     "english": "English",
     "german": "German",
     "language-load-failed": "The language couldn't be loaded. Check your connection and try again.",

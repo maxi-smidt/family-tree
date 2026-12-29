@@ -33,6 +33,7 @@ from app.api.deps import (
     get_readable_workspace,
     get_workspace_access_authenticated,
 )
+from app.api.downloads import attachment_header
 from app.core.config import settings
 from app.db.base import utcnow_iso
 from app.db.session import get_db
@@ -255,7 +256,7 @@ def export_tree(
         content=blob,
         media_type="application/octet-stream",
         headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Disposition": attachment_header(filename),
             "Cache-Control": "no-store",
         },
     )
@@ -519,7 +520,7 @@ def export_tree_gedcom(
     return Response(
         content=text,
         media_type="text/plain; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={"Content-Disposition": attachment_header(filename)},
     )
 
 

@@ -33,6 +33,7 @@ from app.models.content import (
     StoryMemberLink,
 )
 from app.models.family import Member, MemberDisease, Relation
+from app.models.section import Section, SectionMember
 from app.models.workspace import Workspace
 from app.schemas.activity import UndoSkippedItem
 from app.services.activity.activity_snapshots import (
@@ -110,7 +111,7 @@ def _in_tree(db: Session, model: type, row_id: str, workspace_id: str) -> object
 
 
 # ---------------------------------------------------------------------------
-# Member (+ relations, diseases, five link tables)
+# Member (+ relations, diseases, link tables, sections)
 # ---------------------------------------------------------------------------
 
 
@@ -214,6 +215,17 @@ def restore_member(
         parent_key="document_id",
         table="document_links",
         parent_label="document",
+    )
+    _restore_member_links(
+        db,
+        tree,
+        result,
+        snapshot.get("section_links", []),
+        link_model=SectionMember,
+        parent_model=Section,
+        parent_key="section_id",
+        table="section_links",
+        parent_label="section",
     )
     _restore_citations(db, tree, result, snapshot.get("citations", []))
     return result

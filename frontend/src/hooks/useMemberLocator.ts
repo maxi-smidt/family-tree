@@ -4,6 +4,7 @@ import { Member } from "@/types/member";
 import { NODE_WIDTH } from "@/constants";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { collectCollapsedAncestorIds } from "@/utils/locateMemberUtils";
+import { reportSaveError } from "@/lib/saveError";
 
 export const useMemberLocator = (
   members: Member[],
@@ -31,7 +32,7 @@ export const useMemberLocator = (
       // Un-collapse any collapsed ancestors so the node becomes visible.
       const collapsedIds = collectCollapsedAncestorIds(members, member.id);
       for (const id of collapsedIds) {
-        void updateMemberPartial(id, { isCollapsed: false });
+        void reportSaveError(updateMemberPartial(id, { isCollapsed: false }));
       }
 
       const node = rfInstance?.getNode(member.id);

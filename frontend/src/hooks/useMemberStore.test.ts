@@ -920,6 +920,24 @@ describe("useMemberStore — updateMemberPartial", () => {
     expect(useMemberStore.getState().undoStack).toHaveLength(1);
   });
 
+  it("undoing a new portrait takes it away again", async () => {
+    selectTree();
+    mockServiceWithMember();
+    await useMemberStore.getState().refreshMembers();
+    vi.mocked(WorkspaceService.updateMember).mockResolvedValue(undefined);
+
+    await useMemberStore
+      .getState()
+      .updateMemberPartial("m1", { imageData: "data:image/png;base64,AA==" });
+    await useMemberStore.getState().undo();
+
+    expect(WorkspaceService.updateMember).toHaveBeenLastCalledWith(
+      TREE_ID,
+      "m1",
+      { imageData: null },
+    );
+  });
+
   it("sends a birth-date change through the atomic member update", async () => {
     selectTree();
     mockServiceWithMember();
@@ -986,6 +1004,46 @@ describe("useMemberStore — optimistic mutation rollback", () => {
     expect(useMemberStore.getState().undoStack).toHaveLength(0);
     expect(toast.error).toHaveBeenCalled();
     expect(WorkspaceService.getMembers).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("useMemberStore — leaving a canvas", () => {
+  it("saves a move to the tree and view it was made in", async () => {
+    selectTree();
+    vi.mocked(WorkspaceService.updateSavedViewPositions).mockResolvedValue(
+      undefined as never,
+    );
+
+    await useMemberStore
+      .getState()
+      .persistPositions([{ id: "m1", x: 40, y: 80 }], {
+        workspaceId: "other-tree",
+        savedViewId: "view-1",
+      });
+
+    expect(WorkspaceService.updateSavedViewPositions).toHaveBeenCalledWith(
+      "other-tree",
+      "view-1",
+      [{ node_id: "m1", position_x: 40, position_y: 80 }],
+    );
+    expect(WorkspaceService.updateMemberPositions).not.toHaveBeenCalled();
+    expect(useMemberStore.getState().undoStack).toHaveLength(0);
+  });
+
+  it("tells people that failed to load from there being none", async () => {
+    selectTree();
+    vi.mocked(WorkspaceService.getNeighborhood).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    vi.mocked(WorkspaceService.getMembers).mockRejectedValueOnce(
+      new Error("offline"),
+    );
+
+    await useMemberStore.getState().refreshMembers();
+    expect(useMemberStore.getState().loadFailed).toBe(true);
+
+    await useMemberStore.getState().refreshMembers();
+    expect(useMemberStore.getState().loadFailed).toBe(false);
   });
 });
 

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useGalleryStore } from "@/hooks/useGalleryStore";
+import {
+  currentGalleryUploadTarget,
+  GalleryUploadTarget,
+  useGalleryStore,
+} from "@/hooks/useGalleryStore";
 import { useStorageStore } from "@/hooks/useStorageStore";
 import { invalidateActivityView } from "@/hooks/invalidateDerivedViews";
 import { ApiError } from "@/services/api";
@@ -17,6 +21,9 @@ export interface UploadQueueItem {
   thumbnailUrl: string;
   status: UploadStatus;
   errorKey?: string;
+  /** Where the photo was dropped. Switching away mid-upload must not send the
+   *  rest of the queue to the workspace that is open by then. */
+  target: GalleryUploadTarget;
 }
 
 interface UploadQueueState {
@@ -110,7 +117,10 @@ export function useUploadQueue(): UploadQueueState {
 
           if (hasDone) {
             // Batch refresh once
-            await useGalleryStore.getState().refreshGalleryImages();
+            await useGalleryStore
+              .getState()
+              .refreshGalleryImages()
+              .catch(() => {});
             useStorageStore.getState().refreshStorageUsage();
             invalidateActivityView();
 
@@ -167,7 +177,7 @@ export function useUploadQueue(): UploadQueueState {
                   description: null,
                   linkedMemberIds: [],
                 },
-                { refresh: false },
+                { refresh: false, target: item.target },
               );
               setItems((prev) =>
                 prev.map((i) =>
@@ -197,6 +207,17 @@ export function useUploadQueue(): UploadQueueState {
       const imageFiles = files.filter((f) => f.type.startsWith("image/"));
       if (imageFiles.length === 0) return;
 
+      let target: GalleryUploadTarget | null;
+      try {
+        target = currentGalleryUploadTarget();
+      } catch (error) {
+        // Several sections are open, so there is no single place to put them.
+        toast.error(error instanceof Error ? error.message : String(error));
+        return;
+      }
+      if (!target) return;
+      const uploadTarget = target;
+
       const newItems: UploadQueueItem[] = imageFiles.map((file) => {
         const thumbnailUrl = URL.createObjectURL(file);
         objectUrlsRef.current.add(thumbnailUrl);
@@ -206,6 +227,7 @@ export function useUploadQueue(): UploadQueueState {
           name: file.name,
           thumbnailUrl,
           status: "queued" as const,
+          target: uploadTarget,
         };
       });
 

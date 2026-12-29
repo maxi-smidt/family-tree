@@ -24,7 +24,11 @@ import { useStoryStore } from "@/hooks/useStoryStore";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDocumentStore } from "@/hooks/useDocumentStore";
 import { useGalleryStore } from "@/hooks/useGalleryStore";
-import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
+import { useAuthStore } from "@/hooks/useAuthStore";
+import {
+  combineLoads,
+  useDeferredStoreLoad,
+} from "@/hooks/useDeferredStoreLoad";
 import { useNavigationStore } from "@/hooks/useNavigationStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
@@ -94,7 +98,6 @@ export const MemberSheet = ({
   const { refreshStories, initialized: storiesInitialized } = useStoryStore();
   const { refreshTasks, initialized: tasksInitialized } = useTaskStore();
   const restrictions = useWorkspaceStore((s) => s.selectedTree?.restrictions);
-  const tasksEnabled = !restrictions?.includes("tasks");
   const { refreshDocuments, initialized: documentsInitialized } =
     useDocumentStore();
   const { refreshGalleryImages, initialized: galleryInitialized } =
@@ -161,28 +164,35 @@ export const MemberSheet = ({
   const openedFromRef = useRef<Element | null>(null);
 
   // Defer secondary-domain stores until the sheet opens for an existing member.
-  // Passing `|| !isOpen || isNewMember` makes the shared hook a no-op while the
+  // Passing `|| skipLoads` makes the shared hook a no-op while the
   // sheet is closed or showing an unsaved new member.
-  useDeferredStoreLoad(
-    eventsInitialized || !isOpen || isNewMember,
-    refreshEvents,
+  const skipLoads = !isOpen || isNewMember;
+  const recordsLoad = combineLoads(
+    useDeferredStoreLoad(
+      eventsInitialized || skipLoads,
+      refreshEvents,
+      "events",
+    ),
+    useDeferredStoreLoad(
+      storiesInitialized || skipLoads,
+      refreshStories,
+      "stories",
+    ),
+    useDeferredStoreLoad(tasksInitialized || skipLoads, refreshTasks, "tasks"),
+    useDeferredStoreLoad(
+      documentsInitialized || skipLoads,
+      refreshDocuments,
+      "sources",
+    ),
+    useDeferredStoreLoad(
+      galleryInitialized || skipLoads,
+      refreshGalleryImages,
+      "gallery",
+    ),
   );
-  useDeferredStoreLoad(
-    storiesInitialized || !isOpen || isNewMember,
-    refreshStories,
-  );
-  useDeferredStoreLoad(
-    tasksInitialized || !tasksEnabled || !isOpen || isNewMember,
-    refreshTasks,
-  );
-  useDeferredStoreLoad(
-    documentsInitialized || !isOpen || isNewMember,
-    refreshDocuments,
-  );
-  useDeferredStoreLoad(
-    galleryInitialized || !isOpen || isNewMember,
-    refreshGalleryImages,
-  );
+  // Visitors of a public link only get the people, so these always fail there.
+  const isSignedIn = useAuthStore((s) => s.status === "authenticated");
+  const recordsFailed = recordsLoad.failed && isSignedIn;
 
   if (!member) return null;
 
@@ -446,7 +456,7 @@ export const MemberSheet = ({
               }
               onNameHidden={setNameHidden}
               notice={
-                detail.status === "failed" && (
+                (detail.status === "failed" || recordsFailed) && (
                   <div
                     role="alert"
                     className="mb-4 flex items-center gap-2 rounded-lg border px-3 py-2 text-sm"
@@ -458,7 +468,10 @@ export const MemberSheet = ({
                       variant="outline"
                       size="sm"
                       disabled={detail.retrying}
-                      onClick={() => void detail.retry()}
+                      onClick={() => {
+                        if (detail.status === "failed") void detail.retry();
+                        recordsLoad.retry();
+                      }}
                     >
                       {t("detail-retry")}
                     </Button>

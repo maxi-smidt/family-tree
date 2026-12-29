@@ -66,6 +66,7 @@ import { useMemberPlacement } from "@/hooks/useMemberPlacement";
 import { useTranslation } from "react-i18next";
 import { useTaskStore } from "@/hooks/useTaskStore";
 import { useDeferredStoreLoad } from "@/hooks/useDeferredStoreLoad";
+import { useFullCanvasRender } from "@/hooks/useTreeExport";
 import { useMemberSheetStore } from "@/hooks/useMemberSheetStore";
 import { NoDatabasePlaceholder } from "@/components/layout/NoDatabasePlaceholder";
 import { PresenceChips } from "@/components/layout/PresenceChips";
@@ -73,6 +74,8 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { shortcutLabel } from "@/lib/keyboardShortcuts";
 import { getGenerationLineGap } from "@/utils/generationLineSpacing";
 import { buildMemberNodes } from "@/utils/memberNodes";
+import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 const nodeTypes = { familyMember: FamilyNode, unionNode: UnionNode };
 const edgeTypes = {
@@ -115,8 +118,11 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
   );
   const availableTreeCount = useWorkspaceStore((s) => s.workspaces.length);
   const isMobile = useIsMobile();
+  const isDrawingAll = useFullCanvasRender((s) => s.active);
   const {
     members,
+    loadFailed,
+    refreshMembers,
     removeMember,
     updateLayout,
     windowed,
@@ -735,7 +741,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
-          onlyRenderVisibleElements
+          onlyRenderVisibleElements={!isDrawingAll}
           onNodesChange={
             (!canDragLayout && isCanvasReadOnly) || connection.isConnectionMode
               ? undefined
@@ -865,12 +871,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
                 />
               )}
               {windowed && neighborhoodTruncated && (
-                <div className="rounded-md border bg-background/90 px-3 py-1.5 text-xs text-muted-foreground shadow-md">
-                  {t("tree-view.windowed.banner", {
-                    count: members.length,
-                    total: totalMemberCount,
-                  })}
-                </div>
+                <PartialTreeNotice className="rounded-md border bg-background/90 px-3 py-1.5 shadow-md" />
               )}
             </div>
           </Panel>
@@ -974,16 +975,24 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
             />
           )}
         </ReactFlow>
-        {members.length === 0 && !publicView && canEditMembers && (
-          // A plain overlay rather than a React Flow <Panel>: panels centre
-          // themselves with their own transform and margin, which pushed this
-          // card off-centre.
-          <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-4">
-            <div className="pointer-events-auto">
-              <EmptyTreeState onAddFirstMember={handleAddFirstMember} />
-            </div>
+        {loadFailed && (
+          <div className="absolute inset-0 z-10 flex">
+            <LoadError onRetry={() => void refreshMembers()} />
           </div>
         )}
+        {members.length === 0 &&
+          !loadFailed &&
+          !publicView &&
+          canEditMembers && (
+            // A plain overlay rather than a React Flow <Panel>: panels centre
+            // themselves with their own transform and margin, which pushed this
+            // card off-centre.
+            <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center p-4">
+              <div className="pointer-events-auto">
+                <EmptyTreeState onAddFirstMember={handleAddFirstMember} />
+              </div>
+            </div>
+          )}
         {isMobile && !publicView && (
           // Phones: pinch to zoom, one fit button, and the pull-up card for
           // the tapped person.
