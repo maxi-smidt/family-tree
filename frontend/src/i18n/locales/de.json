@@ -113,8 +113,8 @@
       "toast-undo-window-error": "Der vorherige Eigentümer kann diese Übertragung noch rückgängig machen. Bitte warte kurz, bevor du löschst."
     },
     "remove-node": {
-      "title_one": "Lösche Person",
-      "title_other": "Lösche Personen",
+      "title_one": "Person löschen",
+      "title_other": "Personen löschen",
       "description": "Die ausgewählten Personen werden aus diesem Arbeitsbereich gelöscht. Dies kann anschließend einige Sekunden lang rückgängig gemacht werden.",
       "validation": "Bis du dir sicher das folgende Personen gelöscht werden sollen?",
       "cancel": "Abbrechen",
@@ -240,11 +240,13 @@
         "hint": "Jeder mit dem Link kann diesen Arbeitsbereich lesen (nur Ansicht). Kein Konto erforderlich.",
         "disable": "Privat machen",
         "confirm-enable-title": "Diesen Arbeitsbereich öffentlich teilen?",
-        "confirm-enable-description": "Jeder mit diesem Link kann Namen, Profilbilder, Geschlecht, Geburts- und Sterbedaten sowie Familienbeziehungen ohne Konto ansehen.",
+        "confirm-enable-description": "Jeder mit diesem Link kann Namen, Profilbilder, Geschlecht, Geburts- und Sterbedaten sowie Familienbeziehungen ohne Konto ansehen. Lebende Personen bleiben verborgen, bis du sie zeigst.",
         "confirm-enable-action": "Ich verstehe — öffentlich machen",
         "confirm-disable-title": "Arbeitsbereich privat machen?",
         "confirm-disable-description": "Der öffentliche Link funktioniert dann nicht mehr. Bestehende Mitglieder behalten ihren Zugang.",
         "error": "Öffentlicher Zugang konnte nicht aktualisiert werden.",
+        "hide-living": "Lebende Personen verbergen",
+        "hide-living-hint": "Sie erscheinen als „Lebende Person“, ohne Namen, Foto und Daten. Wer nicht als verstorben eingetragen ist, gilt als lebend, außer bei Geburt vor über 110 Jahren.",
         "password": {
           "hint": "Optional ein Passwort verlangen, bevor anonyme Besucher diesen Arbeitsbereich ansehen können.",
           "placeholder": "Neues Passwort",
@@ -435,7 +437,6 @@
     "unknown-event": "Unbekanntes Ereignis",
     "unknown-story": "Unbekannte Geschichte",
     "open-hint": "Klicken, um Dokumentdetails ein- oder auszublenden",
-    "open-error": "Dokumentdatei konnte nicht geöffnet werden.",
     "show-details": "Details anzeigen",
     "hide-details": "Details ausblenden",
     "edit": "Dokument bearbeiten",
@@ -568,7 +569,7 @@
         "dob": "Geboren",
         "dod": "Gestorben",
         "no-members": "Keine Personen gefunden.",
-        "caption": "Familienmitglieder",
+        "caption": "Personen",
         "birthplace": "Geburtsort",
         "hometown": "Heimatort",
         "cemetery": "Friedhof",
@@ -726,7 +727,7 @@
           "title-add": "Ereignis hinzufügen",
           "linked-members": "Verlinkte Personen",
           "linked-members-placeholder": "Personen auswählen...",
-          "linked-members-description": "Wähle eine oder mehrere Personen um die es in dieser Geschichte geht",
+          "linked-members-description": "Wähle eine oder mehrere Personen, um die es bei diesem Ereignis geht",
           "event-type": "Art des Ereignisses",
           "event-type-placeholder": "Art des Ereignisses wählen",
           "date": "Datum",
@@ -749,7 +750,7 @@
           "title-add": "Eintrag hinzufügen",
           "linked-members": "Verlinkte Personen",
           "linked-members-placeholder": "Wähle Personen...",
-          "linked-members-description": "Wähle eine oder mehrere Personen um die es in diesem Eintrag geht",
+          "linked-members-description": "Wähle eine oder mehrere Personen, um die es in diesem Eintrag geht",
           "title": "Titel",
           "title-placeholder": "z.B. Frühes Leben, Kriegsjahre",
           "story": "Notizen",
@@ -864,7 +865,6 @@
           "controls": "Dokumentsteuerung",
           "options": "Dateioptionen",
           "close": "Schließen",
-          "no-text": "Noch keine Transkription",
           "restore-short": "KI wiederherstellen",
           "fullscreen": "Vollbild öffnen",
           "exit-fullscreen": "Vollbild verlassen",
@@ -877,7 +877,6 @@
           "previous": "Vorherige Seite",
           "next": "Nächste Seite",
           "page-image": "Originalseite {{page}}",
-          "zoom": "Dateivergrößerung",
           "zoom-in": "Vergrößern",
           "zoom-out": "Verkleinern",
           "fit-width": "An Breite anpassen",
@@ -886,12 +885,9 @@
           "error": "Die Vorschau konnte nicht geladen werden. Du kannst weiterhin den Text lesen oder „Datei öffnen“ verwenden."
         },
         "text": {
-          "open": "Text der Datei anzeigen",
           "title": "Text von {{name}}",
           "untitled": "Datei",
-          "description": "Diese Datei hat noch keinen Text. Mit Text lässt sie sich leichter lesen und später durchsuchen.",
           "empty": "Noch kein Text.",
-          "hint": "Schreibe, was in der Datei steht, in ihrer Originalsprache. Markdown funktioniert, der Tab Vorschau zeigt das Ergebnis.",
           "placeholder": "Was in der Datei steht…",
           "source-ai": "Automatisch transkribiert.",
           "add": "Text hinzufügen",
@@ -1019,8 +1015,8 @@
           "title-add": "Recherche-Aufgabe hinzufügen",
           "title": "Titel",
           "title-placeholder": "z. B. Geburtsurkunde finden",
-          "linked-members": "Verknüpfte Mitglieder",
-          "linked-members-placeholder": "Mitglieder auswählen...",
+          "linked-members": "Verknüpfte Personen",
+          "linked-members-placeholder": "Personen auswählen...",
           "linked-members-description": "Optional. Leer lassen für eine allgemeine Aufgabe, die den ganzen Arbeitsbereich betrifft.",
           "notes": "Notizen",
           "notes-placeholder": "Details, zu prüfende Quellen, wen fragen...",
@@ -1287,6 +1283,7 @@
   },
   "tree-view": {
     "node": {
+      "living": "Lebende Person",
       "disease-indicator_one": "{{count}} genetische Erkrankung",
       "disease-indicator_other": "{{count}} genetische Erkrankungen",
       "disease-severity": {
@@ -1560,7 +1557,13 @@
     "clear-success": "Aktivitäten gelöscht.",
     "clear-error": "Aktivitäten konnten nicht gelöscht werden.",
     "day-today": "Heute",
-    "day-yesterday": "Gestern"
+    "day-yesterday": "Gestern",
+    "field-name": "Name",
+    "field-owner": "Eigentümer",
+    "field-public": "Öffentlicher Link",
+    "field-restrictions": "Ausgeblendete Bereiche",
+    "yes": "Ja",
+    "no": "Nein"
   },
   "timeline-view": {
     "view": {
@@ -1626,7 +1629,7 @@
   "merge-view": {
     "view": {
       "title": "Arbeitsbereiche vereinen",
-      "description": "Zwei Arbeitsbereiche zu einem neuen vereinen. Die Quell-Arbeitsbereiche bleiben unverändert und doppelte Mitglieder werden kombiniert.",
+      "description": "Zwei Arbeitsbereiche zu einem neuen vereinen. Die Quell-Arbeitsbereiche bleiben unverändert und doppelte Personen werden kombiniert.",
       "source-database-1": "Arbeitsbereich 1",
       "source-database-2": "Arbeitsbereich 2",
       "select-placeholder": "Arbeitsbereich auswählen",
@@ -2076,6 +2079,7 @@
     "retry": "Erneut versuchen",
     "english": "Englisch",
     "german": "Deutsch",
+    "language-load-failed": "Die Sprache konnte nicht geladen werden. Prüfe deine Verbindung und versuche es erneut.",
     "theme-toggle": {
       "to-dark": "Zu dunklem Modus wechseln",
       "to-light": "Zu hellem Modus wechseln"
@@ -2094,7 +2098,7 @@
       "o": "anderes",
       "unset": "nicht angegeben"
     },
-    "date-unknown": "unknown",
+    "date-unknown": "unbekannt",
     "clear-date": "Datum löschen",
     "date-input-hint": "TT.MM.JJJJ",
     "open-date-picker": "Datumsauswahl öffnen",
@@ -2168,7 +2172,6 @@
       "switch-to-login": "Bereits ein Konto? Anmelden",
       "login-error": "Benutzername oder Passwort ist falsch.",
       "register-error": "Konto konnte nicht erstellt werden.",
-      "username-taken": "Dieser Benutzername ist bereits vergeben.",
       "rate-limit-error": "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
       "network-error": "Server nicht erreichbar. Bitte überprüfe deine Verbindung und versuche es erneut.",
       "account-pending-deletion": "Dieses Konto ist zum Löschen vorgemerkt. Wenden Sie sich an Ihren Administrator, falls dies ein Fehler ist.",
@@ -2193,7 +2196,7 @@
       "confirm": "Neues Passwort bestätigen",
       "cancel": "Abbrechen",
       "save": "Speichern",
-      "success": "Passwort geändert.",
+      "success": "Passwort geändert. Alle anderen Geräte wurden abgemeldet.",
       "mismatch": "Die neuen Passwörter stimmen nicht überein.",
       "error": "Passwort konnte nicht geändert werden."
     },
@@ -2319,6 +2322,14 @@
       "disable-wrong-password": "Falsches Passwort.",
       "disable-error": "2FA konnte nicht deaktiviert werden. Bitte erneut versuchen.",
       "setup-error": "2FA-Einrichtung konnte nicht gestartet werden. Bitte erneut versuchen."
+    },
+    "account-errors": {
+      "username-taken": "Dieser Benutzername ist bereits vergeben.",
+      "email-taken": "Ein anderes Konto verwendet diese E-Mail-Adresse bereits.",
+      "email-invalid": "Diese E-Mail-Adresse ist ungültig.",
+      "password-length": "Das Passwort braucht 8 bis 72 Zeichen. Umlaute und Emojis zählen mehrfach.",
+      "current-password": "Das aktuelle Passwort ist falsch.",
+      "last-admin": "Das ist der einzige aktive Administrator."
     }
   },
   "app-upgrade": {
@@ -2455,7 +2466,6 @@
       "label-placeholder": "Benutzerdefinierter Anzeigename",
       "add": "Typ hinzufügen",
       "save-row": "Speichern",
-      "save-description": "Beschreibung speichern",
       "clear-color": "Zurücksetzen",
       "clear-pattern": "Zurücksetzen",
       "clear-width": "Zurücksetzen",
@@ -2568,9 +2578,9 @@
   "map-view": {
     "view": {
       "title": "Karte",
-      "member-fallback": "Unbekanntes Mitglied",
+      "member-fallback": "Unbekannte Person",
       "all-members": "Alle",
-      "no-member": "Kein Mitglied gefunden.",
+      "no-member": "Keine Personen gefunden.",
       "date-from": "Von",
       "date-to": "Bis",
       "no-mappable-events": "Keine darstellbaren Ereignisse gefunden",
@@ -2662,7 +2672,6 @@
     "title": "Speicher des Besitzers",
     "workspace": "Arbeitsbereichsdaten",
     "media": "Mediendateien",
-    "total": "Gesamt",
     "used-of": "{{used}} / {{quota}}",
     "unlimited": "unbegrenzt",
     "error": "Speichernutzung konnte nicht geladen werden.",
@@ -2778,7 +2787,7 @@
       "name-label": "Name",
       "seed-label": "Mit einer Person starten (optional)",
       "seed-placeholder": "Person auswählen…",
-      "seed-no-results": "Keine passenden Mitglieder",
+      "seed-no-results": "Keine passenden Personen",
       "direction-label": "Einschließen",
       "direction-extended-family": "Erweiterte Familie und Partner",
       "direction-extended-family-hint": "Die gewählte Person, ihre Vorfahren und Nachkommen, Geschwister, Tanten, Onkel, Cousins und deren Nachkommen sowie die Partner all dieser Verwandten. Eigene Familienzweige der Partner werden nicht weiterverfolgt.",
@@ -2791,7 +2800,8 @@
       "preview-boundary-count_one": "{{count}} verbundene Person außerhalb des Bereichs",
       "preview-boundary-count_other": "{{count}} verbundene Personen außerhalb des Bereichs",
       "preview-loading": "Vorschau wird geladen…",
-      "preview-overlap": "Verbindet sich mit \"{{name}}\" ({{count}} gemeinsame Mitglieder)",
+      "preview-overlap_one": "Verbindet sich mit \"{{name}}\" ({{count}} gemeinsame Person)",
+      "preview-overlap_other": "Verbindet sich mit \"{{name}}\" ({{count}} gemeinsame Personen)",
       "name-conflict": "Ein Bereich mit diesem Namen existiert bereits.",
       "create-error": "Der Bereich konnte nicht erstellt werden.",
       "cancel": "Abbrechen",
@@ -2808,7 +2818,8 @@
     "delete-section": {
       "title": "\"{{name}}\" löschen?",
       "loading": "Wird geprüft, was dieser Bereich noch enthält…",
-      "description": "Damit werden nur der Bereich und sein Layout entfernt ({{count}} Mitglieder behalten ihre Datensätze). Dies kann nicht rückgängig gemacht werden.",
+      "description_one": "Damit werden nur der Bereich und sein Layout entfernt. Die {{count}} Person darin bleibt im Stammbaum. Dies kann nicht rückgängig gemacht werden.",
+      "description_other": "Damit werden nur der Bereich und sein Layout entfernt. Die {{count}} Personen darin bleiben im Stammbaum. Dies kann nicht rückgängig gemacht werden.",
       "blocked-description": "Dieser Bereich enthält noch Dinge, die zuerst geklärt werden müssen:",
       "blocked-grants": "{{count}} eingeschränkte Zugriffsberechtigung(en) — zuerst widerrufen",
       "blocked-invitations": "{{count}} ausstehende Einladung(en) — zuerst klären",
@@ -2828,7 +2839,7 @@
       "name-label": "Name",
       "focus-label": "Wessen Zweig",
       "focus-placeholder": "Person auswählen…",
-      "focus-no-results": "Keine passenden Mitglieder",
+      "focus-no-results": "Keine passenden Personen",
       "sections-label": "Gezeigte Bereiche",
       "no-sections": "Noch keine Bereiche — diese Ansicht deckt den gesamten Arbeitsbereich ab.",
       "ancestor-depth-label": "Generationen nach oben",
@@ -2856,17 +2867,17 @@
       "confirm": "Löschen",
       "deleting": "Wird gelöscht…"
     },
-    "edit-members": "Mitglieder bearbeiten",
+    "edit-members": "Personen bearbeiten",
     "section-members": {
-      "title": "Mitglieder von \"{{name}}\"",
-      "description": "Mitglieder hinzufügen oder entfernen. Eine Person kann zu mehreren Bereichen gehören — das Hinzufügen hier entfernt sie nie aus einem anderen.",
+      "title": "Personen in \"{{name}}\"",
+      "description": "Personen hinzufügen oder entfernen. Eine Person kann zu mehreren Bereichen gehören — das Hinzufügen hier entfernt sie nie aus einem anderen.",
       "add-placeholder": "Diesen Arbeitsbereich durchsuchen, um jemanden hinzuzufügen…",
       "already-in": "Bereits hinzugefügt",
-      "loading": "Mitglieder werden geladen…",
-      "load-error": "Die Mitglieder dieses Bereichs konnten nicht geladen werden.",
-      "no-members": "Noch keine Mitglieder",
+      "loading": "Personen werden geladen…",
+      "load-error": "Die Personen in diesem Bereich konnten nicht geladen werden.",
+      "no-members": "Noch keine Personen",
       "remove": "{{name}} entfernen",
-      "save-error": "Die Mitgliedschaftsänderungen konnten nicht gespeichert werden.",
+      "save-error": "Die Änderungen an diesem Bereich konnten nicht gespeichert werden.",
       "cancel": "Abbrechen",
       "save": "Speichern",
       "saving": "Wird gespeichert…"
@@ -2877,7 +2888,7 @@
       "matched-via": "über {{names}}",
       "skip": "Schließen",
       "confirming": "Wird hinzugefügt…",
-      "error": "Die Bereichsmitgliedschaft konnte nicht aktualisiert werden.",
+      "error": "Die Person konnte nicht zum Bereich hinzugefügt werden.",
       "read-only": "Für dich nur lesbar",
       "add": "Hinzufügen",
       "add-to": "Zu {{section}} hinzufügen",
@@ -2894,8 +2905,8 @@
     "search": {
       "clear": "Suche löschen",
       "searching": "Suche läuft…",
-      "no-results": "Keine Mitglieder gefunden",
-      "unnamed": "Unbenanntes Mitglied",
+      "no-results": "Keine Personen gefunden",
+      "unnamed": "Unbenannte Person",
       "nee": "geb. {{name}}",
       "nee_male": "geb. {{name}}",
       "nee_female": "geb. {{name}}"

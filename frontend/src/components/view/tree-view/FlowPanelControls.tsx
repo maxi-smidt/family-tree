@@ -15,6 +15,7 @@ import {
   Plus,
   Redo2,
   Route,
+  SquareDashedMousePointer,
   Undo2,
   UserPlus,
 } from "lucide-react";
@@ -64,6 +65,7 @@ export const FlowPanelControls = ({
   const redo = useMemberStore((s) => s.redo);
   const undoStack = useMemberStore((s) => s.undoStack);
   const redoStack = useMemberStore((s) => s.redoStack);
+  const hasPeople = useMemberStore((s) => s.members.length > 0);
   const isLockedScreen = useFamilyTreeSettings((s) => s.isLockedScreen);
 
   const addPerson = () => {
@@ -195,16 +197,28 @@ export const FlowPanelControls = ({
               : t("enable-connection-mode")}
           </TooltipContent>
         </Tooltip>
+        {!navigationOnly && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <ToolbarButton
+                active={isSelectionMode}
+                onClick={onToggleSelectionMode}
+                disabled={isLockedScreen || !hasPeople}
+                aria-label={t("enable-selection-mode")}
+              >
+                <SquareDashedMousePointer />
+              </ToolbarButton>
+            </TooltipTrigger>
+            <TooltipContent side="top">
+              {t("enable-selection-mode")}
+            </TooltipContent>
+          </Tooltip>
+        )}
       </ToolbarGroup>
 
       <ToolbarSeparator />
 
-      <CanvasViewMenu
-        readOnly={navigationOnly}
-        isSelectionMode={isSelectionMode}
-        onToggleSelectionMode={onToggleSelectionMode}
-        onRearrange={onRearrange}
-      />
+      <CanvasViewMenu readOnly={navigationOnly} onRearrange={onRearrange} />
     </>
   );
 };

@@ -70,7 +70,7 @@ describe("QualityReportView research tasks", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(
       screen.getByRole("combobox", {
-        name: "Select members..., 0 selected",
+        name: "Select people..., 0 selected",
       }),
     ).toBeInTheDocument();
   });

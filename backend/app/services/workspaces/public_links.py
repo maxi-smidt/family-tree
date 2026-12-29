@@ -40,6 +40,8 @@ class PublicGrant:
     role: str
     password_hash: str | None
     access_version: int
+    # Living people appear only as "Living" (``app.services.members.living``).
+    hide_living: bool
 
 
 def _workspace_grant(tree: Workspace) -> PublicGrant | None:
@@ -51,6 +53,7 @@ def _workspace_grant(tree: Workspace) -> PublicGrant | None:
         role=tree.public_role,
         password_hash=tree.public_password_hash,
         access_version=tree.public_access_version,
+        hide_living=tree.public_hide_living,
     )
 
 
@@ -77,6 +80,7 @@ def active_public_grants(db: Session, tree: Workspace) -> list[PublicGrant]:
             role=link.role,
             password_hash=link.password_hash,
             access_version=link.access_version,
+            hide_living=link.hide_living,
         )
         for link in section_links
     )
@@ -100,6 +104,7 @@ def resolve_public_grant(
         role=link.role,
         password_hash=link.password_hash,
         access_version=link.access_version,
+        hide_living=link.hide_living,
     )
 
 

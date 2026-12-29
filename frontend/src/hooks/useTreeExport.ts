@@ -3,7 +3,7 @@ import { useReactFlow } from "@xyflow/react";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { mediaLoaded } from "@/hooks/useMediaUrl";
+import { mediaLoaded } from "@/services/mediaCache";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import i18n from "@/i18n/i18n";
 import { computeNodesBounds } from "@/utils/flowFit";

@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { getAuthToken, getPublicTreeToken } from "@/services/api";
+import {
+  acquireMedia,
+  cachedMediaUrl,
+  fetchMediaBlob,
+} from "@/services/mediaCache";
 
 const PROTECTED_MEDIA_PREFIXES = [
   "/api/media/",
@@ -11,30 +15,18 @@ function isProtectedMediaUrl(src: string): boolean {
   return PROTECTED_MEDIA_PREFIXES.some((prefix) => src.startsWith(prefix));
 }
 
-// Module-level cache: media URL -> blob URL. Avoids re-fetching the same file
-// during a session. Blob URLs are document-scoped so this is effectively
-// application-lifetime — fine because a logout clears store data anyway.
-const _cache = new Map<string, string>();
-
-const _loading = new Set<Promise<void>>();
-
-/** Resolves once no media is being fetched for the screen anymore. */
-export async function mediaLoaded(): Promise<void> {
-  while (_loading.size > 0) await Promise.all(_loading);
-}
-
 /**
  * Resolves a media URL to one the browser can load without an Authorization
  * header. Non-media URLs (data: URLs, nullish values) are returned unchanged.
- * Media URLs are fetched once with the Bearer or public-tree unlock token and
- * replaced with a blob URL.
+ * Media URLs are fetched with the Bearer or public-tree unlock token and
+ * replaced with a blob URL from the media cache.
  */
 export function useMediaUrl(
   src: string | null | undefined,
 ): string | null | undefined {
   const [resolved, setResolved] = useState<string | null | undefined>(() => {
     if (!src || !isProtectedMediaUrl(src)) return src;
-    return _cache.get(src) ?? undefined;
+    return cachedMediaUrl(src);
   });
 
   useEffect(() => {
@@ -42,34 +34,23 @@ export function useMediaUrl(
       setResolved(src);
       return;
     }
-    if (_cache.has(src)) {
-      setResolved(_cache.get(src));
-      return;
-    }
 
     let cancelled = false;
-    const headers = mediaHeaders();
-    const loading = fetch(src, {
-      headers,
-    })
-      .then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.blob();
-      })
-      .then((blob) => {
-        if (cancelled) return;
-        const objectUrl = URL.createObjectURL(blob);
-        _cache.set(src, objectUrl);
-        setResolved(objectUrl);
-      })
-      .catch(() => {
+    const cached = cachedMediaUrl(src);
+    if (cached) setResolved(cached);
+    const { loading, release } = acquireMedia(src);
+    loading.then(
+      (url) => {
+        if (!cancelled) setResolved(url);
+      },
+      () => {
         if (!cancelled) setResolved(null);
-      })
-      .finally(() => _loading.delete(loading));
-    _loading.add(loading);
+      },
+    );
 
     return () => {
       cancelled = true;
+      release();
     };
   }, [src]);
 
@@ -79,20 +60,7 @@ export function useMediaUrl(
 /** Fetch a media URL with the Bearer token and return a fresh object URL.
  *  Caller owns the returned URL and is responsible for revoking it. */
 export async function fetchMediaObjectUrl(src: string): Promise<string> {
-  const r = await fetch(src, {
-    headers: mediaHeaders(),
-  });
-  if (!r.ok) throw new Error(String(r.status));
-  return URL.createObjectURL(await r.blob());
-}
-
-function mediaHeaders(): Record<string, string> {
-  const headers: Record<string, string> = {};
-  const token = getAuthToken();
-  const publicToken = getPublicTreeToken();
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (publicToken) headers["X-Public-Workspace-Token"] = publicToken;
-  return headers;
+  return URL.createObjectURL(await fetchMediaBlob(src));
 }
 
 /**

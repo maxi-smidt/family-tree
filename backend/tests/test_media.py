@@ -81,6 +81,13 @@ def test_public_tree_media_is_readable_without_auth(client, db, media_file):
         json={"public_role": "viewer"},
         headers=auth(owner),
     )
+    # A link that hides living people serves portraits only (see
+    # test_public_hide_living); this file belongs to nobody.
+    client.put(
+        f"{API}/workspaces/{tree.id}/public/hide-living",
+        json={"hide_living": False},
+        headers=auth(owner),
+    )
 
     resp = client.get(f"{API}/media/{workspace_id}/{filename}")
     assert resp.status_code == 200
@@ -100,6 +107,11 @@ def test_password_protected_public_media_requires_unlock_token(client, db, media
     client.put(
         f"{API}/workspaces/{tree.id}/public/password",
         json={"password": "public-password"},
+        headers=headers,
+    )
+    client.put(
+        f"{API}/workspaces/{tree.id}/public/hide-living",
+        json={"hide_living": False},
         headers=headers,
     )
 
