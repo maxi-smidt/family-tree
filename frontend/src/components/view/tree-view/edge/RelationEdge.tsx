@@ -1,4 +1,5 @@
-import { BaseEdge, EdgeProps, getStraightPath } from "@xyflow/react";
+import { EdgeProps, getStraightPath } from "@xyflow/react";
+import { EdgeLine } from "@/components/view/tree-view/edge/EdgeLine";
 
 export const RelationEdge = ({
   sourceX,
@@ -17,7 +18,7 @@ export const RelationEdge = ({
   });
 
   return (
-    <BaseEdge
+    <EdgeLine
       path={edgePath}
       markerEnd={markerEnd}
       style={style}

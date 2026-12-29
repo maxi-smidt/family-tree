@@ -70,6 +70,10 @@ import {
   SavedViewUpdateInput,
 } from "@/types/savedView";
 
+// For writes that only the member store makes: it shows them right away, so the
+// resulting live update must not make it load the whole tree again.
+const OWN_CHANGE = { ownChange: true };
+
 const base = (workspaceId: string) => `/workspaces/${workspaceId}`;
 
 /** One scope (a section, or `null` for the whole workspace) still holding
@@ -202,11 +206,17 @@ export class WorkspaceService {
     return api.post(
       contentPath(workspaceId, `members`, originSectionId),
       mapMemberToDB(member),
+      undefined,
+      OWN_CHANGE,
     );
   }
 
   static removeMember(workspaceId: string, memberId: string) {
-    return api.del(`${base(workspaceId)}/members/${memberId}`);
+    return api.del(
+      `${base(workspaceId)}/members/${memberId}`,
+      undefined,
+      OWN_CHANGE,
+    );
   }
 
   static updateMember(
@@ -219,6 +229,7 @@ export class WorkspaceService {
     return api.patch<MemberDB>(
       contentPath(workspaceId, `members/${id}`, originSectionId),
       changes,
+      OWN_CHANGE,
     );
   }
 
@@ -240,7 +251,11 @@ export class WorkspaceService {
     positions: { id: string; positionX: number; positionY: number }[],
   ) {
     if (positions.length === 0) return Promise.resolve();
-    return api.patch(`${base(workspaceId)}/members/positions`, positions);
+    return api.patch(
+      `${base(workspaceId)}/members/positions`,
+      positions,
+      OWN_CHANGE,
+    );
   }
 
   /** Persist collapse/expand state for many members in a single request. */
@@ -249,7 +264,11 @@ export class WorkspaceService {
     updates: { id: string; isCollapsed: boolean }[],
   ) {
     if (updates.length === 0) return Promise.resolve();
-    return api.patch(`${base(workspaceId)}/members/collapsed`, updates);
+    return api.patch(
+      `${base(workspaceId)}/members/collapsed`,
+      updates,
+      OWN_CHANGE,
+    );
   }
 
   static addRelation(
@@ -258,11 +277,16 @@ export class WorkspaceService {
     toId: string,
     type: RelationType,
   ) {
-    return api.post(`${base(workspaceId)}/relations`, {
-      from_member_id: fromId,
-      to_member_id: toId,
-      relation_type: type,
-    });
+    return api.post(
+      `${base(workspaceId)}/relations`,
+      {
+        from_member_id: fromId,
+        to_member_id: toId,
+        relation_type: type,
+      },
+      undefined,
+      OWN_CHANGE,
+    );
   }
 
   static removeRelation(
@@ -271,11 +295,15 @@ export class WorkspaceService {
     toId: string,
     type: RelationType,
   ) {
-    return api.del(`${base(workspaceId)}/relations`, {
-      from_member_id: fromId,
-      to_member_id: toId,
-      relation_type: type,
-    });
+    return api.del(
+      `${base(workspaceId)}/relations`,
+      {
+        from_member_id: fromId,
+        to_member_id: toId,
+        relation_type: type,
+      },
+      OWN_CHANGE,
+    );
   }
 
   // --- Gallery -------------------------------------------------------------

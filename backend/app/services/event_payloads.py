@@ -27,6 +27,7 @@ class WorkspaceContentChangedData(TypedDict):
     workspace_id: str
     domain: str
     actor_user_id: NotRequired[str]
+    client_id: NotRequired[str]
 
 
 class WorkspaceAccessChangedData(TypedDict):
@@ -45,6 +46,7 @@ class WorkspaceOwnershipChangedData(TypedDict):
 class WorkspaceLayoutChangedData(TypedDict):
     workspace_id: str
     actor_user_id: NotRequired[str]
+    client_id: NotRequired[str]
 
 
 class JobProgressData(TypedDict):

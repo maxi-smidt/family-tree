@@ -4,7 +4,6 @@ import {
   Edge,
   Node,
   Panel,
-  Position,
   ReactFlow,
   ReactFlowInstance,
   SelectionMode,
@@ -34,15 +33,17 @@ import { MemberSheet } from "@/components/shared/member-sheet/MemberSheet";
 import { MemberPeekCard } from "@/components/view/tree-view/MemberPeekCard";
 import { DatabaseSelector } from "@/components/sidebar/DatabaseSelector";
 import { FamilyNode } from "@/components/view/tree-view/node/FamilyNode";
-import {
-  UnionNode,
-  UNION_NODE_SIZE,
-} from "@/components/view/tree-view/node/UnionNode";
+import { UnionNode } from "@/components/view/tree-view/node/UnionNode";
 import { AddRelationDialog } from "@/components/view/tree-view/dialog/AddRelationDialog";
 import { NewMemberSectionPrompt } from "@/components/view/tree-view/nav/NewMemberSectionPrompt";
 import { RelationEdge } from "@/components/view/tree-view/edge/RelationEdge";
+import {
+  SmoothStepRelationEdge,
+  StepRelationEdge,
+} from "@/components/view/tree-view/edge/StepRelationEdge";
 import { UnionChildEdge } from "@/components/view/tree-view/edge/UnionChildEdge";
 import { useFlowNodes } from "@/hooks/useFlowNodes";
+import { useUnionNodes } from "@/hooks/useUnionNodes";
 import { useFlowEdges } from "@/hooks/useFlowEdges";
 import { useFlowInteractions } from "@/hooks/useFlowInteractions";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
@@ -50,7 +51,6 @@ import { useDerivedFlowView } from "@/hooks/useDerivedFlowView";
 import { useIsMobile } from "@/hooks/useMobile";
 import { showOnlyBranch, showWholeFamily } from "@/utils/memberBranch";
 import { isMemberPanelOpen, openMember } from "@/utils/openMember";
-import { memberPairKey } from "@/utils/graphUtils";
 import {
   resolveRelationStyle,
   relationStyleOverrideFromType,
@@ -75,7 +75,12 @@ import { getGenerationLineGap } from "@/utils/generationLineSpacing";
 import { buildMemberNodes } from "@/utils/memberNodes";
 
 const nodeTypes = { familyMember: FamilyNode, unionNode: UnionNode };
-const edgeTypes = { relation: RelationEdge, unionChild: UnionChildEdge };
+const edgeTypes = {
+  relation: RelationEdge,
+  unionChild: UnionChildEdge,
+  smoothstep: SmoothStepRelationEdge,
+  step: StepRelationEdge,
+};
 const GRID_DOT_OFFSET = getGridDotOffset();
 
 interface FlowPanelProps {
@@ -395,107 +400,13 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
     [nodes],
   );
 
-  const unionNodes = useMemo<Node[]>(
-    () =>
-      unions
-        .filter(
-          (u) =>
-            nodePositions.has(u.partner1Id) && nodePositions.has(u.partner2Id),
-        )
-        .map((u) => {
-          const p1 = nodePositions.get(u.partner1Id)!;
-          const p2 = nodePositions.get(u.partner2Id)!;
-          const unionMemberPairHighlighted =
-            connection.connectionPath.edgeKeys.has(
-              memberPairKey(u.partner1Id, u.partner2Id),
-            );
-          const unionChildHighlighted = u.childIds.some((childId) =>
-            [u.partner1Id, u.partner2Id].some((parentId) =>
-              connection.connectionPath.edgeKeys.has(
-                memberPairKey(parentId, childId),
-              ),
-            ),
-          );
-          const isUnionConnectionPath =
-            connection.hasConnectionPath &&
-            (unionMemberPairHighlighted || unionChildHighlighted);
-
-          return {
-            id: u.id,
-            type: "unionNode",
-            // Hide the union dot when a partner is collapsed away, so it does
-            // not linger with dangling connector edges.
-            hidden:
-              hiddenNodeIds.has(u.partner1Id) ||
-              hiddenNodeIds.has(u.partner2Id),
-            position: {
-              x: (p1.x + p2.x) / 2 + NODE_WIDTH / 2 - UNION_NODE_SIZE / 2,
-              // Center the dot at the average mid-height of the partner cards
-              // (where their side handles sit) so the connector edges run level.
-              y:
-                (p1.y + p1.height / 2 + p2.y + p2.height / 2) / 2 -
-                UNION_NODE_SIZE / 2,
-            },
-            data: {
-              ...u,
-              color: resolveUnionColor(u.relationType),
-              isConnectionPath: isUnionConnectionPath,
-              isConnectionDimmed:
-                connection.isConnectionMode &&
-                connection.hasConnectionPath &&
-                !isUnionConnectionPath,
-            },
-            draggable: false,
-            selectable: false,
-            focusable: false,
-            // Pre-set dimensions so React Flow skips its ResizeObserver
-            // measurement cycle and renders the node visible immediately.
-            width: UNION_NODE_SIZE,
-            height: UNION_NODE_SIZE,
-            // Pre-declare handles so React Flow's isNodeInitialized()
-            // returns true without waiting for DOM-based handle measurement.
-            // Without this, getEdgePosition() returns null and edges are invisible.
-            handles: [
-              {
-                id: "left",
-                type: "target" as const,
-                position: Position.Left,
-                x: 0,
-                y: 0,
-                width: 1,
-                height: UNION_NODE_SIZE,
-              },
-              {
-                id: "right",
-                type: "source" as const,
-                position: Position.Right,
-                x: 0,
-                y: 0,
-                width: UNION_NODE_SIZE,
-                height: UNION_NODE_SIZE,
-              },
-              {
-                id: "bottom",
-                type: "source" as const,
-                position: Position.Bottom,
-                x: 0,
-                y: 0,
-                width: UNION_NODE_SIZE,
-                height: UNION_NODE_SIZE,
-              },
-            ],
-          };
-        }),
-    [
-      unions,
-      nodePositions,
-      resolveUnionColor,
-      connection.connectionPath.edgeKeys,
-      connection.hasConnectionPath,
-      connection.isConnectionMode,
-      hiddenNodeIds,
-    ],
-  );
+  const unionNodes = useUnionNodes(unions, nodePositions, {
+    resolveColor: resolveUnionColor,
+    hiddenNodeIds,
+    pathEdgeKeys: connection.connectionPath.edgeKeys,
+    hasConnectionPath: connection.hasConnectionPath,
+    isConnectionMode: connection.isConnectionMode,
+  });
 
   // Collapsed ancestors hide their descendant member nodes (handled in
   // useFlowNodes) and the union dots between them (above). Edges touching any
@@ -547,6 +458,10 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
         }))
       : viewNodes;
   }, [isMobile, publicView, viewNodes, peekMemberId, placingMemberId]);
+  const canvasNodes = useMemo(
+    () => [...displayNodes, ...unionNodes],
+    [displayNodes, unionNodes],
+  );
   const peekMember =
     isMobile && peekMemberId
       ? (members.find((m) => m.id === peekMemberId) ?? null)
@@ -816,7 +731,7 @@ export const FlowPanel = ({ publicView = false }: FlowPanelProps = {}) => {
       >
         <ReactFlow
           className={`ft-tree-canvas${inSelectionMode ? " cursor-crosshair" : ""}${isPlacing ? " ft-placing" : ""}`}
-          nodes={[...displayNodes, ...unionNodes]}
+          nodes={canvasNodes}
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}

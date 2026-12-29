@@ -350,9 +350,14 @@ def publish_workspace_event(
         event_data: EventPayload = data
         if event_type in _PRESENCE_ACTIVITY_EVENTS and isinstance(actor_id, str):
             # Both members of _PRESENCE_ACTIVITY_EVENTS declare actor_user_id
-            # as NotRequired, so this merge always produces a valid member of
+            # and
+            # client_id as NotRequired, so this merge always produces a valid member of
             # EventPayload — mypy just can't see that through **-unpacking.
-            event_data = cast(EventPayload, {**data, "actor_user_id": actor_id})
+            origin = {"actor_user_id": actor_id}
+            client_id = db.info.get("workspace_event_client_id")
+            if isinstance(client_id, str):
+                origin["client_id"] = client_id
+            event_data = cast(EventPayload, {**data, **origin})
         event_bus.publish(audience, event_type, event_data)
     except Exception:
         logger.exception("publish_workspace_event failed (event_type=%s)", event_type)
