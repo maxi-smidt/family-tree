@@ -40,6 +40,8 @@ class MemberSnapshot(TypedDict):
     gallery_links: list[RowSnapshot]
     document_links: list[RowSnapshot]
     content_scopes: NotRequired[ContentScopes]
+    # The sections the member was in; absent from older snapshots.
+    section_links: NotRequired[list[RowSnapshot]]
     # Evidence cited for the member's fields; absent from older snapshots.
     citations: NotRequired[list[RowSnapshot]]
 

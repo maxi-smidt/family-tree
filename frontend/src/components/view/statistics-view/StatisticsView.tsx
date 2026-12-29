@@ -30,6 +30,7 @@ import {
 } from "./widgets";
 import type { Translate } from "@/i18n/types";
 import { openMember } from "@/utils/openMember";
+import { LoadError } from "@/components/shared/LoadError";
 
 /** Names shared by at least two people — a list of ones says nothing. */
 const recurring = (names: NameCount[]) =>
@@ -127,7 +128,7 @@ function LoadingGrid() {
 
 export const StatisticsView = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "statistics-view" });
-  const { report, isLoading, refreshStatistics } = useStatisticsStore();
+  const { report, isLoading, failed, refreshStatistics } = useStatisticsStore();
   const members = useMemberStore((s) => s.members);
   const events = useEventStore((s) => s.events);
   const eventsInitialized = useEventStore((s) => s.initialized);
@@ -138,8 +139,8 @@ export const StatisticsView = () => {
   const selectedTree = useWorkspaceStore((s) => s.selectedTree);
   const setActiveView = useActiveViewStore((s) => s.setActiveView);
 
-  useDeferredStoreLoad(eventsInitialized, refreshEvents);
-  useDeferredStoreLoad(storiesInitialized, refreshStories);
+  useDeferredStoreLoad(eventsInitialized, refreshEvents, "events");
+  useDeferredStoreLoad(storiesInitialized, refreshStories, "stories");
 
   useEffect(() => {
     if (!report) {
@@ -156,6 +157,8 @@ export const StatisticsView = () => {
     >
       {isLoading && !report ? (
         <LoadingGrid />
+      ) : failed && !report ? (
+        <LoadError onRetry={() => void refreshStatistics()} />
       ) : !report || report.total_members === 0 ? (
         <Empty className="flex-1">
           <EmptyHeader>

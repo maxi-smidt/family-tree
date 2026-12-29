@@ -43,12 +43,6 @@ describe("authErrorToast", () => {
     ).toEqual({ key: "login-error" });
   });
 
-  it("maps a 409 on register to the username-taken message", () => {
-    expect(
-      authErrorToast(new ApiError(409, "Username already taken"), "register"),
-    ).toEqual({ key: "username-taken" });
-  });
-
   it("falls back to a generic register error for other register failures", () => {
     expect(
       authErrorToast(

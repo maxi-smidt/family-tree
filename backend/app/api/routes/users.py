@@ -1,7 +1,7 @@
 """Admin-only user management."""
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_admin
@@ -10,6 +10,11 @@ from app.db.session import get_db
 from app.models import User
 from app.schemas.user import UserCreate, UserOut, UserPasswordReset, UserUpdate
 from app.services.event_bus import event_bus
+from app.services.system.accounts import (
+    email_taken,
+    end_sessions,
+    is_last_active_admin,
+)
 from app.services.system.admin_audit import record_admin_audit
 from app.services.system.user_deletion import schedule_deletion
 from app.services.unit_of_work import UnitOfWork
@@ -30,6 +35,8 @@ def create_user(
 ):
     if db.scalar(select(User).where(User.username == payload.username)):
         raise HTTPException(status_code=409, detail="Username already taken")
+    if email_taken(db, payload.email):
+        raise HTTPException(status_code=409, detail="Email already in use")
     user = User(
         username=payload.username,
         email=payload.email,
@@ -65,6 +72,16 @@ def update_user(
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
 
+    if email_taken(db, payload.email, except_user=user):
+        raise HTTPException(status_code=409, detail="Email already in use")
+    if is_last_active_admin(db, user):
+        if payload.is_admin is False:
+            raise HTTPException(status_code=400, detail="Cannot demote the last admin")
+        if payload.is_active is False:
+            raise HTTPException(
+                status_code=400, detail="Cannot deactivate the last admin"
+            )
+
     tracked_fields = (
         "email",
         "full_name",
@@ -84,8 +101,6 @@ def update_user(
     if payload.is_active is not None:
         user.is_active = payload.is_active
     if payload.is_admin is not None:
-        if not payload.is_admin and user.is_admin and _admin_count(db) <= 1:
-            raise HTTPException(status_code=400, detail="Cannot demote the last admin")
         user.is_admin = payload.is_admin
     # Quota fields: 0 is stored as-is (means "unlimited"); None leaves unchanged.
     # To clear a per-user quota (revert to instance default) pass null in the JSON.
@@ -121,6 +136,9 @@ def update_user(
                     [user.id], "session.invalidate", {"reason": "deactivated"}
                 )
             )
+        # After the notice above, because this closes the stream it goes out on.
+        if payload.password or deactivated:
+            end_sessions(uow, user)
     db.refresh(user)
     return user
 
@@ -137,7 +155,8 @@ def reset_password(
         raise HTTPException(status_code=404, detail="User not found")
 
     _reset_local_password(user, payload.password)
-    with UnitOfWork(db):
+    with UnitOfWork(db) as uow:
+        end_sessions(uow, user)
         record_admin_audit(
             db,
             actor=current,
@@ -168,7 +187,7 @@ def delete_user(
         raise HTTPException(status_code=404, detail="User not found")
     if user.id == current.id:
         raise HTTPException(status_code=400, detail="You cannot delete your own account")
-    if user.is_admin and _admin_count(db) <= 1:
+    if is_last_active_admin(db, user):
         raise HTTPException(status_code=400, detail="Cannot delete the last admin")
 
     schedule_deletion(db, user, requested_by=current.id)
@@ -242,12 +261,6 @@ def cancel_deletion(
         )
     db.refresh(user)
     return user
-
-
-def _admin_count(db: Session) -> int:
-    return db.scalar(
-        select(func.count()).select_from(User).where(User.is_admin.is_(True))
-    )
 
 
 def _reset_local_password(user: User, password: str) -> None:

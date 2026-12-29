@@ -159,6 +159,23 @@ def test_heartbeat_publishes_presence_updated(client, db, tree, owner):
     )
 
 
+def test_tree_mutation_names_the_tab_that_made_it(client, db, tree, owner):
+    """A tab that applied its own change recognises the event by this id."""
+    with patch("app.services.event_bus.event_bus.publish") as publish:
+        client.post(
+            f"{API}/workspaces/{tree.id}/members",
+            json={"id": "m1", "first_name": "Ada"},
+            headers={**auth(owner), "X-Client-Id": "tab-1"},
+        )
+    [data] = [
+        call.args[2]
+        for call in publish.call_args_list
+        if call.args[1] == "workspace.content_changed"
+    ]
+    assert data["client_id"] == "tab-1"
+    assert data["actor_user_id"] == owner.id
+
+
 def test_tree_mutation_publishes_the_actor_for_presence_highlighting(
     client, db, tree, owner
 ):

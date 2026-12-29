@@ -135,6 +135,8 @@ export interface MemberDB {
   isCollapsed: number;
   positionX: number;
   positionY: number;
+  /** A living person a public link hides: only their place in the tree is sent. */
+  hidden?: boolean;
 }
 
 /** A lightweight member hit returned by the authenticated cross-tree search. */

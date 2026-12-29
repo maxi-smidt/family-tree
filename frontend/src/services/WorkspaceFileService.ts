@@ -47,7 +47,9 @@ export const WorkspaceFileService = {
   },
 
   async exportGedcom(workspaceId: string): Promise<Blob> {
-    const response = await api.getRaw(`/workspaces/${workspaceId}/export-gedcom`);
+    const response = await api.getRaw(
+      `/workspaces/${workspaceId}/export-gedcom`,
+    );
     return response.blob();
   },
 

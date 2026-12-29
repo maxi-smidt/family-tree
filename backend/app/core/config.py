@@ -118,6 +118,12 @@ class Settings(BaseSettings):
     # --- Authentication ----------------------------------------------------
     ALLOW_SELF_REGISTRATION: bool = False
 
+    # How many reverse proxies sit between the caller and this backend. 1 is the
+    # bundled nginx; add one for each further proxy in front of it (e.g. the
+    # one that ends HTTPS), otherwise per-address limits see that proxy as a
+    # single caller. 0 ignores forwarded addresses altogether.
+    TRUSTED_PROXY_HOPS: int = Field(default=1, ge=0)
+
     # Brute-force protection for /auth/login: after LOGIN_MAX_ATTEMPTS failed
     # attempts (per client IP + username) within the window, further attempts
     # are rejected with 429 until the window rolls off.

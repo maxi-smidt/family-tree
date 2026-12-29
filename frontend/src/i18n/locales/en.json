@@ -240,11 +240,13 @@
         "hint": "Anyone with the link can view this workspace (read-only). No account required.",
         "disable": "Make private",
         "confirm-enable-title": "Share this workspace publicly?",
-        "confirm-enable-description": "Anyone with this link can view names, profile photos, gender, birth and death dates, and family relationships without an account.",
+        "confirm-enable-description": "Anyone with this link can view names, profile photos, gender, birth and death dates, and family relationships without an account. Living people stay hidden unless you show them.",
         "confirm-enable-action": "I understand — make public",
         "confirm-disable-title": "Make workspace private?",
         "confirm-disable-description": "The public link will stop working. Existing members keep their access.",
         "error": "Could not update public access.",
+        "hide-living": "Hide living people",
+        "hide-living-hint": "They appear as “Living”, without name, photo or dates. Anyone not marked as deceased counts as living, unless born over 110 years ago.",
         "password": {
           "hint": "Optionally require a password before anonymous visitors can view this workspace.",
           "placeholder": "New password",
@@ -435,7 +437,6 @@
     "unknown-event": "Unknown event",
     "unknown-story": "Unknown story",
     "open-hint": "Click to show or hide document details",
-    "open-error": "Could not open the document file.",
     "show-details": "Show details",
     "hide-details": "Hide details",
     "edit": "Edit document",
@@ -459,10 +460,6 @@
     "unknown-person": "Unknown person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Linked workspace navigation",
-      "untitled": "Untitled workspace"
-    },
     "presence": {
       "aria-label_one": "{{count}} person is viewing this workspace",
       "aria-label_other": "{{count}} people are viewing this workspace",
@@ -613,7 +610,6 @@
       "inline-edit": {
         "toggle": "Edit in table",
         "toggle-on-hint": "Click a cell to edit. Enter saves, Esc cancels.",
-        "save-error": "Could not save the change. Please try again.",
         "saving": "Saving",
         "gender-aria": "Select gender"
       },
@@ -869,7 +865,6 @@
           "controls": "Document controls",
           "options": "File options",
           "close": "Close",
-          "no-text": "No transcription yet",
           "restore-short": "Restore AI",
           "fullscreen": "Enter fullscreen",
           "exit-fullscreen": "Exit fullscreen",
@@ -890,12 +885,9 @@
           "error": "Could not preview this file. You can still read its text or use Open file."
         },
         "text": {
-          "open": "Show the file's text",
           "title": "Text of {{name}}",
           "untitled": "file",
-          "description": "This file has no text yet. Its text helps you read it and will make it searchable.",
           "empty": "No text yet.",
-          "hint": "Write what the file says, in its original language. Markdown works, and the Preview tab shows how it looks.",
           "placeholder": "What the file says…",
           "source-ai": "Transcribed automatically.",
           "add": "Add text",
@@ -1291,6 +1283,7 @@
   },
   "tree-view": {
     "node": {
+      "living": "Living",
       "disease-indicator_one": "{{count}} genetic condition",
       "disease-indicator_other": "{{count}} genetic conditions",
       "disease-severity": {
@@ -1342,6 +1335,7 @@
       "connection-path-partial": "Some selected people are not connected.",
       "enable-selection-mode": "Select multiple",
       "export-image": "Export tree as image",
+      "export-image-error": "Could not export the image.",
       "toolbar": "Canvas tools",
       "view": "View",
       "show": "Show on the tree",
@@ -1359,9 +1353,6 @@
       "title": "Start your family tree",
       "description": "Add the first person to get started.",
       "cta": "Add first person"
-    },
-    "windowed": {
-      "banner": "Showing {{count}} of {{total}} people in neighborhood"
     },
     "continuation": {
       "continue-into": "Continue into \"{{name}}\" · {{count}} people",
@@ -1537,8 +1528,6 @@
     "filter-all-types": "All types",
     "filter-clear": "Clear filters",
     "filter-no-matches": "No activity matches these filters.",
-    "error": "Could not load activity.",
-    "retry": "Retry",
     "navigate-hint": "Go to item",
     "diff-changed": "Changed:",
     "diff-arrow": "→",
@@ -2074,8 +2063,23 @@
     "rename-cancel": "Cancel rename"
   },
   "common": {
+    "save-error": "Could not save the change. Please try again.",
+    "load-error": "Could not load this.",
+    "partial-tree": "Showing {{count}} of {{total}} people",
+    "multi-select": {
+      "keys": "Arrow keys to move, Enter to select, Escape to close.",
+      "selected": "{{count}} selected",
+      "results": "{{count}} found",
+      "remove": "Remove {{name}}",
+      "search": "Search…",
+      "clear": "Clear",
+      "close": "Close",
+      "select-all": "Select all"
+    },
+    "retry": "Try again",
     "english": "English",
     "german": "German",
+    "language-load-failed": "The language couldn't be loaded. Check your connection and try again.",
     "theme-toggle": {
       "to-dark": "Switch to dark mode",
       "to-light": "Switch to light mode"
@@ -2168,7 +2172,6 @@
       "switch-to-login": "Already have an account? Sign in",
       "login-error": "Incorrect username or password.",
       "register-error": "Could not create account.",
-      "username-taken": "That username is already taken.",
       "rate-limit-error": "Too many attempts. Please wait a moment and try again.",
       "network-error": "Could not reach the server. Please check your connection and try again.",
       "account-pending-deletion": "This account is scheduled for deletion. Contact your administrator if this is a mistake.",
@@ -2193,7 +2196,7 @@
       "confirm": "Confirm new password",
       "cancel": "Cancel",
       "save": "Save",
-      "success": "Password changed.",
+      "success": "Password changed. All other devices have been signed out.",
       "mismatch": "The new passwords do not match.",
       "error": "Could not change password."
     },
@@ -2319,6 +2322,14 @@
       "disable-wrong-password": "Incorrect password.",
       "disable-error": "Could not disable 2FA. Please try again.",
       "setup-error": "Could not start 2FA setup. Please try again."
+    },
+    "account-errors": {
+      "username-taken": "That username is already taken.",
+      "email-taken": "Another account already uses that email address.",
+      "email-invalid": "That email address isn't valid.",
+      "password-length": "The password needs 8 to 72 characters. Umlauts and emoji count more than once.",
+      "current-password": "The current password is incorrect.",
+      "last-admin": "This is the only active administrator."
     }
   },
   "app-upgrade": {
@@ -2480,7 +2491,6 @@
       "label-placeholder": "Custom display name",
       "add": "Add type",
       "save-row": "Save",
-      "save-description": "Save description",
       "clear-color": "Clear",
       "clear-pattern": "Clear",
       "clear-width": "Clear",

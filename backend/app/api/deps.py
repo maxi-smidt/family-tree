@@ -5,7 +5,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, token_version_of
 from app.db.session import get_db
 from app.models import User, Workspace, WorkspaceMembership, WorkspaceSectionGrant
 from app.services.provenance import bind_origin_section, resolve_origin_section
@@ -27,6 +27,7 @@ ACCOUNT_PENDING_DELETION = "account_pending_deletion"
 def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
     db: Session = Depends(get_db),
+    client_id: str | None = Header(None, alias="X-Client-Id", max_length=64),
 ) -> User:
     if credentials is None:
         raise HTTPException(
@@ -46,6 +47,10 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="Inactive or unknown user"
         )
+    if token_version_of(payload) != user.token_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended"
+        )
     # Reject accounts pending deletion. A 401 (rather than 403) lets the existing
     # global handler bounce live sessions back to the login screen, where the
     # dedicated pending-deletion message is shown on the next attempt.
@@ -56,6 +61,10 @@ def get_current_user(
     # Workspace-change SSE events use the request-scoped session to identify the
     # editor for live-presence highlighting.
     db.info["workspace_event_actor_id"] = user.id
+    # A browser tab that already applied its own change names itself here, so it
+    # can tell the resulting event from someone else's and skip the reload.
+    if client_id:
+        db.info["workspace_event_client_id"] = client_id
     return user
 
 
@@ -105,20 +114,9 @@ def get_current_user_optional(
     user = db.get(User, payload.get("sub"))
     if user is None or not user.is_active or user.deletion_requested_at is not None:
         return None
+    if token_version_of(payload) != user.token_version:
+        return None
     return user
-
-
-def _public_access_ok(db: Session, tree: Workspace, public_token: str | None) -> bool:
-    """True when some active public grant — workspace-wide or one of #993's
-    section-scoped links — governs this anonymous read.
-
-    Only proves a grant exists; it does not say *which* records it reaches.
-    Every read route narrows further through the ``WorkspaceAccessContext``
-    built from the same grant (see ``get_workspace_access``/#984), so a
-    section link's own password unlocks only its own section rather than the
-    whole consolidated workspace.
-    """
-    return resolve_public_grant_for_read(db, tree, public_token) is not None
 
 
 def _resolve_workspace(
@@ -128,7 +126,15 @@ def _resolve_workspace(
     *,
     write: bool,
     public_token: str | None = None,
+    full_records: bool = True,
 ) -> Workspace:
+    """Load the workspace, or refuse the request.
+
+    ``full_records`` marks a route without a reduced public version. A public
+    link that hides living people never opens one of those, not even for a
+    visitor who is signed in: events, stories, photos and documents all name
+    people.
+    """
     tree = db.get(Workspace, workspace_id)
     if tree is None:
         raise HTTPException(status_code=404, detail="Workspace not found")
@@ -144,9 +150,14 @@ def _resolve_workspace(
 
     # Anonymous visitors and signed-in nonmembers use the same public grant.
     if not write:
-        if _public_access_ok(db, tree, public_token):
-            return tree
-        if tree.public_role == "viewer":
+        # Only proves that a grant exists, not which records it reaches: every
+        # read route narrows further through the ``WorkspaceAccessContext``
+        # built from the same grant (#984).
+        public_grant = resolve_public_grant_for_read(db, tree, public_token)
+        if public_grant is not None:
+            if not (full_records and public_grant.hide_living):
+                return tree
+        elif tree.public_role == "viewer":
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="public_password_required",
@@ -177,7 +188,12 @@ def get_readable_workspace_public(
 ) -> Workspace:
     """Like get_readable_workspace but allows anonymous access to public workspaces."""
     return _resolve_workspace(
-        db, workspace_id, user, write=False, public_token=public_token
+        db,
+        workspace_id,
+        user,
+        write=False,
+        public_token=public_token,
+        full_records=False,
     )
 
 

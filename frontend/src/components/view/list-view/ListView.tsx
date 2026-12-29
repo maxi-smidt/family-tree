@@ -58,6 +58,8 @@ import {
 import { ListPagination } from "./ListPagination";
 import { toCsv, downloadCsv } from "@/utils/csvUtils";
 import { birthNameContext } from "@/utils/memberUtils";
+import { LoadError } from "@/components/shared/LoadError";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
 
 type SortConfig = {
   key: string;
@@ -70,7 +72,8 @@ export const ListView = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
 
-  const { members, removeMember } = useMemberStore();
+  const { members, loadFailed, refreshMembers, removeMember } =
+    useMemberStore();
   const activeTree = useWorkspaceStore((s) => s.selectedTree);
   const isReady = useWorkspaceStore((s) => s.isReady);
   const canWrite = canEditArea(activeTree, "tree");
@@ -487,6 +490,14 @@ export const ListView = () => {
     </DropdownMenu>
   );
 
+  if (loadFailed) {
+    return (
+      <ViewLayout title={t("title")}>
+        <LoadError onRetry={() => void refreshMembers()} />
+      </ViewLayout>
+    );
+  }
+
   return (
     <ViewLayout
       title={t("title")}
@@ -576,6 +587,7 @@ export const ListView = () => {
         </div>
       }
     >
+      <PartialTreeNotice className="mb-2" />
       {inlineEditActive && (
         <p className="mb-2 px-1 text-xs text-muted-foreground">
           {t("inline-edit.toggle-on-hint")}

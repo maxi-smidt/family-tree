@@ -30,7 +30,7 @@ from typing import Any, cast
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import WorkspaceMembership
+from app.models import WorkspaceMembership, WorkspaceSectionGrant
 from app.models.user import User
 from app.models.workspace import Workspace
 from app.services.event_payloads import EventPayload, SSEEnvelope
@@ -316,11 +316,8 @@ def admin_user_ids(db: Session) -> list[str]:
     )
 
 
-def workspace_audience(db: Session, tree: Workspace) -> set[str]:
-    """Return the set of user IDs that have access to *tree*.
-
-    Includes the owner plus every WorkspaceMembership row.
-    """
+def workspace_wide_user_ids(db: Session, tree: Workspace) -> set[str]:
+    """Return the owner plus everyone the whole *tree* is shared with."""
     member_ids = set(
         db.scalars(
             select(WorkspaceMembership.user_id).where(
@@ -330,6 +327,21 @@ def workspace_audience(db: Session, tree: Workspace) -> set[str]:
     )
     member_ids.add(tree.owner_id)
     return member_ids
+
+
+def workspace_audience(db: Session, tree: Workspace) -> set[str]:
+    """Return the set of user IDs that have access to *tree* or a section of it.
+
+    Events only name what changed, never its content, so people with
+    section-only access can receive them too: what they load in response is
+    limited to their sections.
+    """
+    section_user_ids = db.scalars(
+        select(WorkspaceSectionGrant.user_id).where(
+            WorkspaceSectionGrant.workspace_id == tree.id
+        )
+    ).all()
+    return workspace_wide_user_ids(db, tree) | set(section_user_ids)
 
 
 def publish_workspace_event(
@@ -350,9 +362,14 @@ def publish_workspace_event(
         event_data: EventPayload = data
         if event_type in _PRESENCE_ACTIVITY_EVENTS and isinstance(actor_id, str):
             # Both members of _PRESENCE_ACTIVITY_EVENTS declare actor_user_id
-            # as NotRequired, so this merge always produces a valid member of
+            # and
+            # client_id as NotRequired, so this merge always produces a valid member of
             # EventPayload — mypy just can't see that through **-unpacking.
-            event_data = cast(EventPayload, {**data, "actor_user_id": actor_id})
+            origin = {"actor_user_id": actor_id}
+            client_id = db.info.get("workspace_event_client_id")
+            if isinstance(client_id, str):
+                origin["client_id"] = client_id
+            event_data = cast(EventPayload, {**data, **origin})
         event_bus.publish(audience, event_type, event_data)
     except Exception:
         logger.exception("publish_workspace_event failed (event_type=%s)", event_type)

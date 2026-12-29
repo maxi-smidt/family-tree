@@ -125,6 +125,21 @@ async function findMissingKeys() {
   const missingKeysReport = {};
   const usedKeys = new Set();
 
+  // Only the active language is loaded (src/i18n/i18n.ts), so no other one can
+  // stand in for a missing text: every key must exist in every language.
+  const keysByLanguage = Object.fromEntries(
+    languages.map((lang) => [lang, new Set(getAllKeys(translations[lang]))]),
+  );
+  for (const other of languages) {
+    for (const lang of languages) {
+      for (const key of keysByLanguage[other]) {
+        if (keysByLanguage[lang].has(key)) continue;
+        missingKeysReport[lang] ??= {};
+        missingKeysReport[lang][key] ??= [`${LOCALES_DIR}/${other}.json`];
+      }
+    }
+  }
+
   for (const file of tsFiles) {
     const content = await fs.readFile(file, "utf-8");
 

@@ -15,12 +15,18 @@ import {
   PositionChange,
   RemoveChange,
 } from "@xyflow/react";
-import { Member, RelationType } from "@/types/member";
-import { useMemberStore } from "@/hooks/useMemberStore";
+import { Member, MemberUpdate, RelationType } from "@/types/member";
+import {
+  CanvasLayout,
+  currentCanvasLayout,
+  useMemberStore,
+} from "@/hooks/useMemberStore";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import type { WorkerUnionInfo } from "@/workers/treeProcessor.types";
 import debounce from "lodash.debounce";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { reportSaveError } from "@/lib/saveError";
 
 /** Whether `potentialDescendantId` descends from `potentialAncestorId`. */
 const isDescendant = (
@@ -68,8 +74,11 @@ export const useFlowInteractions = (
     persistPositions,
     runHistoryGroup,
     undoEntry,
+    activeSavedViewId,
   } = useMemberStore();
   const pendingUpdates = useRef<Record<string, { x: number; y: number }>>({});
+  // The canvas the pending moves were made on.
+  const pendingLayout = useRef<CanvasLayout | null>(null);
 
   const memberMap = useRef(new Map<string, Member>()).current;
 
@@ -77,8 +86,12 @@ export const useFlowInteractions = (
     const positions = Object.entries(pendingUpdates.current).map(
       ([id, position]) => ({ id, x: position.x, y: position.y }),
     );
+    const layout = pendingLayout.current;
     pendingUpdates.current = {};
-    void persistPositions(positions);
+    pendingLayout.current = null;
+    if (positions.length === 0 || !layout) return;
+    // The store reports a failed save and puts the cards back.
+    persistPositions(positions, layout).catch(() => {});
   }, [persistPositions]);
 
   const debouncedSave = useRef(debounce(processUpdates, 1000)).current;
@@ -87,6 +100,7 @@ export const useFlowInteractions = (
     (change: PositionChange) => {
       // Union nodes are ephemeral — never persist their positions.
       if (change.position && !change.id.startsWith("union-")) {
+        pendingLayout.current ??= currentCanvasLayout();
         pendingUpdates.current[change.id] = change.position;
         debouncedSave();
       }
@@ -237,15 +251,23 @@ export const useFlowInteractions = (
           toast.success(t("toast-edge-removed", { count: changes.length }), {
             action: {
               label: t("undo"),
-              onClick: () => void undoEntry(entry),
+              onClick: () => void reportSaveError(undoEntry(entry)),
             },
           });
         }
       } catch {
         toast.error(t("toast-error-edge-remove"));
+        // The lines are already off the canvas; show the ones still there.
+        const removed = new Set(changes.map((change) => change.id));
+        setEdges((current) => [
+          ...current,
+          ...edges.filter(
+            (e) => removed.has(e.id) && !current.some((c) => c.id === e.id),
+          ),
+        ]);
       }
     },
-    [removeMemberEdge, runHistoryGroup, undoEntry, t],
+    [edges, removeMemberEdge, runHistoryGroup, setEdges, undoEntry, t],
   );
 
   const onEdgesChange = useCallback(
@@ -275,6 +297,12 @@ export const useFlowInteractions = (
     memberMap.clear();
     members.forEach((m) => memberMap.set(m.id, m));
   }, [members, memberMap]);
+
+  const setParents = useCallback(
+    (childId: string, parents: MemberUpdate) =>
+      void reportSaveError(updateMemberPartial(childId, parents)),
+    [updateMemberPartial],
+  );
 
   const addMemberEdge = useCallback(
     (edge: Connection) => {
@@ -329,24 +357,24 @@ export const useFlowInteractions = (
       const wantsMaternal = sourceMember.gender === "f";
 
       if (wantsPaternal && !paternalParent) {
-        void updateMemberPartial(edge.target, {
+        setParents(edge.target, {
           paternalParentId: edge.source,
         });
       } else if (wantsMaternal && !maternalParent) {
-        void updateMemberPartial(edge.target, {
+        setParents(edge.target, {
           maternalParentId: edge.source,
         });
       } else if (!paternalParent) {
-        void updateMemberPartial(edge.target, {
+        setParents(edge.target, {
           paternalParentId: edge.source,
         });
       } else {
-        void updateMemberPartial(edge.target, {
+        setParents(edge.target, {
           maternalParentId: edge.source,
         });
       }
     },
-    [edges, memberMap, updateMemberPartial, setNewRelation],
+    [edges, memberMap, setParents, setNewRelation],
   );
 
   const addUnionChildEdge = useCallback(
@@ -389,12 +417,12 @@ export const useFlowInteractions = (
         maternalParentId = union.partner1Id;
       }
 
-      void updateMemberPartial(params.target, {
+      setParents(params.target, {
         paternalParentId,
         maternalParentId,
       });
     },
-    [unions, memberMap, updateMemberPartial],
+    [unions, memberMap, setParents],
   );
 
   const onConnect = useCallback(
@@ -426,12 +454,13 @@ export const useFlowInteractions = (
     [setSelectedNodes],
   );
 
-  // Cleanup debounced function on unmount
+  // Save a move that is still waiting before the canvas changes or goes away.
+  const workspaceId = useWorkspaceStore((s) => s.selectedTree?.id);
   useEffect(() => {
     return () => {
-      debouncedSave.cancel();
+      debouncedSave.flush();
     };
-  }, [debouncedSave]);
+  }, [debouncedSave, workspaceId, activeSavedViewId]);
 
   return {
     onNodesChange,
