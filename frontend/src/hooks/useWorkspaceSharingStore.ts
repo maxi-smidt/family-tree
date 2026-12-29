@@ -67,6 +67,10 @@ interface WorkspaceSharingState {
     workspaceId: string,
     publicRole: "viewer" | null,
   ) => Promise<Workspace>;
+  setPublicHideLiving: (
+    workspaceId: string,
+    hideLiving: boolean,
+  ) => Promise<Workspace>;
   setPublicPassword: (
     workspaceId: string,
     password: string | null,
@@ -198,6 +202,10 @@ export const useWorkspaceSharingStore = create<WorkspaceSharingState>(
       setPublicAccess: (workspaceId, publicRole) =>
         run(workspaceId, () =>
           WorkspaceSharingService.setPublicAccess(workspaceId, publicRole),
+        ),
+      setPublicHideLiving: (workspaceId, hideLiving) =>
+        run(workspaceId, () =>
+          WorkspaceSharingService.setPublicHideLiving(workspaceId, hideLiving),
         ),
       setPublicPassword: (workspaceId, password) =>
         run(workspaceId, () =>

@@ -41,6 +41,24 @@ test("login failure — wrong password shows error, stays on login page", async 
   ).toBeVisible({ timeout: 5_000 });
 });
 
+test("language — only the active one is loaded, the other on switching", async ({
+  page,
+}) => {
+  const loaded: string[] = [];
+  page.on("request", (request) => {
+    const language = /\/assets\/locale-(\w+)-/.exec(request.url())?.[1];
+    if (language) loaded.push(language);
+  });
+  await page.goto("/");
+  await expect(page.getByLabel("Username")).toBeVisible({ timeout: 15_000 });
+  expect(loaded).toEqual(["en"]);
+
+  await page.getByRole("button", { name: "Deutsch" }).click();
+  await expect(page.getByLabel("Benutzername")).toBeVisible();
+  await expect(page.getByRole("button", { name: "English" })).toBeVisible();
+  expect(loaded).toEqual(["en", "de"]);
+});
+
 test("logout — returns to login page and clears the session", async ({
   adminPage,
 }) => {
