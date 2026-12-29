@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import ReactCrop, { type PercentCrop } from "react-image-crop";
+import { ReactCrop, type PercentCrop } from "react-image-crop";
 import { useTranslation } from "react-i18next";
 import { Crop, Hand, RotateCcw } from "lucide-react";
 import {

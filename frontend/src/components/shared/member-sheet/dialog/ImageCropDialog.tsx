@@ -8,7 +8,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import ReactCrop, { Crop, PixelCrop } from "react-image-crop";
+import { Crop, PixelCrop, ReactCrop } from "react-image-crop";
 import { useEffect, useRef, useState } from "react";
 import { getCroppedImg } from "@/utils/canvasUtils";
 import { Spinner } from "@/components/ui/spinner";
