@@ -437,7 +437,6 @@
     "unknown-event": "Unknown event",
     "unknown-story": "Unknown story",
     "open-hint": "Click to show or hide document details",
-    "open-error": "Could not open the document file.",
     "show-details": "Show details",
     "hide-details": "Hide details",
     "edit": "Edit document",
@@ -461,10 +460,6 @@
     "unknown-person": "Unknown person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Linked workspace navigation",
-      "untitled": "Untitled workspace"
-    },
     "presence": {
       "aria-label_one": "{{count}} person is viewing this workspace",
       "aria-label_other": "{{count}} people are viewing this workspace",
@@ -871,7 +866,6 @@
           "controls": "Document controls",
           "options": "File options",
           "close": "Close",
-          "no-text": "No transcription yet",
           "restore-short": "Restore AI",
           "fullscreen": "Enter fullscreen",
           "exit-fullscreen": "Exit fullscreen",
@@ -892,12 +886,9 @@
           "error": "Could not preview this file. You can still read its text or use Open file."
         },
         "text": {
-          "open": "Show the file's text",
           "title": "Text of {{name}}",
           "untitled": "file",
-          "description": "This file has no text yet. Its text helps you read it and will make it searchable.",
           "empty": "No text yet.",
-          "hint": "Write what the file says, in its original language. Markdown works, and the Preview tab shows how it looks.",
           "placeholder": "What the file says…",
           "source-ai": "Transcribed automatically.",
           "add": "Add text",
@@ -2172,7 +2163,6 @@
       "switch-to-login": "Already have an account? Sign in",
       "login-error": "Incorrect username or password.",
       "register-error": "Could not create account.",
-      "username-taken": "That username is already taken.",
       "rate-limit-error": "Too many attempts. Please wait a moment and try again.",
       "network-error": "Could not reach the server. Please check your connection and try again.",
       "account-pending-deletion": "This account is scheduled for deletion. Contact your administrator if this is a mistake.",
@@ -2197,7 +2187,7 @@
       "confirm": "Confirm new password",
       "cancel": "Cancel",
       "save": "Save",
-      "success": "Password changed.",
+      "success": "Password changed. All other devices have been signed out.",
       "mismatch": "The new passwords do not match.",
       "error": "Could not change password."
     },
@@ -2323,6 +2313,14 @@
       "disable-wrong-password": "Incorrect password.",
       "disable-error": "Could not disable 2FA. Please try again.",
       "setup-error": "Could not start 2FA setup. Please try again."
+    },
+    "account-errors": {
+      "username-taken": "That username is already taken.",
+      "email-taken": "Another account already uses that email address.",
+      "email-invalid": "That email address isn't valid.",
+      "password-length": "The password needs 8 to 72 characters. Umlauts and emoji count more than once.",
+      "current-password": "The current password is incorrect.",
+      "last-admin": "This is the only active administrator."
     }
   },
   "app-upgrade": {
@@ -2484,7 +2482,6 @@
       "label-placeholder": "Custom display name",
       "add": "Add type",
       "save-row": "Save",
-      "save-description": "Save description",
       "clear-color": "Clear",
       "clear-pattern": "Clear",
       "clear-width": "Clear",

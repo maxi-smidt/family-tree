@@ -7,6 +7,7 @@ import {
   onStartupInProgress,
   onUnauthorized,
   PUBLIC_PASSWORD_REQUIRED,
+  setAuthToken,
 } from "./api";
 
 describe("api — postForm timeout", () => {
@@ -164,6 +165,56 @@ describe("api — 401 classification", () => {
 
     expect(error).toBeInstanceOf(ApiError);
     expect(unauthorizedHandler).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores a 401 for a token that was replaced while the request ran", async () => {
+    setAuthToken("old-token");
+    globalThis.fetch = vi.fn(() => {
+      setAuthToken("new-token");
+      return Promise.resolve(
+        new Response(JSON.stringify({ detail: "Session ended" }), {
+          status: 401,
+        }),
+      );
+    }) as unknown as typeof fetch;
+
+    const error = await api.get("/workspaces").catch((err: unknown) => err);
+    setAuthToken(null);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(unauthorizedHandler).not.toHaveBeenCalled();
+  });
+});
+
+describe("api — validation errors", () => {
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it("turns a 422 body into a readable message and the field names", async () => {
+    globalThis.fetch = vi.fn(() =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify({
+            detail: [
+              { loc: ["body", "password"], msg: "Too short", type: "x" },
+              { loc: ["body", "email"], msg: "Not an email", type: "x" },
+            ],
+          }),
+          { status: 422 },
+        ),
+      ),
+    ) as unknown as typeof fetch;
+
+    const error = await api.post("/users", {}).catch((err: unknown) => err);
+
+    expect(error).toMatchObject({
+      status: 422,
+      message: "Too short, Not an email",
+      fields: ["password", "email"],
+    });
   });
 });
 

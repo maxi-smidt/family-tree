@@ -437,7 +437,6 @@
     "unknown-event": "Unbekanntes Ereignis",
     "unknown-story": "Unbekannte Geschichte",
     "open-hint": "Klicken, um Dokumentdetails ein- oder auszublenden",
-    "open-error": "Dokumentdatei konnte nicht geöffnet werden.",
     "show-details": "Details anzeigen",
     "hide-details": "Details ausblenden",
     "edit": "Dokument bearbeiten",
@@ -461,10 +460,6 @@
     "unknown-person": "Unbekannte Person"
   },
   "layout": {
-    "tree-breadcrumb": {
-      "aria-label": "Navigation verknüpfter Arbeitsbereiche",
-      "untitled": "Unbenannter Arbeitsbereich"
-    },
     "presence": {
       "aria-label_one": "{{count}} Person betrachtet diesen Arbeitsbereich",
       "aria-label_other": "{{count}} Personen betrachten diesen Arbeitsbereich",
@@ -871,7 +866,6 @@
           "controls": "Dokumentsteuerung",
           "options": "Dateioptionen",
           "close": "Schließen",
-          "no-text": "Noch keine Transkription",
           "restore-short": "KI wiederherstellen",
           "fullscreen": "Vollbild öffnen",
           "exit-fullscreen": "Vollbild verlassen",
@@ -892,12 +886,9 @@
           "error": "Die Vorschau konnte nicht geladen werden. Du kannst weiterhin den Text lesen oder „Datei öffnen“ verwenden."
         },
         "text": {
-          "open": "Text der Datei anzeigen",
           "title": "Text von {{name}}",
           "untitled": "Datei",
-          "description": "Diese Datei hat noch keinen Text. Mit Text lässt sie sich leichter lesen und später durchsuchen.",
           "empty": "Noch kein Text.",
-          "hint": "Schreibe, was in der Datei steht, in ihrer Originalsprache. Markdown funktioniert, der Tab Vorschau zeigt das Ergebnis.",
           "placeholder": "Was in der Datei steht…",
           "source-ai": "Automatisch transkribiert.",
           "add": "Text hinzufügen",
@@ -2172,7 +2163,6 @@
       "switch-to-login": "Bereits ein Konto? Anmelden",
       "login-error": "Benutzername oder Passwort ist falsch.",
       "register-error": "Konto konnte nicht erstellt werden.",
-      "username-taken": "Dieser Benutzername ist bereits vergeben.",
       "rate-limit-error": "Zu viele Versuche. Bitte warte einen Moment und versuche es erneut.",
       "network-error": "Server nicht erreichbar. Bitte überprüfe deine Verbindung und versuche es erneut.",
       "account-pending-deletion": "Dieses Konto ist zum Löschen vorgemerkt. Wenden Sie sich an Ihren Administrator, falls dies ein Fehler ist.",
@@ -2197,7 +2187,7 @@
       "confirm": "Neues Passwort bestätigen",
       "cancel": "Abbrechen",
       "save": "Speichern",
-      "success": "Passwort geändert.",
+      "success": "Passwort geändert. Alle anderen Geräte wurden abgemeldet.",
       "mismatch": "Die neuen Passwörter stimmen nicht überein.",
       "error": "Passwort konnte nicht geändert werden."
     },
@@ -2323,6 +2313,14 @@
       "disable-wrong-password": "Falsches Passwort.",
       "disable-error": "2FA konnte nicht deaktiviert werden. Bitte erneut versuchen.",
       "setup-error": "2FA-Einrichtung konnte nicht gestartet werden. Bitte erneut versuchen."
+    },
+    "account-errors": {
+      "username-taken": "Dieser Benutzername ist bereits vergeben.",
+      "email-taken": "Ein anderes Konto verwendet diese E-Mail-Adresse bereits.",
+      "email-invalid": "Diese E-Mail-Adresse ist ungültig.",
+      "password-length": "Das Passwort braucht 8 bis 72 Zeichen. Umlaute und Emojis zählen mehrfach.",
+      "current-password": "Das aktuelle Passwort ist falsch.",
+      "last-admin": "Das ist der einzige aktive Administrator."
     }
   },
   "app-upgrade": {
@@ -2459,7 +2457,6 @@
       "label-placeholder": "Benutzerdefinierter Anzeigename",
       "add": "Typ hinzufügen",
       "save-row": "Speichern",
-      "save-description": "Beschreibung speichern",
       "clear-color": "Zurücksetzen",
       "clear-pattern": "Zurücksetzen",
       "clear-width": "Zurücksetzen",

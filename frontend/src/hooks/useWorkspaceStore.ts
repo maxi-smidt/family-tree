@@ -40,21 +40,12 @@ interface DatabaseMetaData {
   overlapCount?: number;
 }
 
-/** One hop in the tree-in-tree breadcrumb: a tree the user navigated *from*. */
-interface WorkspaceNavEntry {
-  id: string;
-  name: string;
-}
-
 interface DatabaseState {
   workspaces: Workspace[];
   selectedTree: Workspace | undefined;
   metadata: DatabaseMetaData;
   relationTypes: RelationTypeDB[];
   isReady: boolean;
-  // Ancestor chain for the tree-in-tree feature: the workspaces the user came from
-  // when following member→tree links. Empty when viewing a top-level tree.
-  workspaceNavStack: WorkspaceNavEntry[];
 
   loadTrees: () => Promise<void>;
   openTreeById: (workspaceId: string) => Promise<Workspace>;
@@ -70,7 +61,6 @@ interface DatabaseState {
     name: string,
     options?: { select?: boolean },
   ) => Promise<Workspace>;
-  navigateToTreeStack: (index: number) => Promise<void>;
   renameTree: (tree: Workspace, name: string) => Promise<void>;
   updateTree: (tree: Workspace) => void;
   deleteTree: (tree: Workspace) => Promise<void>;
@@ -131,7 +121,6 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
   metadata: {},
   relationTypes: [],
   isReady: false,
-  workspaceNavStack: [],
 
   loadTrees: async () => {
     const workspaces = await api.get<Workspace[]>("/workspaces");
@@ -193,14 +182,6 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
     return tree;
   },
 
-  // Jump back to an ancestor in the breadcrumb, dropping everything below it.
-  navigateToTreeStack: async (index: number) => {
-    const entry = get().workspaceNavStack[index];
-    if (!entry) return;
-    set((s) => ({ workspaceNavStack: s.workspaceNavStack.slice(0, index) }));
-    await get().connect({ id: entry.id, name: entry.name });
-  },
-
   renameTree: async (tree: Workspace, name: string) => {
     const updated = await api.patch<Workspace>(`/workspaces/${tree.id}`, {
       name,
@@ -253,9 +234,6 @@ export const useWorkspaceStore = create<DatabaseState>((set, get) => ({
 
   selectTree: async (tree: Workspace | undefined) => {
     treeRequestVersion += 1;
-    // Picking a tree directly (e.g. from the database selector) resets the
-    // tree-in-tree breadcrumb; only link-following keeps the ancestor chain.
-    set({ workspaceNavStack: [] });
     if (!tree) {
       await get().disconnect();
       return;
@@ -404,7 +382,6 @@ export const resetTreeStoreForSession = () => {
     metadata: {},
     relationTypes: [],
     isReady: false,
-    workspaceNavStack: [],
   });
   clearDataStores();
 };
