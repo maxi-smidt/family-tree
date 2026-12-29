@@ -28,6 +28,7 @@
     "@radix-ui/react-slot": "^1.5.5",
     "@radix-ui/react-tooltip": "^1.5.2",
     "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-table": "^9.3.8",
     "@types/leaflet": "^1.9.23",
     "@xyflow/react": "^13.1.0",
     "class-variance-authority": "^0.7.1",

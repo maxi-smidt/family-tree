@@ -578,7 +578,8 @@
         "status": "Status",
         "photo": "Foto",
         "name": "Name",
-        "lifespan": "Lebensspanne"
+        "lifespan": "Lebensspanne",
+        "generation": "Generation"
       },
       "menu": {
         "trigger": "Menü öffnen",
@@ -616,7 +617,8 @@
       "pagination": {
         "showing": "{{from}}–{{to}} von {{total}}",
         "prev": "Vorherige Seite",
-        "next": "Nächste Seite"
+        "next": "Nächste Seite",
+        "showing-groups": "Gruppen {{from}}–{{to}} von {{total}}"
       },
       "subtitle": "{{count}} Personen · {{living}} lebend",
       "subtitle_one": "{{count}} Person · {{living}} lebend",
@@ -630,7 +632,49 @@
       "lifespan-age": "{{count}} J.",
       "lifespan-age_one": "{{count}} J.",
       "lifespan-age_other": "{{count}} J.",
-      "lifespan-died": "† {{count}}"
+      "lifespan-died": "† {{count}}",
+      "sort-hint": "Klicken zum Sortieren. Mit Umschalt+Klick nach mehreren Spalten sortieren.",
+      "resize-hint": "Ziehen ändert die Breite, Doppelklick setzt sie zurück",
+      "pin": "{{column}} beim Scrollen sichtbar lassen",
+      "filter-born": "Geboren",
+      "filter-from": "Von",
+      "filter-to": "Bis",
+      "filter-born-from": "Geboren ab Jahr",
+      "filter-born-to": "Geboren bis Jahr",
+      "filter-birthplace-placeholder": "Beliebiger Ort",
+      "group": {
+        "button": "Gruppieren",
+        "by": "Gruppiert: {{column}}",
+        "none": "Keine Gruppen",
+        "expand-all": "Alle Gruppen öffnen",
+        "collapse-all": "Alle Gruppen schließen",
+        "generation": "Generation {{number}}",
+        "no-generation": "Nicht mit der Hauptfamilie verbunden",
+        "no-birthplace": "Kein Geburtsort erfasst",
+        "no-surname": "Kein Nachname erfasst",
+        "people": "{{count}} Personen",
+        "people_one": "{{count}} Person",
+        "people_other": "{{count}} Personen",
+        "born-year": "geboren {{year}}",
+        "born-years": "geboren {{from}}–{{to}}"
+      },
+      "selection": {
+        "actions": "Ausgewählte Personen",
+        "count": "{{count}} ausgewählt",
+        "select-all": "Alle in der Liste auswählen",
+        "select-group": "Alle in dieser Gruppe auswählen",
+        "select-person": "{{name}} auswählen",
+        "add-to-section": "Zu Bereich hinzufügen",
+        "no-sections": "Es gibt keine Bereiche, die du bearbeiten kannst",
+        "added": "{{count}} Personen zu {{name}} hinzugefügt",
+        "added_one": "{{count}} Person zu {{name}} hinzugefügt",
+        "added_other": "{{count}} Personen zu {{name}} hinzugefügt",
+        "already-in": "Alle Ausgewählten sind bereits in {{name}}",
+        "add-error": "Die Personen konnten nicht zum Bereich hinzugefügt werden",
+        "export": "CSV exportieren",
+        "remove": "Entfernen",
+        "clear": "Auswahl aufheben"
+      }
     }
   },
   "sheet": {

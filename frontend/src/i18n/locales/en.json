@@ -578,7 +578,8 @@
         "status": "Status",
         "photo": "Photo",
         "name": "Name",
-        "lifespan": "Lifespan"
+        "lifespan": "Lifespan",
+        "generation": "Generation"
       },
       "menu": {
         "trigger": "Open menu",
@@ -616,7 +617,8 @@
       "pagination": {
         "showing": "Showing {{from}}–{{to}} of {{total}}",
         "prev": "Previous page",
-        "next": "Next page"
+        "next": "Next page",
+        "showing-groups": "Showing groups {{from}}–{{to}} of {{total}}"
       },
       "subtitle": "{{count}} people · {{living}} living",
       "subtitle_one": "{{count}} person · {{living}} living",
@@ -630,7 +632,49 @@
       "lifespan-age": "{{count}} y",
       "lifespan-age_one": "{{count}} y",
       "lifespan-age_other": "{{count}} y",
-      "lifespan-died": "† {{count}}"
+      "lifespan-died": "† {{count}}",
+      "sort-hint": "Click to sort. Shift-click to sort by several columns.",
+      "resize-hint": "Drag to resize, double-click to reset",
+      "pin": "Keep {{column}} in view when scrolling",
+      "filter-born": "Born",
+      "filter-from": "From",
+      "filter-to": "To",
+      "filter-born-from": "Born from year",
+      "filter-born-to": "Born up to year",
+      "filter-birthplace-placeholder": "Any place",
+      "group": {
+        "button": "Group",
+        "by": "Group: {{column}}",
+        "none": "No groups",
+        "expand-all": "Open all groups",
+        "collapse-all": "Close all groups",
+        "generation": "Generation {{number}}",
+        "no-generation": "Not connected to the main family",
+        "no-birthplace": "No birthplace recorded",
+        "no-surname": "No last name recorded",
+        "people": "{{count}} people",
+        "people_one": "{{count}} person",
+        "people_other": "{{count}} people",
+        "born-year": "born {{year}}",
+        "born-years": "born {{from}}–{{to}}"
+      },
+      "selection": {
+        "actions": "Selected people",
+        "count": "{{count}} selected",
+        "select-all": "Select everyone in the list",
+        "select-group": "Select everyone in this group",
+        "select-person": "Select {{name}}",
+        "add-to-section": "Add to section",
+        "no-sections": "There are no sections you can edit",
+        "added": "{{count}} people added to {{name}}",
+        "added_one": "{{count}} person added to {{name}}",
+        "added_other": "{{count}} people added to {{name}}",
+        "already-in": "Everyone selected is already in {{name}}",
+        "add-error": "The people couldn't be added to the section",
+        "export": "Export CSV",
+        "remove": "Remove",
+        "clear": "Clear selection"
+      }
     }
   },
   "sheet": {

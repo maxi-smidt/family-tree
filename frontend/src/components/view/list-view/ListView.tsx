@@ -1,72 +1,65 @@
-import { useMemberStore } from "@/hooks/useMemberStore";
-import { canEditArea } from "@/utils/accessLevels";
-import { useState, useMemo, useEffect, useRef } from "react";
-import { Member, isDeceased } from "@/types/member";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-  TableSortButton,
-} from "@/components/ui/table";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { Separator } from "@/components/ui/separator";
-import { SearchInput } from "@/components/shared/SearchInput";
-import { openMember } from "@/utils/openMember";
-import { usePendingMember } from "@/hooks/usePendingMember";
-import { createMember } from "@/types/member";
+  functionalUpdate,
+  useTable,
+  type ExpandedState,
+  type RowSelectionState,
+  type SortingState,
+} from "@tanstack/react-table";
+import { Download, Pencil, Plus } from "lucide-react";
 import { NODE_WIDTH } from "@/constants";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Download,
-  Eye,
-  MoreHorizontal,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
-import { EditableCell } from "./EditableCell";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { ViewLayout } from "@/components/layout/ViewLayout";
+import { LoadError } from "@/components/shared/LoadError";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { MemberSheet } from "@/components/shared/member-sheet/MemberSheet";
+import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
+import { SearchInput } from "@/components/shared/SearchInput";
 import { RemoveMemberDialog } from "@/components/shared/dialog/RemoveMemberDialog";
-import { useTranslation } from "react-i18next";
-import { ViewLayout } from "@/components/layout/ViewLayout";
-import { formatDate as formatLocaleDate, getYear } from "@/utils/dateUtils";
-import { computeAge } from "@/utils/memberAge";
-import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
+import { normalizeOrder, useListSettings } from "@/hooks/useListSettings";
+import { useMemberStore } from "@/hooks/useMemberStore";
 import { useIsMobile } from "@/hooks/useMobile";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useListSettings, normalizeOrder } from "@/hooks/useListSettings";
-import { COLUMN_MAP, type ListColumnId } from "./columns";
+import { usePendingMember } from "@/hooks/usePendingMember";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
+import { createMember, isDeceased, type Member } from "@/types/member";
+import { canEditArea } from "@/utils/accessLevels";
+import { downloadCsv, toCsv } from "@/utils/csvUtils";
+import { getYear } from "@/utils/dateUtils";
+import { openMember } from "@/utils/openMember";
+import {
+  COLUMN_TITLE_KEYS,
+  type ListColumnId,
+  type ListGroupBy,
+} from "./columns";
 import { ListCustomizePopover } from "./ListCustomizePopover";
 import {
+  DEFAULT_FILTERS,
   ListFilters,
   type ListFilterState,
-  DEFAULT_FILTERS,
 } from "./ListFilters";
+import { ListGroupHeader } from "./ListGroupHeader";
+import { ListGroupMenu } from "./ListGroupMenu";
 import { ListPagination } from "./ListPagination";
-import { toCsv, downloadCsv } from "@/utils/csvUtils";
-import { birthNameContext } from "@/utils/memberUtils";
-import { LoadError } from "@/components/shared/LoadError";
-import { PartialTreeNotice } from "@/components/shared/PartialTreeNotice";
-
-type SortConfig = {
-  key: string;
-  direction: "asc" | "desc";
-};
+import { ListRowActions } from "./ListRowActions";
+import { ListSelectionBar } from "./ListSelectionBar";
+import { ListTable } from "./ListTable";
+import { formatDate, listName } from "./MemberCell";
+import {
+  LIST_TABLE_OPTIONS,
+  buildPersonRows,
+  peopleInOrder,
+  toColumnFilters,
+  type PersonRow,
+} from "./listTable";
 
 const SKELETON_ROWS = 6;
+/** Groups start open while that is still a list one can scroll through. */
+const MAX_OPEN_PEOPLE = 100;
+const EDITING_WIDTHS = { birth: 176, death: 176, gender: 150 };
 
 export const ListView = () => {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
@@ -79,98 +72,154 @@ export const ListView = () => {
   const canWrite = canEditArea(activeTree, "tree");
   const isMobile = useIsMobile();
 
-  const { order, hidden, pageSize, setPageSize } = useListSettings();
+  const {
+    order,
+    hidden,
+    pinned,
+    sizing,
+    groupBy,
+    pageSize,
+    setSizing,
+    setGroupBy,
+    setPageSize,
+  } = useListSettings();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [filters, setFilters] = useState<ListFilterState>(DEFAULT_FILTERS);
-  const [sortConfig, setSortConfig] = useState<SortConfig>({
-    key: "name",
-    direction: "asc",
-  });
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "name", desc: false },
+  ]);
   const [page, setPage] = useState(0);
-  const [memberToDelete, setMemberToDelete] = useState<Member | null>(null);
+  // Null until the user opens or closes a group.
+  const [chosenExpanded, setChosenExpanded] = useState<ExpandedState | null>(
+    null,
+  );
+  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [membersToDelete, setMembersToDelete] = useState<Member[]>([]);
   const [inlineEdit, setInlineEdit] = useState(false);
   const pending = usePendingMember();
 
   const canInlineEdit = canWrite && !isMobile;
   const inlineEditActive = inlineEdit && canInlineEdit;
 
-  const EDITABLE_COLUMNS = new Set<ListColumnId>([
-    "firstName",
-    "lastName",
-    "maidenName",
-    "gender",
-    "birthplace",
-    "hometown",
-    "cemetery",
-    "birth",
-    "death",
-  ]);
-
   // Reset inline edit when the user loses write access (e.g. switches to a viewer tree).
   useEffect(() => {
     if (!canInlineEdit) setInlineEdit(false);
   }, [canInlineEdit]);
 
-  // Reset to first page whenever filters, search, or sort change.
-  useEffect(() => {
-    setPage(0);
-  }, [
-    searchQuery,
-    filters.gender,
-    filters.status,
-    filters.hasPhoto,
-    sortConfig.key,
-    sortConfig.direction,
-  ]);
-
-  // Map from member id → number of children.
-  const childrenCountById = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const m of members) {
-      if (m.parents.paternalParent) {
-        map.set(
-          m.parents.paternalParent,
-          (map.get(m.parents.paternalParent) ?? 0) + 1,
-        );
-      }
-      if (
-        m.parents.maternalParent &&
-        m.parents.maternalParent !== m.parents.paternalParent
-      ) {
-        map.set(
-          m.parents.maternalParent,
-          (map.get(m.parents.maternalParent) ?? 0) + 1,
-        );
-      }
-    }
-    return map;
-  }, [members]);
-
-  // Columns visible in the desktop table (respects user settings).
-  const visibleColumns = useMemo(
-    () => normalizeOrder(order).filter((id) => !hidden.includes(id)),
-    [order, hidden],
+  const columnFilters = useMemo(
+    () => toColumnFilters(searchQuery, filters),
+    [searchQuery, filters],
   );
 
-  const filteredMembers = useMemo(() => {
-    const query = searchQuery.toLowerCase();
-    return members.filter((m) => {
-      if (
-        query &&
-        !m.firstName.toLowerCase().includes(query) &&
-        !m.lastName.toLowerCase().includes(query) &&
-        !(m.maidenName && m.maidenName.toLowerCase().includes(query))
-      )
-        return false;
-      if (filters.gender !== "all" && (m.gender ?? "o") !== filters.gender)
-        return false;
-      if (filters.status === "alive" && isDeceased(m)) return false;
-      if (filters.status === "deceased" && !isDeceased(m)) return false;
-      if (filters.hasPhoto && !m.imageData) return false;
-      return true;
+  // Reset to first page whenever filters, search, sort or grouping change.
+  useEffect(() => {
+    setPage(0);
+  }, [columnFilters, sorting, groupBy]);
+
+  const columnOrder = useMemo(
+    () => normalizeOrder(order, pinned),
+    [order, pinned],
+  );
+  // Columns visible in the desktop table (respects user settings).
+  const visibleColumns = columnOrder.filter((id) => !hidden.includes(id));
+
+  const needsGenerations =
+    groupBy === "generation" || !hidden.includes("generation");
+  const people = useMemo(
+    () => buildPersonRows(members, needsGenerations),
+    [members, needsGenerations],
+  );
+
+  // Groups come in their own order, and the chosen sort applies within them.
+  const effectiveSorting = useMemo(() => {
+    if (!groupBy) return sorting;
+    return [
+      sorting.find(({ id }) => id === groupBy) ?? { id: groupBy, desc: false },
+      ...sorting.filter(({ id }) => id !== groupBy),
+    ];
+  }, [sorting, groupBy]);
+
+  const expanded: ExpandedState =
+    chosenExpanded ?? (members.length <= MAX_OPEN_PEOPLE ? true : {});
+
+  // The inputs that appear while editing need more room than the plain text.
+  const columnSizing = useMemo(
+    () =>
+      inlineEditActive
+        ? {
+            ...sizing,
+            ...Object.fromEntries(
+              Object.entries(EDITING_WIDTHS).map(([id, width]) => [
+                id,
+                Math.max(sizing[id] ?? 0, width),
+              ]),
+            ),
+          }
+        : sizing,
+    [sizing, inlineEditActive],
+  );
+
+  const table = useTable({
+    ...LIST_TABLE_OPTIONS,
+    data: people,
+    state: {
+      columnFilters,
+      sorting: effectiveSorting,
+      grouping: useMemo(() => (groupBy ? [groupBy] : []), [groupBy]),
+      expanded,
+      rowSelection,
+      pagination: { pageIndex: page, pageSize },
+      columnOrder: useMemo(
+        () => ["select", ...columnOrder, "actions"],
+        [columnOrder],
+      ),
+      columnVisibility: useMemo(
+        () => Object.fromEntries(hidden.map((id) => [id, false])),
+        [hidden],
+      ),
+      columnPinning: useMemo(
+        () => ({
+          start: ["select", ...columnOrder.filter((id) => pinned.includes(id))],
+          end: [],
+        }),
+        [columnOrder, pinned],
+      ),
+      columnSizing,
+    },
+    onSortingChange: setSorting,
+    onExpandedChange: (updater) =>
+      setChosenExpanded(functionalUpdate(updater, expanded)),
+    onRowSelectionChange: setRowSelection,
+    onColumnSizingChange: (updater) =>
+      setSizing(functionalUpdate(updater, useListSettings.getState().sizing)),
+  });
+
+  // Groups when grouped, people otherwise.
+  const pagedCount = table.getSortedRowModel().rows.length;
+  // Deleting people can leave the current page beyond the last one.
+  const lastPage = Math.max(0, Math.ceil(pagedCount / pageSize) - 1);
+  useEffect(() => {
+    if (page > lastPage) setPage(lastPage);
+  }, [page, lastPage]);
+
+  const pageRows = table.getRowModel().rows;
+  const selectedPeople = people.filter(({ member }) => rowSelection[member.id]);
+
+  const selectPeople = (memberIds: string[], selected: boolean) =>
+    setRowSelection((current) => {
+      const next = { ...current };
+      for (const id of memberIds) {
+        if (selected) next[id] = true;
+        else delete next[id];
+      }
+      return next;
     });
-  }, [members, searchQuery, filters]);
+
+  const handleGroupBy = (next: ListGroupBy | null) => {
+    setGroupBy(next);
+    setChosenExpanded(null);
+  };
 
   const statusCounts = useMemo(() => {
     const deceased = members.filter((m) => isDeceased(m)).length;
@@ -191,7 +240,7 @@ export const ListView = () => {
     const start = years.length
       ? Math.floor(Math.min(...years) / 50) * 50
       : 1900;
-    return { start, end, span: Math.max(1, end - start) };
+    return { start, end };
   }, [members]);
 
   const handleAddPerson = () => {
@@ -202,293 +251,51 @@ export const ListView = () => {
     pending.createNew(createMember({ x: rightmost + NODE_WIDTH + 60, y: 0 }));
   };
 
-  const getComparable = (member: Member): string | number => {
-    if (sortConfig.key === "name")
-      return `${member.lastName} ${member.firstName}`.toLocaleLowerCase();
-    if (sortConfig.key === "age") return computeAge(member).age ?? -1;
-    if (sortConfig.key === "childrenCount")
-      return childrenCountById.get(member.id) ?? 0;
-    if (sortConfig.key === "date.birth") return member.date.birth || "";
-    if (sortConfig.key === "date.death") return member.date.death || "";
-    const val = member[sortConfig.key as keyof Member];
-    return typeof val === "string" ? val : typeof val === "number" ? val : "";
-  };
-
-  const sortedMembers = useMemo(() => {
-    return [...filteredMembers].sort((a, b) => {
-      const aVal = getComparable(a);
-      const bVal = getComparable(b);
-      if (typeof aVal === "number" && typeof bVal === "number") {
-        return sortConfig.direction === "asc" ? aVal - bVal : bVal - aVal;
-      }
-      const cmp = String(aVal).localeCompare(String(bVal));
-      return sortConfig.direction === "asc" ? cmp : -cmp;
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filteredMembers, sortConfig, childrenCountById]);
-
-  const pagedMembers = useMemo(
-    () => sortedMembers.slice(page * pageSize, (page + 1) * pageSize),
-    [sortedMembers, page, pageSize],
-  );
-
-  const handleSort = (key: string) => {
-    setSortConfig((current) => ({
-      key,
-      direction:
-        current.key === key && current.direction === "asc" ? "desc" : "asc",
-    }));
-  };
-
-  const formatDate = (dateString: string | null | undefined) => {
-    if (!dateString) return "—";
-    return formatLocaleDate(dateString) || dateString;
-  };
-
   const confirmDelete = () => {
-    if (memberToDelete) {
-      void removeMember(memberToDelete.id);
-      setMemberToDelete(null);
+    for (const member of membersToDelete) void removeMember(member.id);
+    selectPeople(
+      membersToDelete.map((member) => member.id),
+      false,
+    );
+    setMembersToDelete([]);
+  };
+
+  const csvValue = (person: PersonRow, id: ListColumnId): string => {
+    const { member } = person;
+    switch (id) {
+      case "name":
+        return listName(person);
+      case "lifespan":
+      case "age":
+        return String(person.age ?? "");
+      case "gender":
+        return tCommon(`gender.${member.gender ?? "unset"}`);
+      case "birth":
+      case "death":
+        return member.date[id] ?? "";
+      case "childrenCount":
+      case "generation":
+        return String(person[id] ?? "");
+      case "status":
+        return isDeceased(member) ? t("status.deceased") : t("status.alive");
+      case "photo":
+        return "";
+      default:
+        return member[id] ?? "";
     }
   };
 
-  const handleExportCsv = () => {
+  const exportCsv = (rows: PersonRow[]) => {
     const exportColumns = visibleColumns.filter((id) => id !== "photo");
-    const header = exportColumns.map((id) => t(COLUMN_MAP[id].titleKey));
-    const rows = sortedMembers.map((m) => {
-      const ageResult = computeAge(m);
-      return exportColumns.map((id) => {
-        switch (id) {
-          case "name":
-            return [m.academicTitle, m.firstName, m.lastName]
-              .filter(Boolean)
-              .join(" ");
-          case "lifespan":
-            return ageResult.age !== null ? String(ageResult.age) : "";
-          case "firstName":
-            return m.firstName;
-          case "lastName":
-            return m.lastName;
-          case "maidenName":
-            return m.maidenName ?? "";
-          case "gender":
-            return tCommon(`gender.${m.gender ?? "unset"}`);
-          case "birth":
-            return m.date.birth || "";
-          case "death":
-            return m.date.death ?? "";
-          case "birthplace":
-            return m.birthplace ?? "";
-          case "hometown":
-            return m.hometown ?? "";
-          case "cemetery":
-            return m.cemetery ?? "";
-          case "age":
-            return ageResult.age !== null ? String(ageResult.age) : "";
-          case "childrenCount":
-            return String(childrenCountById.get(m.id) ?? 0);
-          case "status":
-            return isDeceased(m) ? t("status.deceased") : t("status.alive");
-          default:
-            return "";
-        }
-      });
-    });
-    const csv = toCsv([header, ...rows]);
+    const header = exportColumns.map((id) => t(COLUMN_TITLE_KEYS[id]));
+    const csv = toCsv([
+      header,
+      ...rows.map((person) => exportColumns.map((id) => csvValue(person, id))),
+    ]);
     const workspaceName =
       activeTree?.name?.replace(/[^a-z0-9]/gi, "-").toLowerCase() ?? "members";
     downloadCsv(`${workspaceName}-members.csv`, csv);
   };
-
-  const renderCell = (id: ListColumnId, member: Member) => {
-    const ageResult = computeAge(member);
-    switch (id) {
-      case "name": {
-        const fullName = [
-          member.academicTitle,
-          member.firstName,
-          member.lastName,
-        ]
-          .filter(Boolean)
-          .join(" ");
-        return (
-          <span className="flex items-center gap-3">
-            {!visibleColumns.includes("photo") && (
-              <MemberAvatar member={member} size="sm" />
-            )}
-            <span className="flex min-w-0 flex-col">
-              <button
-                type="button"
-                className="truncate text-left font-semibold hover:underline focus-visible:underline focus-visible:outline-none"
-                onClick={() => openMember(member.id)}
-              >
-                {fullName}
-              </button>
-              <span className="truncate text-xs text-muted-foreground">
-                {member.maidenName
-                  ? tCommon("nee", {
-                      name: member.maidenName,
-                      context: birthNameContext(member.gender),
-                    })
-                  : isDeceased(member)
-                    ? t("status.deceased")
-                    : t("status.alive")}
-              </span>
-            </span>
-          </span>
-        );
-      }
-      case "lifespan": {
-        const birthYear = getYear(member.date.birth);
-        if (birthYear === null || ageResult.age === null) {
-          return <span className="text-muted-foreground">—</span>;
-        }
-        const { start, span, end } = lifespanAxis;
-        const endYear = getYear(member.date.death) ?? end;
-        const left = ((birthYear - start) / span) * 100;
-        const width = Math.max(1, ((endYear - birthYear) / span) * 100);
-        return (
-          <span className="flex items-center gap-2.5">
-            <span
-              aria-hidden="true"
-              className="relative h-1.5 w-32 shrink-0 rounded-full bg-muted"
-            >
-              <span
-                className={`absolute inset-y-0 rounded-full ${
-                  ageResult.atDeath ? "bg-edge" : "bg-primary"
-                }`}
-                style={{ left: `${left}%`, width: `${width}%` }}
-              />
-            </span>
-            <span
-              className="text-[12.5px] text-muted-foreground tabular-nums"
-              title={ageResult.atDeath ? t("age-at-death") : undefined}
-            >
-              {ageResult.atDeath
-                ? t("lifespan-died", { count: ageResult.age })
-                : t("lifespan-age", { count: ageResult.age })}
-            </span>
-          </span>
-        );
-      }
-      case "photo":
-        return <MemberAvatar member={member} size="sm" />;
-      case "firstName":
-        return visibleColumns.includes("photo") ? (
-          <span className="font-semibold">{member.firstName}</span>
-        ) : (
-          <span className="flex items-center gap-3">
-            <MemberAvatar member={member} size="sm" />
-            <span className="font-semibold">{member.firstName}</span>
-          </span>
-        );
-      case "lastName":
-        return member.lastName;
-      case "maidenName":
-        return member.maidenName || "—";
-      case "gender":
-        return (
-          <span className="inline-flex items-center gap-2 text-muted-foreground capitalize">
-            <span
-              aria-hidden="true"
-              className={`size-2 rounded-full ${
-                member.gender === "m"
-                  ? "bg-gender-m"
-                  : member.gender === "f"
-                    ? "bg-gender-f"
-                    : "bg-gender-o"
-              }`}
-            />
-            {tCommon(`gender.${member.gender ?? "unset"}`)}
-          </span>
-        );
-      case "birth":
-        return formatDate(member.date.birth);
-      case "death":
-        return formatDate(member.date.death);
-      case "birthplace":
-        return member.birthplace || "—";
-      case "hometown":
-        return member.hometown || "—";
-      case "cemetery":
-        return member.cemetery || "—";
-      case "age":
-        if (ageResult.age === null) return "—";
-        return (
-          <span title={ageResult.atDeath ? t("age-at-death") : undefined}>
-            {ageResult.age}
-            {ageResult.atDeath ? " †" : ""}
-          </span>
-        );
-      case "childrenCount":
-        return childrenCountById.get(member.id) ?? 0;
-      case "status":
-        return (
-          <Badge
-            variant={isDeceased(member) ? "secondary" : "outline"}
-            className="text-xs font-normal"
-          >
-            {isDeceased(member) ? t("status.deceased") : t("status.alive")}
-          </Badge>
-        );
-      default:
-        return null;
-    }
-  };
-
-  // +1 for the actions column
-  const colCount = visibleColumns.length + 1;
-
-  // The menu holds the focus while it closes, so the panel opens after that.
-  const chosenMode = useRef<"view" | "edit" | null>(null);
-  const rowActions = (member: Member) => (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm">
-          <span className="sr-only">{t("menu.trigger")}</span>
-          <MoreHorizontal />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        onCloseAutoFocus={() => {
-          if (chosenMode.current)
-            openMember(member.id, { mode: chosenMode.current });
-          chosenMode.current = null;
-        }}
-      >
-        <DropdownMenuLabel>{t("menu.actions")}</DropdownMenuLabel>
-        <DropdownMenuItem
-          onSelect={() => {
-            chosenMode.current = "view";
-          }}
-        >
-          <Eye />
-          {t("menu.details")}
-        </DropdownMenuItem>
-        {canWrite && (
-          <>
-            <DropdownMenuItem
-              onSelect={() => {
-                chosenMode.current = "edit";
-              }}
-            >
-              <Pencil />
-              {t("menu.edit")}
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              onClick={() => setMemberToDelete(member)}
-            >
-              <Trash2 />
-              {t("menu.delete")}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
 
   if (loadFailed) {
     return (
@@ -518,8 +325,8 @@ export const ListView = () => {
         <>
           <Button
             variant="outline"
-            onClick={handleExportCsv}
-            disabled={sortedMembers.length === 0}
+            onClick={() => exportCsv(peopleInOrder(table))}
+            disabled={pagedCount === 0}
           >
             <Download />
             {t("export-csv")}
@@ -564,26 +371,32 @@ export const ListView = () => {
           />
           <SearchInput
             size="sm"
-            containerClassName="w-full sm:w-60"
+            containerClassName="w-full sm:w-52"
             placeholder={t("search-placeholder")}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onClear={() => setSearchQuery("")}
           />
           <ListFilters filters={filters} onChange={setFilters} />
-          <div className="hidden flex-1 sm:block" />
-          <ListCustomizePopover />
-          {canInlineEdit && (
-            <Button
-              variant={inlineEdit ? "default" : "outline"}
-              size="sm"
-              aria-pressed={inlineEdit}
-              onClick={() => setInlineEdit((v) => !v)}
-            >
-              <Pencil />
-              {t("inline-edit.toggle")}
-            </Button>
-          )}
+          <ListGroupMenu
+            groupBy={groupBy}
+            onChange={handleGroupBy}
+            onExpandAll={(open) => setChosenExpanded(open ? true : {})}
+          />
+          <div className="flex items-center gap-2 sm:ml-auto">
+            <ListCustomizePopover />
+            {canInlineEdit && (
+              <Button
+                variant={inlineEdit ? "default" : "outline"}
+                size="sm"
+                aria-pressed={inlineEdit}
+                onClick={() => setInlineEdit((v) => !v)}
+              >
+                <Pencil />
+                {t("inline-edit.toggle")}
+              </Button>
+            )}
+          </div>
         </div>
       }
     >
@@ -609,162 +422,98 @@ export const ListView = () => {
               </div>
             </div>
           ))
-        ) : sortedMembers.length === 0 ? (
+        ) : pagedCount === 0 ? (
           <div className="p-6 text-center text-sm text-muted-foreground">
             {t("table.no-members")}
           </div>
         ) : (
           <ul className="divide-y">
-            {pagedMembers.map((member) => (
-              <li key={member.id} className="flex items-center gap-1 pr-2">
-                <button
-                  type="button"
-                  className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
-                  onClick={() => openMember(member.id)}
-                >
-                  <MemberAvatar member={member} size="sm" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate font-semibold">
-                      {[member.academicTitle, member.firstName, member.lastName]
-                        .filter(Boolean)
-                        .join(" ")}
+            {pageRows.map((row) => {
+              if (row.getIsGrouped()) {
+                return (
+                  <li key={row.id} className="bg-muted/50">
+                    <ListGroupHeader row={row} className="w-full px-4 py-3" />
+                  </li>
+                );
+              }
+              const { member } = row.original;
+              return (
+                <li key={row.id} className="flex items-center gap-1 pr-2">
+                  <button
+                    type="button"
+                    className="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                    onClick={() => openMember(member.id)}
+                  >
+                    <MemberAvatar member={member} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-semibold">
+                        {listName(row.original)}
+                      </span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {[
+                          formatDate(member.date.birth),
+                          member.date.death
+                            ? `† ${formatDate(member.date.death)}`
+                            : null,
+                          member.birthplace,
+                        ]
+                          .filter((x) => x && x !== "—")
+                          .join(" · ")}
+                      </span>
                     </span>
-                    <span className="block truncate text-xs text-muted-foreground">
-                      {[
-                        formatDate(member.date.birth),
-                        member.date.death
-                          ? `† ${formatDate(member.date.death)}`
-                          : null,
-                        member.birthplace,
-                      ]
-                        .filter((x) => x && x !== "—")
-                        .join(" · ")}
-                    </span>
-                  </span>
-                </button>
-                {rowActions(member)}
-              </li>
-            ))}
+                  </button>
+                  <ListRowActions
+                    member={member}
+                    canWrite={canWrite}
+                    onDelete={(person) => setMembersToDelete([person])}
+                  />
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
 
       {/* Desktop table */}
-      <div className="hidden min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs md:flex">
-        <Table containerClassName="flex-1 overflow-auto">
-          <caption className="sr-only">{t("table.caption")}</caption>
-          <TableHeader className="sticky top-0 z-20 bg-card">
-            <TableRow className="hover:bg-transparent">
-              {visibleColumns.map((id) => {
-                const def = COLUMN_MAP[id];
-                if (def.sortable && def.sortKey) {
-                  const active = sortConfig.key === def.sortKey;
-                  return (
-                    <TableHead
-                      key={id}
-                      aria-sort={
-                        active
-                          ? sortConfig.direction === "asc"
-                            ? "ascending"
-                            : "descending"
-                          : "none"
-                      }
-                    >
-                      <TableSortButton
-                        active={active}
-                        direction={sortConfig.direction}
-                        onClick={() => handleSort(def.sortKey!)}
-                      >
-                        {t(def.titleKey)}
-                      </TableSortButton>
-                    </TableHead>
-                  );
-                }
-                return <TableHead key={id}>{t(def.titleKey)}</TableHead>;
-              })}
-              <TableHead className="w-14">
-                <span className="sr-only">{t("menu.actions")}</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {!isReady ? (
-              Array.from({ length: SKELETON_ROWS }).map((_, rowIndex) => (
-                <TableRow key={rowIndex}>
-                  {Array.from({ length: colCount }).map((_, cellIndex) => (
-                    <TableCell key={cellIndex}>
-                      <Skeleton
-                        className={
-                          cellIndex === colCount - 1
-                            ? "size-8"
-                            : "h-4 w-full max-w-28"
-                        }
-                      />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : sortedMembers.length === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell
-                  colSpan={colCount}
-                  className="h-24 text-center text-muted-foreground"
-                >
-                  {t("table.no-members")}
-                </TableCell>
-              </TableRow>
-            ) : (
-              pagedMembers.map((member) => (
-                <TableRow key={member.id}>
-                  {visibleColumns.map((id) => {
-                    const editable =
-                      inlineEditActive &&
-                      (EDITABLE_COLUMNS.has(id) || id === "name");
-                    return (
-                      <TableCell
-                        key={id}
-                        className={
-                          editable
-                            ? "py-1"
-                            : id === "birth"
-                              ? "tabular-nums"
-                              : id === "death"
-                                ? "text-muted-foreground tabular-nums"
-                                : id === "hometown"
-                                  ? "text-muted-foreground"
-                                  : undefined
-                        }
-                      >
-                        {editable && id === "name" ? (
-                          <div className="flex gap-1">
-                            <EditableCell
-                              member={member}
-                              columnId="firstName"
-                            />
-                            <EditableCell member={member} columnId="lastName" />
-                          </div>
-                        ) : editable ? (
-                          <EditableCell member={member} columnId={id} />
-                        ) : (
-                          renderCell(id, member)
-                        )}
-                      </TableCell>
-                    );
-                  })}
-                  <TableCell className="text-right">
-                    {rowActions(member)}
-                  </TableCell>
-                </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
+      <div className="relative hidden min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs md:flex">
+        <ListTable
+          table={table}
+          isReady={isReady}
+          canWrite={canWrite}
+          inlineEdit={inlineEditActive}
+          resized={Object.keys(sizing).length > 0}
+          lifespanAxis={lifespanAxis}
+          withSelectionBar={selectedPeople.length > 0}
+          onSelect={selectPeople}
+          onDelete={(person) => setMembersToDelete([person])}
+        />
+        {selectedPeople.length > 0 && (
+          <div className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex justify-center *:pointer-events-auto">
+            <ListSelectionBar
+              selectedIds={selectedPeople.map(({ member }) => member.id)}
+              canWrite={canWrite}
+              onExport={() =>
+                // In the order shown, then those the filters hide right now.
+                exportCsv(
+                  [...new Set([...peopleInOrder(table), ...people])].filter(
+                    ({ member }) => rowSelection[member.id],
+                  ),
+                )
+              }
+              onRemove={() =>
+                setMembersToDelete(selectedPeople.map(({ member }) => member))
+              }
+              onClear={() => setRowSelection({})}
+            />
+          </div>
+        )}
       </div>
-      {isReady && sortedMembers.length > 0 && (
+      {isReady && pagedCount > 0 && (
         <ListPagination
           page={page}
           pageSize={pageSize}
-          total={sortedMembers.length}
+          total={pagedCount}
+          grouped={!!groupBy}
           onPageChange={setPage}
           onPageSizeChange={(s) => {
             setPageSize(s);
@@ -782,10 +531,10 @@ export const ListView = () => {
       />
 
       <RemoveMemberDialog
-        isOpen={!!memberToDelete}
-        members={memberToDelete ? [memberToDelete] : []}
+        isOpen={membersToDelete.length > 0}
+        members={membersToDelete}
         onConfirm={confirmDelete}
-        onCancel={() => setMemberToDelete(null)}
+        onCancel={() => setMembersToDelete([])}
       />
     </ViewLayout>
   );

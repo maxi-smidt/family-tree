@@ -39,6 +39,12 @@ interface SectionState {
     memberId: string,
     sectionIds: string[],
   ) => Promise<void>;
+  /** Adds people to one section, keeping everyone already in it. Resolves
+   *  with how many of them were new to it. */
+  addMembersToSection: (
+    memberIds: string[],
+    sectionId: string,
+  ) => Promise<number>;
   clear: () => void;
 }
 
@@ -154,6 +160,26 @@ export const useSectionStore = create<SectionState>((set, get) => {
         }),
       );
       await get().refreshSections(workspaceId);
+    },
+
+    addMembersToSection: async (memberIds, sectionId) => {
+      const workspaceId = activeTreeId();
+      if (!workspaceId) throw new Error("No active workspace");
+      const current = await WorkspaceService.getSectionMembers(
+        workspaceId,
+        sectionId,
+      );
+      const all = new Set(current.map((m) => m.id));
+      const before = all.size;
+      for (const id of memberIds) all.add(id);
+      const added = all.size - before;
+      if (added > 0) {
+        await WorkspaceService.setSectionMembers(workspaceId, sectionId, [
+          ...all,
+        ]);
+        await get().refreshSections(workspaceId);
+      }
+      return added;
     },
 
     clear: () => {

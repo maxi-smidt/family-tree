@@ -153,6 +153,40 @@ describe("useSectionStore — addMemberToSections", () => {
   });
 });
 
+describe("useSectionStore — addMembersToSection", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useWorkspaceStore.setState({ selectedTree: makeTree() });
+    vi.mocked(WorkspaceService.getSectionMembers).mockResolvedValue([
+      { id: "existing" } as never,
+    ]);
+    vi.mocked(WorkspaceService.setSectionMembers).mockResolvedValue(undefined);
+    vi.mocked(WorkspaceService.getSections).mockResolvedValue([]);
+  });
+
+  it("keeps the current people and counts only the new ones", async () => {
+    const added = await useSectionStore
+      .getState()
+      .addMembersToSection(["existing", "a", "b"], "s1");
+
+    expect(added).toBe(2);
+    expect(WorkspaceService.setSectionMembers).toHaveBeenCalledWith(
+      TREE_ID,
+      "s1",
+      ["existing", "a", "b"],
+    );
+  });
+
+  it("saves nothing when everyone is already in the section", async () => {
+    const added = await useSectionStore
+      .getState()
+      .addMembersToSection(["existing"], "s1");
+
+    expect(added).toBe(0);
+    expect(WorkspaceService.setSectionMembers).not.toHaveBeenCalled();
+  });
+});
+
 describe("useSectionStore — clear", () => {
   it("empties the sections slice", () => {
     useSectionStore.setState({ sections: [makeSection()], initialized: true });

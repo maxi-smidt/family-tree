@@ -25,9 +25,11 @@ vi.mock("@/components/view/list-view/ListCustomizePopover", () => ({
   ListCustomizePopover: () => null,
 }));
 
-vi.mock("@/components/view/list-view/ListFilters", () => ({
+vi.mock("@/components/view/list-view/ListFilters", async (original) => ({
+  ...(await original<
+    typeof import("@/components/view/list-view/ListFilters")
+  >()),
   ListFilters: () => null,
-  DEFAULT_FILTERS: { gender: "all", status: "all", hasPhoto: false },
 }));
 
 vi.mock("@/components/view/list-view/ListPagination", () => ({

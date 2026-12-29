@@ -1,6 +1,7 @@
 import { ListFilter } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -15,12 +16,19 @@ export interface ListFilterState {
   gender: "all" | "m" | "f" | "o";
   status: "all" | "alive" | "deceased";
   hasPhoto: boolean;
+  /** Years as typed; anything but a full year is ignored. */
+  bornFrom: string;
+  bornTo: string;
+  birthplace: string;
 }
 
 export const DEFAULT_FILTERS: ListFilterState = {
   gender: "all",
   status: "all",
   hasPhoto: false,
+  bornFrom: "",
+  bornTo: "",
+  birthplace: "",
 };
 
 /** Filters set in the popover (status lives in the toolbar chips). */
@@ -28,6 +36,8 @@ function countActiveFilters(filters: ListFilterState): number {
   let count = 0;
   if (filters.gender !== "all") count++;
   if (filters.hasPhoto) count++;
+  if (filters.bornFrom || filters.bornTo) count++;
+  if (filters.birthplace) count++;
   return count;
 }
 
@@ -82,6 +92,53 @@ export function ListFilters({ filters, onChange }: Props) {
                 {t("filter-other")}
               </ToggleGroupItem>
             </ToggleGroup>
+          </div>
+          <Separator />
+          <div>
+            <p className="mb-2 text-xs font-medium text-muted-foreground">
+              {t("filter-born")}
+            </p>
+            <div className="flex items-center gap-2">
+              {(["bornFrom", "bornTo"] as const).map((key) => (
+                <Input
+                  key={key}
+                  size="sm"
+                  inputMode="numeric"
+                  maxLength={4}
+                  className="tabular-nums"
+                  placeholder={t(
+                    key === "bornFrom" ? "filter-from" : "filter-to",
+                  )}
+                  aria-label={t(
+                    key === "bornFrom" ? "filter-born-from" : "filter-born-to",
+                  )}
+                  value={filters[key]}
+                  onChange={(e) =>
+                    onChange({
+                      ...filters,
+                      [key]: e.target.value.replace(/\D/g, ""),
+                    })
+                  }
+                />
+              ))}
+            </div>
+          </div>
+          <div>
+            <label
+              htmlFor="list-filter-birthplace"
+              className="mb-2 block text-xs font-medium text-muted-foreground"
+            >
+              {t("table.birthplace")}
+            </label>
+            <Input
+              id="list-filter-birthplace"
+              size="sm"
+              placeholder={t("filter-birthplace-placeholder")}
+              value={filters.birthplace}
+              onChange={(e) =>
+                onChange({ ...filters, birthplace: e.target.value })
+              }
+            />
           </div>
           <Separator />
           <div className="flex items-center justify-between">
