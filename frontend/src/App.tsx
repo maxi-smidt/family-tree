@@ -1,5 +1,12 @@
 import "./App.css";
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  use,
+  useEffect,
+  useState,
+  type ReactNode,
+} from "react";
 import { useAuthStore } from "@/hooks/useAuthStore";
 import {
   captureInitialLocation,
@@ -7,7 +14,8 @@ import {
   openWorkspace,
 } from "@/hooks/useUrlLocation";
 import { toast } from "sonner";
-import i18n from "@/i18n/i18n";
+import i18n, { loadInitialLanguage } from "@/i18n/i18n";
+import { isPublicTreeOnly } from "@/types/workspace";
 import { resetLegalStoreForSession } from "@/hooks/useLegalStore";
 import {
   resetTreeStoreForSession,
@@ -42,6 +50,22 @@ const UserSettingsView = lazy(() =>
   import("@/components/settings/UserSettingsView").then((m) => ({
     default: m.UserSettingsView,
   })),
+);
+
+// Fetched as soon as the app's code runs, next to the session check, so the
+// two don't wait for each other.
+const initialLanguage = loadInitialLanguage();
+
+/** Holds its children back until the texts of the app's language are there. */
+const LanguageGate = ({ children }: { children: ReactNode }) => {
+  use(initialLanguage);
+  return children;
+};
+
+const LoadingScreen = () => (
+  <div className="w-screen h-screen flex items-center justify-center">
+    <Spinner className="size-8" />
+  </div>
 );
 
 export const App = () => {
@@ -82,6 +106,9 @@ export const App = () => {
     useAiSettingsStore.getState().clear();
     void (async () => {
       try {
+        // The toasts below need the texts.
+        await initialLanguage;
+
         // Accept a pending invite (from an #invite= link) before loading workspaces
         // so the newly granted tree appears in the list immediately.
         const { acceptPendingInvite } = useAuthStore.getState();
@@ -101,8 +128,10 @@ export const App = () => {
           useAuthStore.getState();
         if (targetWorkspaceId) {
           try {
-            await openTreeById(targetWorkspaceId);
-            useAuthStore.setState({ pendingPublicTreeId: null });
+            const tree = await openTreeById(targetWorkspaceId);
+            if (!isPublicTreeOnly(tree)) {
+              useAuthStore.setState({ pendingPublicTreeId: null });
+            }
             return;
           } catch {
             if (!cancelled) setPublicTreeFallback(true);
@@ -142,23 +171,39 @@ export const App = () => {
     };
   }, [status, userId, loadTrees, openTreeById]);
 
+  // A signed-in visitor of a link that hides living people gets the public
+  // viewer, however the workspace was opened. Subscribing rather than reacting
+  // to a render keeps the full app from loading views it may not read.
+  useEffect(
+    () =>
+      useWorkspaceStore.subscribe(({ selectedTree }) => {
+        if (selectedTree && isPublicTreeOnly(selectedTree)) {
+          useAuthStore.setState({ pendingPublicTreeId: selectedTree.id });
+          setPublicTreeFallback(true);
+        }
+      }),
+    [],
+  );
+
   // The Toaster lives at the root so toasts are visible in every auth state —
   // including the login screen, which renders outside the authenticated Layout.
   return (
     <>
-      {renderContent()}
-      <ReloginDialog />
+      <ErrorBoundary>
+        <Suspense fallback={<LoadingScreen />}>
+          <LanguageGate>
+            {renderContent()}
+            <ReloginDialog />
+          </LanguageGate>
+        </Suspense>
+      </ErrorBoundary>
       <Toaster position="bottom-center" />
     </>
   );
 
   function renderContent() {
     if (status === "loading") {
-      return (
-        <div className="w-screen h-screen flex items-center justify-center">
-          <Spinner className="size-8" />
-        </div>
-      );
+      return <LoadingScreen />;
     }
 
     if (status === "unreachable") {
@@ -181,11 +226,7 @@ export const App = () => {
     }
 
     if (!treesBootstrapped) {
-      return (
-        <div className="w-screen h-screen flex items-center justify-center">
-          <Spinner className="size-8" />
-        </div>
-      );
+      return <LoadingScreen />;
     }
 
     if (pendingPublicTreeId && publicTreeFallback) {

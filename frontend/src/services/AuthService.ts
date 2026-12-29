@@ -1,6 +1,6 @@
 import { api } from "@/services/api";
 import { ShareCandidate, Workspace, WorkspaceAccess } from "@/types/workspace";
-import { TotpSetupResponse, User } from "@/types/user";
+import { TokenResponse, TotpSetupResponse, User } from "@/types/user";
 
 export interface TwoFactorSetup {
   setup: TotpSetupResponse;
@@ -23,8 +23,12 @@ export const AuthService = {
     return api.post<void>("/auth/2fa/disable", { password, code });
   },
 
-  changePassword(currentPassword: string, newPassword: string): Promise<void> {
-    return api.post<void>("/auth/password", {
+  /** Ends every other session; the result carries this one's new token. */
+  changePassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<TokenResponse> {
+    return api.post<TokenResponse>("/auth/password", {
       current_password: currentPassword,
       new_password: newPassword,
     });
