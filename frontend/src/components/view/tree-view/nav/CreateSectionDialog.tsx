@@ -247,8 +247,8 @@ export const CreateSectionDialog = ({
                         return (
                           <li key={overlap.section_id}>
                             {t("preview-overlap", {
-                              name: overlap.section_name,
                               count: overlap.member_count,
+                              name: overlap.section_name,
                             })}
                             {known && !known.can_write && (
                               <> ({t("preview-overlap-read-only")})</>

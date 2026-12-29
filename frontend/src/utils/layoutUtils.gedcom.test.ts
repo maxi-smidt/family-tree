@@ -127,6 +127,15 @@ describe("getLayoutedElements — GEDCOM import topology", () => {
     }
   });
 
+  it("puts each generation on a line, whatever gap the lines have", () => {
+    const members = [ROBERT, MARY, JOE];
+    for (const rowGap of [250, 375, 500]) {
+      const positions = getLayoutedElements(members, rowGap);
+      expect(positions["mary"].y).toBe(positions["robert"].y);
+      expect(positions["joe"].y - positions["robert"].y).toBe(rowGap);
+    }
+  });
+
   it("does not throw when all members start at position (0, 0)", () => {
     // All imported GEDCOM members start at (0,0)
     const members = [ROBERT, MARY, JOE].map((m) => ({

@@ -7,6 +7,7 @@ import {
   GENERATION_LINE_GAP_STEP,
   getGenerationLineGap,
   getGenerationLineGapForSpacing,
+  getGenerationRowGap,
   getGenerationLineSpacing,
   GENERATION_LINE_SPACING_OPTIONS,
 } from "@/utils/generationLineSpacing";
@@ -48,5 +49,13 @@ describe("getRuledLinePattern", () => {
       ).every((option) => option.gap % GENERATION_LINE_GAP_STEP === 0),
     ).toBe(true);
     expect(getGenerationLineGap(510)).toBe(GENERATION_LINE_GAP);
+  });
+
+  it("spaces generations so that each one lands on a line", () => {
+    expect(getGenerationRowGap(undefined)).toBe(250);
+    expect(getGenerationRowGap(null)).toBe(250);
+    expect(getGenerationRowGap(125)).toBe(250);
+    expect(getGenerationRowGap(375)).toBe(375);
+    expect(getGenerationRowGap(500)).toBe(500);
   });
 });
