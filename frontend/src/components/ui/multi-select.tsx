@@ -341,15 +341,25 @@ export const MultiSelect = React.forwardRef<MultiSelectRef, MultiSelectProps>(
     const prevIsOpen = React.useRef(isPopoverOpen);
     const prevSearchValue = React.useRef(searchValue);
 
+    const announceTimers = React.useRef<
+      Partial<Record<"polite" | "assertive", ReturnType<typeof setTimeout>>>
+    >({});
+    React.useEffect(() => {
+      const timers = announceTimers.current;
+      return () => {
+        clearTimeout(timers.polite);
+        clearTimeout(timers.assertive);
+      };
+    }, []);
+
     const announce = React.useCallback(
       (message: string, priority: "polite" | "assertive" = "polite") => {
-        if (priority === "assertive") {
-          setAssertiveMessage(message);
-          setTimeout(() => setAssertiveMessage(""), 100);
-        } else {
-          setPoliteMessage(message);
-          setTimeout(() => setPoliteMessage(""), 100);
-        }
+        const setMessage =
+          priority === "assertive" ? setAssertiveMessage : setPoliteMessage;
+        const timers = announceTimers.current;
+        clearTimeout(timers[priority]);
+        setMessage(message);
+        timers[priority] = setTimeout(() => setMessage(""), 100);
       },
       [],
     );
