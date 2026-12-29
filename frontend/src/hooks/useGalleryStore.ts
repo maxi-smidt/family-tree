@@ -180,7 +180,7 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
 
     if (opts?.refresh !== false) {
       await get().refreshGalleryImages(workspaceId);
-      useStorageStore.getState().refreshStorageUsage();
+      void useStorageStore.getState().refreshStorageUsage();
       invalidateActivityView();
     }
 
@@ -222,7 +222,7 @@ export const useGalleryStore = create<GalleryState>((set, get) => ({
     if (!workspaceId) return;
     await WorkspaceService.removeGalleryImage(workspaceId, id);
     await get().refreshGalleryImages(workspaceId);
-    useStorageStore.getState().refreshStorageUsage();
+    void useStorageStore.getState().refreshStorageUsage();
     invalidateActivityView();
   },
 

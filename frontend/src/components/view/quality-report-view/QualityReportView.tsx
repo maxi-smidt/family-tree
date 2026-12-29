@@ -273,7 +273,7 @@ export const QualityReportView = () => {
 
   useEffect(() => {
     if (!report) {
-      refreshReport();
+      void refreshReport();
     }
   }, [report, refreshReport]);
 

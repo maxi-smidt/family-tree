@@ -22,7 +22,6 @@ import {
 import { useMemberStore } from "@/hooks/useMemberStore";
 import { useQualityReportStore } from "@/hooks/useQualityReportStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
-import { WorkspaceService } from "@/services/WorkspaceService";
 import { ApiError } from "@/services/api";
 import { MemberMergePreview } from "@/types/merge";
 import {
@@ -60,6 +59,7 @@ export const MergeMembersDialog = ({
   });
   const { members } = useMemberStore();
   const workspaceId = useWorkspaceStore((s) => s.selectedTree?.id);
+  const previewMerge = useQualityReportStore((s) => s.previewMerge);
   const mergeMembers = useQualityReportStore((s) => s.mergeMembers);
 
   const [keepId, setKeepId] = useState(memberIds[0]);
@@ -87,11 +87,11 @@ export const MergeMembersDialog = ({
     let cancelled = false;
     setLoadingPreview(true);
     setPreviewError(false);
-    WorkspaceService.getMemberMergePreview(workspaceId, keepId, removeId)
+    previewMerge(keepId, removeId)
       .then((result) => {
         if (cancelled) return;
         setPreview(result);
-        setResolutionState(buildInitialResolutionState(result.pair));
+        setResolutionState(result && buildInitialResolutionState(result.pair));
       })
       .catch(() => {
         if (cancelled) return;
@@ -104,7 +104,7 @@ export const MergeMembersDialog = ({
     return () => {
       cancelled = true;
     };
-  }, [open, workspaceId, keepId, removeId]);
+  }, [open, workspaceId, keepId, removeId, previewMerge]);
 
   const nameFor = (id: string) => {
     const member = members.find((m) => m.id === id);

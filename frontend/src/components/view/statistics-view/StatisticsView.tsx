@@ -144,7 +144,7 @@ export const StatisticsView = () => {
 
   useEffect(() => {
     if (!report) {
-      refreshStatistics();
+      void refreshStatistics();
     }
   }, [report, refreshStatistics]);
 

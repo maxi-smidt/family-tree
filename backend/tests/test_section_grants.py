@@ -13,9 +13,10 @@ from app.models import (
 )
 from app.services.workspaces.grants import (
     best_role,
-    effective_grant,
     permitted_section_ids,
+    resolve_grant,
     restricts_domain,
+    user_grants,
 )
 from app.services.workspaces.public_links import (
     active_public_grants,
@@ -76,8 +77,8 @@ def test_consolidation_fixture_keeps_per_section_role_and_restrictions(db):
     _grant(db, tree, section_a, bob, role="editor")
     _grant(db, tree, section_b, bob, role="viewer", restrictions=["gallery"])
 
-    grant_a = effective_grant(db, tree.id, bob.id, section_id=section_a.id)
-    grant_b = effective_grant(db, tree.id, bob.id, section_id=section_b.id)
+    grant_a = resolve_grant(user_grants(db, tree.id, bob.id), section_a.id)
+    grant_b = resolve_grant(user_grants(db, tree.id, bob.id), section_b.id)
 
     assert grant_a.role == "editor"
     assert grant_a.restrictions == ()
@@ -100,12 +101,12 @@ def test_resolver_never_synthesizes_role_and_restrictions_across_grants(db):
     # Inside the section: the section grant wins (higher role), whole and
     # unmodified — restricted exactly as recorded, not "unrestricted because
     # the workspace-wide grant has no restrictions".
-    grant = effective_grant(db, tree.id, bob.id, section_id=section.id)
+    grant = resolve_grant(user_grants(db, tree.id, bob.id), section.id)
     assert grant.role == "editor"
     assert set(grant.restrictions) == {"gallery", "events"}
 
     # Outside any section: only the workspace-wide grant applies.
-    workspace_wide = effective_grant(db, tree.id, bob.id, section_id=None)
+    workspace_wide = resolve_grant(user_grants(db, tree.id, bob.id), None)
     assert workspace_wide.role == "viewer"
     assert workspace_wide.restrictions == ()
 
@@ -123,8 +124,8 @@ def test_unlinked_content_in_a_section_excludes_a_collaborator_scoped_elsewhere(
     section_b = _section(db, tree, "B")
     _grant(db, tree, section_b, bob, role="viewer")
 
-    assert effective_grant(db, tree.id, bob.id, section_id=section_b.id) is not None
-    assert effective_grant(db, tree.id, bob.id, section_id=section_a.id) is None
+    assert resolve_grant(user_grants(db, tree.id, bob.id), section_b.id) is not None
+    assert resolve_grant(user_grants(db, tree.id, bob.id), section_a.id) is None
 
 
 def test_permitted_section_ids_only_counts_editor_grants(db):

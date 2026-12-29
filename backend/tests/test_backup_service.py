@@ -4,13 +4,15 @@ import asyncio
 import base64
 import hashlib
 import shutil
+from typing import Any
 
 import pytest
 from sqlalchemy import delete, func, inspect, select
+from sqlalchemy.orm import Session
 
 from app.api.routes.backups import download_backup
 from app.core.config import settings
-from app.db.base import Base
+from app.db.base import Base, utcnow_iso
 from app.models import (
     AppSetting,
     BackgroundJob,
@@ -25,9 +27,73 @@ from app.models import (
     WorkspaceInvitation,
     WorkspaceUserState,
 )
+from app.schemas.backup import (
+    BACKUP_FORMAT,
+    BACKUP_VERSION,
+    BackupBundle,
+    MediaItem,
+)
 from app.services.crypto_export import encrypt_bundle
 from app.services.system.backups import backup_service, streaming_archive
 from tests.conftest import API, add_member, auth, make_tree, make_user
+
+
+# Production streams backups (see streaming_archive.py); these build the older
+# all-in-memory bundle that restores still accept.
+def _model_rows(db: Session, model: type) -> list[dict[str, Any]]:
+    """Serialize all rows of a model to plain dictionaries."""
+    items = db.scalars(select(model)).all()
+    columns = [column.key for column in inspect(model).mapper.column_attrs]
+    return [{column: getattr(item, column) for column in columns} for item in items]
+
+
+def _collect_media() -> list[MediaItem]:
+    """Serialize every regular file in the media root with a content hash."""
+    root = settings.media_root
+    if not root.exists():
+        return []
+
+    media: list[MediaItem] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file() or path.is_symlink():
+            continue
+        relative = path.relative_to(root).as_posix()
+        backup_service._safe_media_relative(relative)
+        raw = path.read_bytes()
+        media.append(
+            MediaItem(
+                path=relative,
+                size_bytes=len(raw),
+                sha256=backup_service._file_digest(raw),
+                data=base64.b64encode(raw).decode("ascii"),
+            )
+        )
+    return media
+
+
+def _collect_bundle(db: Session) -> BackupBundle:
+    """Build a complete, self-verifying instance backup bundle."""
+    tables = {
+        model.__tablename__: _model_rows(db, model)
+        for model in backup_service.BACKUP_MODELS
+    }
+    media = _collect_media()
+    return BackupBundle(
+        format=BACKUP_FORMAT,
+        version=BACKUP_VERSION,
+        created_at=utcnow_iso(),
+        tables=tables,
+        media=media,
+        manifest={
+            "format": BACKUP_FORMAT,
+            "version": BACKUP_VERSION,
+            "table_row_counts": {name: len(rows) for name, rows in tables.items()},
+            "media": [
+                {"path": item.path, "size_bytes": item.size_bytes, "sha256": item.sha256}
+                for item in media
+            ],
+        },
+    )
 
 
 def test_backup_models_cover_every_registered_model():
@@ -51,7 +117,7 @@ def test_restore_ignores_legacy_feature_metadata(db, tmp_path, monkeypatch):
     (media_root / "keep.txt").write_text("keep")
     backup_path = tmp_path / "legacy.ftbackup"
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     settings_rows = bundle["tables"][AppSetting.__tablename__]
     settings_rows.extend(
         [
@@ -228,7 +294,7 @@ def test_backup_restores_staged_document_upload(db, tmp_path, monkeypatch):
     tree_media.mkdir(parents=True)
     (tree_media / "staged.pdf").write_bytes(b"stag")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     backup_service.validate_bundle(bundle)
 
     backup_service.restore_bundle(db, bundle, replace=True, media_root=media_root)
@@ -260,7 +326,7 @@ def test_restore_backup_file_accepts_legacy_bundle_missing_document_uploads(
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"photo-bytes")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     del bundle["tables"]["document_uploads"]
     del bundle["manifest"]["table_row_counts"]["document_uploads"]
     backup_path.write_bytes(encrypt_bundle(bundle, None))
@@ -299,7 +365,7 @@ def test_restore_backup_file_migrates_legacy_last_opened(db, tmp_path, monkeypat
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"photo-bytes")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     # Simulate the pre-#878 row shape: last_opened still inline, and the new
     # per-user state tables absent entirely (as if this build never had them).
     bundle["tables"]["workspaces"][0]["last_opened"] = "2026-01-01T00:00:00+00:00"
@@ -331,7 +397,7 @@ def test_backup_validation_rejects_changed_media(db, tmp_path, monkeypatch):
     path.parent.mkdir(parents=True)
     path.write_bytes(b"original")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     bundle["media"][0]["data"] = "Y2hhbmdlZA=="
 
     with pytest.raises(backup_service.BackupValidationError):
@@ -350,7 +416,7 @@ def test_restore_blank_target_verifies_and_cleans_up(db, tmp_path, monkeypatch):
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"photo-bytes")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     backup_service.validate_bundle(bundle)
 
     for model in reversed(backup_service.BACKUP_MODELS):
@@ -378,7 +444,7 @@ def test_restore_rejects_media_corrupted_after_staging(db, tmp_path, monkeypatch
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"original")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
 
     original_write = backup_service._write_staged_media
 
@@ -412,7 +478,7 @@ def test_restore_replace_failure_before_swap_preserves_original(
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"original")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
 
     def _boom(*_args, **_kwargs):
         raise RuntimeError("simulated verification failure")
@@ -440,7 +506,7 @@ def test_restore_replace_failure_during_swap_reverts_media(db, tmp_path, monkeyp
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"original")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
 
     original_rename = backup_service._rename_dir
     calls = {"n": 0}
@@ -474,7 +540,7 @@ def test_restore_replace_failure_before_commit_reverts_swap(db, tmp_path, monkey
     tree_media.mkdir(parents=True)
     (tree_media / "photo.jpg").write_bytes(b"original")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
 
     def _boom():
         raise RuntimeError("simulated commit failure")
@@ -504,7 +570,7 @@ def test_restore_crash_after_commit_is_reconciled_forward(db, tmp_path, monkeypa
     new_tree_media = media_root / tree.id
     new_tree_media.mkdir(parents=True)
     (new_tree_media / "new.jpg").write_bytes(b"new-bytes")
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     backup_service.validate_bundle(bundle)
 
     # Replace with a different "old" live state that the restore will overwrite.
@@ -697,7 +763,7 @@ def test_restore_backup_file_dispatches_legacy_bundle_by_header(
     tree = make_tree(db, admin)
     add_member(db, tree, "member-1")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     backup_path = tmp_path / "legacy.ftbackup"
     backup_path.write_bytes(encrypt_bundle(bundle, None))
     assert not backup_service._is_streaming_archive(backup_path)
@@ -1076,7 +1142,7 @@ def test_restore_bundle_backfills_name_normalized_for_a_pre_1024_backup(
     tree = make_tree(db, admin)
     add_member(db, tree, "member-1", first_name="Anna", last_name="Müller")
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     for row in bundle["tables"][Member.__tablename__]:
         row.pop("name_normalized", None)
     backup_path = tmp_path / "pre_1024.ftbackup"
@@ -1134,7 +1200,7 @@ def test_restore_discards_rows_of_tables_dropped_after_v2_0(
     tree = make_tree(db, admin)
     db.commit()
 
-    bundle = backup_service._collect_bundle(db).model_dump()
+    bundle = _collect_bundle(db).model_dump()
     legacy = {
         "virtual_views": [{"id": "vv-1", "name": "Compare", "owner_id": admin.id}],
         "migration_runs": [{"id": "run-1", "status": "finalized"}],
@@ -1155,8 +1221,8 @@ def test_restore_discards_rows_of_tables_dropped_after_v2_0(
 def test_restore_refuses_a_v1_backup(db, tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "DATA_PATH", tmp_path)
     bundle = {
-        "format": backup_service.BACKUP_FORMAT,
-        "version": backup_service.BACKUP_VERSION,
+        "format": BACKUP_FORMAT,
+        "version": BACKUP_VERSION,
         "tables": {"trees": [], "users": []},
         "media": [],
         "manifest": {"table_row_counts": {"trees": 0, "users": 0}, "media": []},
@@ -1200,7 +1266,7 @@ def _instance_rows(db) -> dict[str, list[dict]]:
     return {
         model.__tablename__: rows
         for model in backup_service.BACKUP_MODELS
-        if (rows := backup_service._model_rows(db, model))
+        if (rows := _model_rows(db, model))
     }
 
 
@@ -1282,7 +1348,7 @@ def test_restore_refuses_inconsistent_backup_before_touching_data(
     add_member(db, tree, "member-1")
     backup_path = tmp_path / "broken.ftbackup"
     if legacy:
-        bundle = backup_service._collect_bundle(db).model_dump()
+        bundle = _collect_bundle(db).model_dump()
         bundle["tables"]["members"] = [
             {**row, "workspace_id": "gone"} for row in bundle["tables"]["members"]
         ]

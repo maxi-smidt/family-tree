@@ -129,26 +129,16 @@ def _best(grants: list[Grant]) -> Grant | None:
 
 def resolve_grant(grants: Sequence[Grant], section_id: str | None) -> Grant | None:
     """Public entry point for #984: the grant governing ``section_id`` from an
-    already-fetched grant list, without a further DB round-trip.
+    already-fetched grant list, without a further DB round-trip, or ``None``
+    with no applicable grant. ``section_id=None`` stands for a workspace-wide
+    action or piece of content.
 
-    Same rule as ``effective_grant``, split out so a request-scoped resolver
+    Takes the grants so a request-scoped resolver
     (``app.services.workspaces.visibility``) can fetch a principal's grants
-    once and evaluate them against many sections/records.
+    once and evaluate them against many sections/records. Does not special-case
+    the owner or an admin; callers resolve those first (see
+    ``app.services.workspace_roles.role_for``).
     """
-    return _best(_applicable(grants, section_id))
-
-
-def effective_grant(
-    db: Session, workspace_id: str, user_id: str, *, section_id: str | None = None
-) -> Grant | None:
-    """The single grant governing this user's access to ``section_id``
-    (``None`` = a workspace-wide action or piece of content), or ``None``
-    with no applicable grant.
-
-    Does not special-case the owner or an admin; callers resolve those
-    first (see ``app.services.workspace_roles.role_for``).
-    """
-    grants = user_grants(db, workspace_id, user_id)
     return _best(_applicable(grants, section_id))
 
 

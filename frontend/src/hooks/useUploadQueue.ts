@@ -89,11 +89,12 @@ export function useUploadQueue(): UploadQueueState {
 
   // Cleanup on unmount
   useEffect(() => {
+    const objectUrls = objectUrlsRef.current;
     return () => {
-      for (const url of objectUrlsRef.current) {
+      for (const url of objectUrls) {
         URL.revokeObjectURL(url);
       }
-      objectUrlsRef.current.clear();
+      objectUrls.clear();
     };
   }, []);
 
@@ -121,7 +122,7 @@ export function useUploadQueue(): UploadQueueState {
               .getState()
               .refreshGalleryImages()
               .catch(() => {});
-            useStorageStore.getState().refreshStorageUsage();
+            void useStorageStore.getState().refreshStorageUsage();
             invalidateActivityView();
 
             if (hasFailed) {
@@ -168,7 +169,7 @@ export function useUploadQueue(): UploadQueueState {
 
         // Process each concurrently without awaiting all (fire and track)
         for (const item of toStart) {
-          (async () => {
+          void (async () => {
             try {
               await useGalleryStore.getState().addGalleryImage(
                 {

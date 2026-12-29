@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { toast } from "sonner";
 import i18n from "@/i18n/i18n";
 import { QualityReport } from "@/types/quality";
-import { MergeFieldChoice } from "@/types/merge";
+import { MemberMergePreview, MergeFieldChoice } from "@/types/merge";
 import { WorkspaceService } from "@/services/WorkspaceService";
 import { activeTreeId, isActiveTree } from "@/hooks/useWorkspaceStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
@@ -23,6 +23,11 @@ interface QualityReportState {
   setShowDismissed: (show: boolean) => void;
   dismissIssue: (issueId: string) => Promise<void>;
   restoreIssue: (issueId: string) => Promise<void>;
+  /** What merging would move and which fields differ; null without a workspace. */
+  previewMerge: (
+    keepId: string,
+    removeId: string,
+  ) => Promise<MemberMergePreview | null>;
   mergeMembers: (
     keepId: string,
     removeId: string,
@@ -72,6 +77,16 @@ export const useQualityReportStore = create<QualityReportState>((set, get) => ({
     if (!workspaceId) return;
     await WorkspaceService.restoreQualityIssue(workspaceId, issueId);
     await get().refreshReport(workspaceId);
+  },
+
+  previewMerge: async (keepId, removeId) => {
+    const workspaceId = activeTreeId();
+    if (!workspaceId) return null;
+    return WorkspaceService.getMemberMergePreview(
+      workspaceId,
+      keepId,
+      removeId,
+    );
   },
 
   // Merge two members of the tree in place (#729): besides the report and

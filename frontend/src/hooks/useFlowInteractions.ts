@@ -28,6 +28,33 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { reportSaveError } from "@/lib/saveError";
 
+/** Whether `potentialDescendantId` descends from `potentialAncestorId`. */
+const isDescendant = (
+  memberMap: Map<string, Member>,
+  potentialAncestorId: string,
+  potentialDescendantId: string,
+  visited: Set<string> = new Set(),
+): boolean => {
+  // Guard against pre-existing cycles in the data so a malformed tree can't
+  // send this recursion into an infinite loop / stack overflow.
+  if (visited.has(potentialDescendantId)) return false;
+  visited.add(potentialDescendantId);
+
+  const descendant = memberMap.get(potentialDescendantId);
+  if (!descendant) return false;
+
+  const parentIds = [
+    descendant.parents.paternalParent,
+    descendant.parents.maternalParent,
+  ].filter(Boolean) as string[];
+
+  if (parentIds.includes(potentialAncestorId)) return true;
+
+  return parentIds.some((parentId) =>
+    isDescendant(memberMap, potentialAncestorId, parentId, visited),
+  );
+};
+
 export const useFlowInteractions = (
   members: Member[],
   edges: Edge[],
@@ -271,31 +298,6 @@ export const useFlowInteractions = (
     members.forEach((m) => memberMap.set(m.id, m));
   }, [members, memberMap]);
 
-  const isDescendant = (
-    potentialAncestorId: string,
-    potentialDescendantId: string,
-    visited: Set<string> = new Set(),
-  ): boolean => {
-    // Guard against pre-existing cycles in the data so a malformed tree can't
-    // send this recursion into an infinite loop / stack overflow.
-    if (visited.has(potentialDescendantId)) return false;
-    visited.add(potentialDescendantId);
-
-    const descendant = memberMap.get(potentialDescendantId);
-    if (!descendant) return false;
-
-    const parentIds = [
-      descendant.parents.paternalParent,
-      descendant.parents.maternalParent,
-    ].filter(Boolean) as string[];
-
-    if (parentIds.includes(potentialAncestorId)) return true;
-
-    return parentIds.some((parentId) =>
-      isDescendant(potentialAncestorId, parentId, visited),
-    );
-  };
-
   const setParents = useCallback(
     (childId: string, parents: MemberUpdate) =>
       void reportSaveError(updateMemberPartial(childId, parents)),
@@ -336,7 +338,7 @@ export const useFlowInteractions = (
 
       // Check for cycles: if we are adding Parent -> Child (edge.source -> edge.target),
       // we must ensure that 'edge.source' is not already a descendant of 'edge.target'.
-      if (isDescendant(edge.target, edge.source)) {
+      if (isDescendant(memberMap, edge.target, edge.source)) {
         throw new Error("Cycle detected: Cannot add ancestor as child");
       }
 
@@ -395,8 +397,8 @@ export const useFlowInteractions = (
       }
 
       if (
-        isDescendant(params.target, union.partner1Id) ||
-        isDescendant(params.target, union.partner2Id)
+        isDescendant(memberMap, params.target, union.partner1Id) ||
+        isDescendant(memberMap, params.target, union.partner2Id)
       ) {
         throw new Error("Cycle detected: Cannot add ancestor as child");
       }
@@ -442,7 +444,7 @@ export const useFlowInteractions = (
         toast.error(t("toast-error-database-create"));
       }
     },
-    [addMemberEdge, addUnionChildEdge],
+    [addMemberEdge, addUnionChildEdge, t],
   );
 
   const onSelectionChange = useCallback(
