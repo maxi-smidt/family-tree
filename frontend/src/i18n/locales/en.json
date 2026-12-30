@@ -608,6 +608,14 @@
       "filter-other": "Other",
       "filter-reset": "Reset filters",
       "export-csv": "Export CSV",
+      "place": {
+        "suggestions": "Places",
+        "on-map": "On the map",
+        "in-tree": "In this workspace",
+        "search-more": "Search for other places",
+        "searching": "Searching…",
+        "none-found": "No places found on the map"
+      },
       "cells-copied_one": "{{count}} cell copied",
       "cells-copied_other": "{{count}} cells copied",
       "inline-edit": {

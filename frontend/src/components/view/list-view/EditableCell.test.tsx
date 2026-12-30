@@ -205,7 +205,7 @@ describe("EditableCell — location field (birthplace)", () => {
       <EditableCell member={member} columnId="birthplace" onDone={onDone} />,
     );
 
-    const input = screen.getByRole("textbox");
+    const input = screen.getByRole("combobox");
     fireEvent.change(input, { target: { value: "Berlin" } });
     fireEvent.keyDown(input, { key: "Enter" });
 

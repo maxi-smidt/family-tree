@@ -608,6 +608,14 @@
       "filter-other": "Divers",
       "filter-reset": "Filter zurücksetzen",
       "export-csv": "CSV exportieren",
+      "place": {
+        "suggestions": "Orte",
+        "on-map": "Auf der Karte",
+        "in-tree": "In diesem Arbeitsbereich",
+        "search-more": "Andere Orte suchen",
+        "searching": "Suche läuft…",
+        "none-found": "Keine Orte auf der Karte gefunden"
+      },
       "cells-copied_one": "{{count}} Zelle kopiert",
       "cells-copied_other": "{{count}} Zellen kopiert",
       "inline-edit": {

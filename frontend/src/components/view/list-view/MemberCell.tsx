@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { AlertCircle, Camera, MapPin } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
+import { useGeocodeStore } from "@/hooks/useGeocodeStore";
 import { cn } from "@/lib/utils";
 import { isDeceased } from "@/types/member";
 import { formatDate as formatLocaleDate, getYear } from "@/utils/dateUtils";
@@ -32,8 +34,39 @@ interface MemberCellProps {
   lifespanAxis: LifespanAxis;
   /** While editing, a click on the name must not open the person. */
   editable?: boolean;
-  /** Takes the place of the part of the name being edited. */
+  /** Whether the portrait can be changed, by a double-click on it. */
+  portraitEditable?: boolean;
+  /** Takes the place of the portrait or the part of the name being edited. */
   editing?: { field: ListColumnId; input: ReactNode } | null;
+}
+
+/** A place, and while editing whether the map knows it. */
+function Place({ name, withPin }: { name: string | null; withPin: boolean }) {
+  const { t: tGeocode } = useTranslation(undefined, {
+    keyPrefix: "common.geocode",
+  });
+  const spot = useGeocodeStore((s) => (name ? s.coords.get(name) : undefined));
+  if (!name) return "—";
+  if (!withPin || !spot) return name;
+  const label = spot.resolved
+    ? spot.displayName || tGeocode("found")
+    : tGeocode("not-found");
+  const Icon = spot.resolved ? MapPin : AlertCircle;
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="truncate">{name}</span>
+      <span title={label} className="shrink-0">
+        <Icon
+          role="img"
+          aria-label={label}
+          className={cn(
+            "size-3.5",
+            spot.resolved ? "text-muted-foreground" : "text-amber-600",
+          )}
+        />
+      </span>
+    </span>
+  );
 }
 
 /** What one column shows about a person. */
@@ -43,10 +76,14 @@ export function MemberCell({
   withPortrait,
   lifespanAxis,
   editable = false,
+  portraitEditable = false,
   editing = null,
 }: MemberCellProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
+  const { t: tEdit } = useTranslation(undefined, {
+    keyPrefix: "sheet.edit-mode",
+  });
   const { member, age, atDeath } = person;
 
   const namePart = (field: "firstName" | "lastName") =>
@@ -58,17 +95,37 @@ export function MemberCell({
       </span>
     );
 
+  const portrait =
+    editing?.field === "photo" ? (
+      editing.input
+    ) : portraitEditable ? (
+      <span
+        data-field="photo"
+        title={tEdit("avatar-change")}
+        className="group/portrait relative inline-grid shrink-0 rounded-full"
+      >
+        <MemberAvatar member={member} size="sm" />
+        <span className="absolute inset-0 grid place-items-center rounded-full bg-black/45 text-white opacity-0 transition-opacity group-hover/portrait:opacity-100">
+          <Camera aria-hidden="true" className="size-4" />
+        </span>
+      </span>
+    ) : (
+      <MemberAvatar member={member} size="sm" />
+    );
+
   switch (columnId) {
     case "name":
       return (
         <span className="flex items-center gap-3">
-          {withPortrait && <MemberAvatar member={member} size="sm" />}
+          {withPortrait && portrait}
           <span className="flex min-w-0 flex-col">
             {editable ? (
               <span
                 className={cn(
                   "font-semibold",
-                  editing ? "flex items-center gap-1" : "truncate",
+                  editing && editing.field !== "photo"
+                    ? "flex items-center gap-1"
+                    : "truncate",
                 )}
               >
                 {member.academicTitle && `${member.academicTitle} `}
@@ -130,12 +187,14 @@ export function MemberCell({
       );
     }
     case "photo":
-      return <MemberAvatar member={member} size="sm" />;
+      return portrait;
     case "firstName":
       return (
         <span className="flex items-center gap-3">
-          {withPortrait && <MemberAvatar member={member} size="sm" />}
-          {editing?.input ?? (
+          {withPortrait && portrait}
+          {editing?.field === "firstName" ? (
+            editing.input
+          ) : (
             <span className="truncate font-semibold">{member.firstName}</span>
           )}
         </span>
@@ -165,11 +224,11 @@ export function MemberCell({
     case "death":
       return formatDate(member.date.death);
     case "birthplace":
-      return member.birthplace || "—";
+      return <Place name={member.birthplace} withPin={editable} />;
     case "hometown":
-      return member.hometown || "—";
+      return <Place name={member.hometown} withPin={editable} />;
     case "cemetery":
-      return member.cemetery || "—";
+      return <Place name={member.cemetery} withPin={editable} />;
     case "age":
       if (age === null) return "—";
       return (

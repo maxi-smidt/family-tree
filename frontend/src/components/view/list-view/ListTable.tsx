@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useRef,
   useState,
@@ -23,8 +25,11 @@ import {
   TableRow,
   TableSortButton,
 } from "@/components/ui/table";
+import { MemberAvatar } from "@/components/shared/MemberAvatar";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import { cn } from "@/lib/utils";
 import type { Member } from "@/types/member";
+import { canEditArea } from "@/utils/accessLevels";
 import { openMember } from "@/utils/openMember";
 import {
   neighbour,
@@ -71,6 +76,12 @@ const EDITABLE_COLUMNS = new Set<string>([
   "death",
 ] satisfies ListColumnId[]);
 
+/** Their cells hold more than the value being edited. */
+const COMPOSED_COLUMNS = new Set(["name", "firstName", "photo"]);
+
+// Brings the image cropper along, which the list itself doesn't need.
+const PortraitEditor = lazy(() => import("./PortraitEditor"));
+
 const CELL_CLASSES: Partial<Record<string, string>> = {
   birth: "tabular-nums",
   death: "text-muted-foreground tabular-nums",
@@ -93,7 +104,10 @@ interface ListTableProps {
   onDelete: (member: Member) => void;
 }
 
-/** The cell being edited. A name is edited one of its two parts at a time. */
+/**
+ * The cell being edited. In a name it is one part of it, or the portrait
+ * before it.
+ */
 interface Editing extends CellPosition {
   field: ListColumnId;
   /** Keeps the row from changing its height while the input is open. */
@@ -121,6 +135,12 @@ export function ListTable({
 
   const columns = table.getVisibleLeafColumns();
   const rows = table.getRowModel().rows;
+  const canEditPhotos = useWorkspaceStore((s) =>
+    canEditArea(s.selectedTree, "gallery"),
+  );
+  const isEditable = (columnId: string) =>
+    inlineEdit &&
+    (EDITABLE_COLUMNS.has(columnId) || (columnId === "photo" && canEditPhotos));
   const pinnedWidth = table.getStartTotalSize();
   const withPortrait = !table.getColumn("photo")!.getIsVisible();
 
@@ -231,7 +251,7 @@ export function ListTable({
     } else if ((key === "Enter" && !toEdge) || key === "F2") {
       // Links and buttons inside a cell answer to Enter themselves.
       if (key === "Enter" && event.target !== cellElement(at)) return;
-      if (inlineEdit && EDITABLE_COLUMNS.has(at.columnId)) startEditing(at);
+      if (isEditable(at.columnId)) startEditing(at);
       else if (key === "Enter" && at.columnId === "name") openMember(at.rowId);
       else return;
     } else {
@@ -328,18 +348,25 @@ export function ListTable({
     };
   };
 
-  const editor = ({ original }: PeopleTableRow, current: Editing) => (
-    <EditableCell
-      key={current.field}
-      member={original.member}
-      columnId={current.field}
-      fitText={current.columnId === "name"}
-      onDone={() =>
-        // By then another cell may be open.
-        setEditing((now) => (now === current ? null : now))
-      }
-    />
-  );
+  const editor = ({ original }: PeopleTableRow, current: Editing) => {
+    const props = {
+      member: original.member,
+      // By then another cell may be open.
+      onDone: () => setEditing((now) => (now === current ? null : now)),
+    };
+    return current.field === "photo" ? (
+      <Suspense fallback={<MemberAvatar member={original.member} size="sm" />}>
+        <PortraitEditor {...props} />
+      </Suspense>
+    ) : (
+      <EditableCell
+        key={current.field}
+        columnId={current.field}
+        fitText={current.columnId === "name"}
+        {...props}
+      />
+    );
+  };
 
   return (
     <Table
@@ -446,7 +473,7 @@ export function ListTable({
                       const { member } = row.original;
                       const id = column.id;
                       const cell = row.getAllCellsByColumnId()[id];
-                      const editable = inlineEdit && EDITABLE_COLUMNS.has(id);
+                      const editable = isEditable(id);
                       const current = isEditing({ rowId: row.id, columnId: id })
                         ? editing
                         : null;
@@ -485,7 +512,7 @@ export function ListTable({
                               canWrite={canWrite}
                               onDelete={onDelete}
                             />
-                          ) : current && id !== "name" && id !== "firstName" ? (
+                          ) : current && !COMPOSED_COLUMNS.has(id) ? (
                             editor(row, current)
                           ) : (
                             <MemberCell
@@ -494,6 +521,7 @@ export function ListTable({
                               withPortrait={withPortrait}
                               lifespanAxis={lifespanAxis}
                               editable={editable}
+                              portraitEditable={isEditable("photo")}
                               editing={
                                 current && {
                                   field: current.field,

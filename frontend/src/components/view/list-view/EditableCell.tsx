@@ -6,9 +6,14 @@ import { Input } from "@/components/ui/input";
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
+import { useGeocodeStore } from "@/hooks/useGeocodeStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
+import type { GeocodeCandidate } from "@/types/geocode";
 import type { Member, MemberUpdate, Gender } from "@/types/member";
+import { canEditArea } from "@/utils/accessLevels";
 import type { ListColumnId } from "./columns";
+import { PlaceInput } from "./PlaceInput";
 import i18n from "@/i18n/i18n";
 
 interface EditableCellProps {
@@ -27,17 +32,18 @@ const BARE_INPUT =
 const GENDER_ITEM =
   "rounded-none data-[spacing=0]:first:rounded-l-none data-[spacing=0]:last:rounded-r-none focus-visible:ring-1 focus-visible:ring-inset";
 
-type CellCategory = "text" | "gender" | "date";
+type CellCategory = "text" | "place" | "gender" | "date";
 
 function getCellCategory(columnId: ListColumnId): CellCategory | null {
   switch (columnId) {
     case "firstName":
     case "lastName":
     case "maidenName":
+      return "text";
     case "birthplace":
     case "hometown":
     case "cemetery":
-      return "text";
+      return "place";
     case "gender":
       return "gender";
     case "birth":
@@ -108,13 +114,19 @@ export function EditableCell({
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const { updateMemberPartial } = useMemberStore();
 
+  const mapEnabled = useWorkspaceStore(
+    (s) => !s.selectedTree?.restrictions?.includes("events"),
+  );
+  const canEditMap = useWorkspaceStore((s) =>
+    canEditArea(s.selectedTree, "events"),
+  );
+
   const [saving, setSaving] = useState(false);
 
   const category = getCellCategory(columnId);
 
   // ── TEXT state ──────────────────────────────────────────────────────────────
-  const textOriginal =
-    category === "text" ? (getTextValue(member, columnId) ?? null) : null;
+  const textOriginal = getTextValue(member, columnId);
   const [textDraft, setTextDraft] = useState<string>(textOriginal ?? "");
 
   // ── DATE state ──────────────────────────────────────────────────────────────
@@ -171,6 +183,26 @@ export function EditableCell({
     }
 
     await commit(buildChanges(columnId, newVal));
+  };
+
+  // ── PLACE handlers ───────────────────────────────────────────────────────────
+  const commitPlace = async (value: string, spot?: GeocodeCandidate) => {
+    const place = value.trim();
+    if (place === (textOriginal ?? "")) {
+      onDone();
+      return;
+    }
+    if (place && mapEnabled) {
+      const { overrideLocation, resolveLocations } = useGeocodeStore.getState();
+      // Looked up right away, so that the place is on the map from now on. The
+      // name is saved either way, and the store reports what goes wrong.
+      if (spot && canEditMap)
+        overrideLocation(place, spot.lat, spot.lon, spot.display_name).catch(
+          console.error,
+        );
+      else void resolveLocations([place]);
+    }
+    await commit(buildChanges(columnId, place || null));
   };
 
   // ── DATE handlers ────────────────────────────────────────────────────────────
@@ -255,6 +287,19 @@ export function EditableCell({
             onDone();
           }
         }}
+      />
+    );
+  }
+
+  // ── PLACE render ─────────────────────────────────────────────────────────────
+  if (category === "place") {
+    return (
+      <PlaceInput
+        className={cn(BARE_INPUT, "pr-0")}
+        value={textDraft}
+        onChange={setTextDraft}
+        onCommit={(value, spot) => void commitPlace(value, spot)}
+        onCancel={onDone}
       />
     );
   }
