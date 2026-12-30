@@ -8,7 +8,7 @@ import { formatDate as formatLocaleDate, getYear } from "@/utils/dateUtils";
 import { birthNameContext } from "@/utils/memberUtils";
 import { openMember } from "@/utils/openMember";
 import type { ListColumnId } from "./columns";
-import type { PersonRow } from "./listTable";
+import type { PersonRow } from "./peopleTable";
 
 /** The years every lifespan bar is drawn against. */
 export interface LifespanAxis {

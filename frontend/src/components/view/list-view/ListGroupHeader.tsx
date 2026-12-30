@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { birthYears, peopleIn, type PeopleTableRow } from "./listTable";
+import { birthYears, peopleIn, type PeopleTableRow } from "./peopleTable";
 
 /** The name of a group: its surname, birthplace or generation. */
 function useGroupLabel(row: PeopleTableRow): string {

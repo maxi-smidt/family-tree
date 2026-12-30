@@ -43,7 +43,7 @@ import {
   type PeopleTableCell,
   type PeopleTableRow,
   type PersonRow,
-} from "./listTable";
+} from "./peopleTable";
 
 type PeopleColumn = Column<
   PeopleTable["options"]["features"],

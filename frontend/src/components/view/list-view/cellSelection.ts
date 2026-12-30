@@ -5,7 +5,7 @@ import type {
   PeopleTableCell,
   PeopleTableRow,
   PersonRow,
-} from "./listTable";
+} from "./peopleTable";
 
 /**
  * Selecting cells like in a spreadsheet. TanStack Table keeps the selected

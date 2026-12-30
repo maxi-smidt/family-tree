@@ -55,7 +55,7 @@ import {
   peopleInOrder,
   toColumnFilters,
   type PersonRow,
-} from "./listTable";
+} from "./peopleTable";
 
 const SKELETON_ROWS = 6;
 /** Groups start open while that is still a list one can scroll through. */
