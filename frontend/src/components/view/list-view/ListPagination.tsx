@@ -15,6 +15,8 @@ interface Props {
   page: number;
   pageSize: number;
   total: number;
+  /** Pages hold groups rather than people. */
+  grouped?: boolean;
   onPageChange: (page: number) => void;
   onPageSizeChange: (size: number) => void;
 }
@@ -23,6 +25,7 @@ export function ListPagination({
   page,
   pageSize,
   total,
+  grouped,
   onPageChange,
   onPageSizeChange,
 }: Props) {
@@ -33,7 +36,11 @@ export function ListPagination({
   return (
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 px-1">
       <span className="text-[12.5px] text-muted-foreground tabular-nums">
-        {t("pagination.showing", { from, to, total })}
+        {t(grouped ? "pagination.showing-groups" : "pagination.showing", {
+          from,
+          to,
+          total,
+        })}
       </span>
       <div className="flex items-center gap-2">
         <Select

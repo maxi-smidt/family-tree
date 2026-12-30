@@ -682,6 +682,8 @@ canvasTest(
     await dialog.getByRole("button", { name: "Add", exact: true }).click();
     const added = (await (await addResponse).json()) as DiseaseRecord;
     await expect(diseases).toContainText("Hemophilia");
+    // A click while the dialog still fades out only dismisses it.
+    await expect(dialog).toBeHidden();
 
     await diseases.getByRole("button", { name: "Edit Condition" }).click();
     dialog = page.getByRole("dialog", { name: "Edit Condition" });
@@ -698,6 +700,7 @@ canvasTest(
     await updateResponse;
     await expect(diseases).toContainText("Hemophilia A");
     await expect(diseases).toContainText("Updated note");
+    await expect(dialog).toBeHidden();
 
     await diseases.getByRole("button", { name: "Delete Condition" }).click();
     dialog = page.getByRole("alertdialog", { name: "Delete Condition" });

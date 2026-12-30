@@ -13,6 +13,7 @@ export type ListColumnId =
   | "cemetery"
   | "age"
   | "childrenCount"
+  | "generation"
   | "status";
 
 export const ALL_COLUMN_IDS: ListColumnId[] = [
@@ -30,6 +31,7 @@ export const ALL_COLUMN_IDS: ListColumnId[] = [
   "cemetery",
   "age",
   "childrenCount",
+  "generation",
   "status",
 ];
 
@@ -42,41 +44,30 @@ export const DEFAULT_HIDDEN_COLUMNS: ListColumnId[] = [
   "cemetery",
   "age",
   "childrenCount",
+  "generation",
   "status",
 ];
 
-export interface ColumnDef {
-  titleKey: string;
-  sortable?: boolean;
-  sortKey?: string;
-}
+/** What the list can be grouped by; each one is also a column. */
+export const GROUP_BY_IDS = ["lastName", "birthplace", "generation"] as const;
+export type ListGroupBy = (typeof GROUP_BY_IDS)[number];
 
-export const COLUMN_MAP: Record<ListColumnId, ColumnDef> = {
-  name: { titleKey: "table.name", sortable: true, sortKey: "name" },
-  lifespan: { titleKey: "table.lifespan", sortable: true, sortKey: "age" },
-  photo: { titleKey: "table.photo" },
-  firstName: {
-    titleKey: "table.first-name",
-    sortable: true,
-    sortKey: "firstName",
-  },
-  lastName: {
-    titleKey: "table.last-name",
-    sortable: true,
-    sortKey: "lastName",
-  },
-  maidenName: { titleKey: "table.maiden-name" },
-  gender: { titleKey: "table.gender" },
-  birth: { titleKey: "table.dob", sortable: true, sortKey: "date.birth" },
-  death: { titleKey: "table.dod", sortable: true, sortKey: "date.death" },
-  birthplace: { titleKey: "table.birthplace" },
-  hometown: { titleKey: "table.hometown" },
-  cemetery: { titleKey: "table.cemetery" },
-  age: { titleKey: "table.age", sortable: true, sortKey: "age" },
-  childrenCount: {
-    titleKey: "table.children",
-    sortable: true,
-    sortKey: "childrenCount",
-  },
-  status: { titleKey: "table.status" },
+/** Header texts, below `list-view.view`. */
+export const COLUMN_TITLE_KEYS: Record<ListColumnId, string> = {
+  name: "table.name",
+  lifespan: "table.lifespan",
+  photo: "table.photo",
+  firstName: "table.first-name",
+  lastName: "table.last-name",
+  maidenName: "table.maiden-name",
+  gender: "table.gender",
+  birth: "table.dob",
+  death: "table.dod",
+  birthplace: "table.birthplace",
+  hometown: "table.hometown",
+  cemetery: "table.cemetery",
+  age: "table.age",
+  childrenCount: "table.children",
+  generation: "table.generation",
+  status: "table.status",
 };

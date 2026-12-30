@@ -2,14 +2,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { canEditArea } from "@/utils/accessLevels";
 import { LocationInput } from "@/components/shared/LocationInput";
-import { ApiError } from "@/services/api";
-import { getQuotaBucket, quotaToastKey } from "@/lib/quotaError";
 import { MarkdownEditor } from "@/components/shared/member-sheet/MarkdownEditor";
 import { useMemberStore } from "@/hooks/useMemberStore";
-import { useGalleryStore } from "@/hooks/useGalleryStore";
 import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
 import {
-  ChangeEvent,
   FormEvent,
   Fragment,
   ReactNode,
@@ -35,12 +31,12 @@ import { createPortal } from "react-dom";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
 import { MemberFamily } from "./MemberFamily";
 import { PanelSection } from "./PanelSection";
+import {
+  useMemberSaveErrorMessage,
+  usePortraitPicker,
+} from "./usePortraitPicker";
 import { PersonBiography } from "./PersonFacts";
 import { Gender, Member } from "@/types/member";
-import { GalleryImage } from "@/types/gallery";
-import { ImageCropDialog } from "@/components/shared/member-sheet/dialog/ImageCropDialog";
-import { GalleryPickerDialog } from "@/components/shared/member-sheet/dialog/GalleryPickerDialog";
-import { fetchMediaObjectUrl } from "@/hooks/useMediaUrl";
 import { toast } from "sonner";
 import debounce from "lodash.debounce";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -150,7 +146,7 @@ export const EditMode = ({
   });
   const fieldId = (name: string) => `${formId}-${name}`;
   const { updateMemberPartial, members } = useMemberStore();
-  const { galleryImages } = useGalleryStore();
+  const saveErrorMessage = useMemberSaveErrorMessage();
   const selectedTree = useWorkspaceStore((s) => s.selectedTree);
   const restrictions = selectedTree?.restrictions;
   const currentTreeId = useWorkspaceStore((s) => s.selectedTree?.id);
@@ -186,8 +182,6 @@ export const EditMode = ({
   const [evidenceBaseline, setEvidenceBaseline] = useState<Member>(member);
   const showEvidence = documentsEnabled && !isNew;
   useLoadCitations(showEvidence);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const [galleryPickerOpen, setGalleryPickerOpen] = useState(false);
   const [errors, setErrors] = useState<{
     firstName?: string;
     lastName?: string;
@@ -220,7 +214,6 @@ export const EditMode = ({
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const newMemberCreatedRef = useRef(false);
   const latestSaveRevisionRef = useRef(0);
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const firstNameRef = useRef<HTMLInputElement>(null);
   const lastNameRef = useRef<HTMLInputElement>(null);
   const lastDuplicateSignatureRef = useRef<string | null>(null);
@@ -269,66 +262,13 @@ export const EditMode = ({
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
 
-  const linkedGalleryImages = useMemo(
-    () =>
-      galleryImages.filter((image) =>
-        image.linkedMemberIds.includes(member.id),
-      ),
-    [galleryImages, member.id],
-  );
-
   const handleChange = (field: keyof Member, value: unknown) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
   };
 
-  function handleSelectImage() {
-    fileInputRef.current?.click();
-  }
-
-  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setSelectedImage(event.target?.result as string);
-    };
-    reader.onerror = () => toast.error(t("toast-error-file"));
-    reader.readAsDataURL(file);
-  }
-
-  // Only gallery-sourced crop inputs are blob: URLs (the file-upload path
-  // reads a data: URL instead) — revoke those, and only those, once the crop
-  // dialog no longer needs them.
-  const releaseSelectedImage = (image: string | null) => {
-    if (image?.startsWith("blob:")) URL.revokeObjectURL(image);
-  };
-
-  const handleSelectGalleryImage = async (image: GalleryImage) => {
-    try {
-      const objectUrl = await fetchMediaObjectUrl(image.imageData);
-      setSelectedImage(objectUrl);
-    } catch {
-      toast.error(t("toast-error-file"));
-    }
-  };
-
-  const handlePickGalleryImage = (image: GalleryImage) => {
-    setGalleryPickerOpen(false);
-    void handleSelectGalleryImage(image);
-  };
-
-  const onConfirm = (imageData: string) => {
-    handleChange("imageData", imageData);
-    releaseSelectedImage(selectedImage);
-    setSelectedImage(null);
-  };
-
-  const onCancelCrop = () => {
-    releaseSelectedImage(selectedImage);
-    setSelectedImage(null);
-  };
+  const portraitPicker = usePortraitPicker(member.id, (imageData) =>
+    handleChange("imageData", imageData),
+  );
 
   const handleDateChange = (
     field: "birth" | "death",
@@ -461,23 +401,21 @@ export const EditMode = ({
         return true;
       } catch (err: unknown) {
         if (!isCurrent()) return false;
-        if (err instanceof ApiError && err.status === 413) {
-          const bucket = getQuotaBucket(err.message);
-          if (bucket) {
-            toast.error(t(quotaToastKey(bucket)));
-          } else {
-            toast.error(t("toast-error-image-too-large"));
-          }
-        } else if (err instanceof ApiError && err.status === 400) {
-          toast.error(t("toast-error-image-unsupported"));
-        } else {
-          toast.error(t("toast-error-save"));
-        }
+        toast.error(saveErrorMessage(err));
         setSaveStatus("error");
         return false;
       }
     },
-    [members, isNew, member.id, onSaved, t, updateDraft, updateMemberPartial],
+    [
+      members,
+      isNew,
+      member.id,
+      onSaved,
+      saveErrorMessage,
+      t,
+      updateDraft,
+      updateMemberPartial,
+    ],
   );
 
   // Saves are serialized through one chain.  The debounce below coalesces
@@ -608,7 +546,7 @@ export const EditMode = ({
     ) : null;
 
   const showGalleryPicker =
-    !isNew && galleryEnabled && linkedGalleryImages.length > 0;
+    !isNew && galleryEnabled && portraitPicker.hasGalleryImages;
 
   // Each input exists once; a new person and an existing one arrange them
   // differently below.
@@ -970,18 +908,18 @@ export const EditMode = ({
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{portraitButton()}</DropdownMenuTrigger>
       <DropdownMenuContent align="start">
-        <DropdownMenuItem onClick={handleSelectImage}>
+        <DropdownMenuItem onClick={portraitPicker.chooseFile}>
           <Upload className="size-4" />
           {t("avatar-menu-upload")}
         </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => setGalleryPickerOpen(true)}>
+        <DropdownMenuItem onClick={portraitPicker.chooseFromGallery}>
           <Images className="size-4" />
           {t("avatar-menu-choose-gallery")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   ) : (
-    portraitButton(handleSelectImage)
+    portraitButton(portraitPicker.chooseFile)
   );
   const optionalNames: Record<OptionalName, ReactNode> = {
     academicTitle: academicTitleField,
@@ -999,25 +937,7 @@ export const EditMode = ({
       className="flex flex-col"
     >
       <div className="nodrag">
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-        <ImageCropDialog
-          isOpen={!!selectedImage}
-          imageData={selectedImage}
-          onConfirm={onConfirm}
-          onCancel={onCancelCrop}
-        />
-        <GalleryPickerDialog
-          isOpen={galleryPickerOpen}
-          images={linkedGalleryImages}
-          onSelect={handlePickGalleryImage}
-          onClose={() => setGalleryPickerOpen(false)}
-        />
+        {portraitPicker.dialogs}
 
         {isNew ? (
           <FieldGroup className="gap-4 pt-4">

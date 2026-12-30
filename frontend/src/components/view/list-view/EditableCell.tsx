@@ -1,32 +1,49 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { Loader2, Mars, Venus, VenusAndMars } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
+import { useGeocodeStore } from "@/hooks/useGeocodeStore";
 import { useMemberStore } from "@/hooks/useMemberStore";
-import { formatDate as formatLocaleDate } from "@/utils/dateUtils";
+import { useWorkspaceStore } from "@/hooks/useWorkspaceStore";
+import type { GeocodeCandidate } from "@/types/geocode";
 import type { Member, MemberUpdate, Gender } from "@/types/member";
+import { canEditArea } from "@/utils/accessLevels";
 import type { ListColumnId } from "./columns";
+import { PlaceInput } from "./PlaceInput";
 import i18n from "@/i18n/i18n";
 
 interface EditableCellProps {
   member: Member;
   columnId: ListColumnId;
+  /** Only as wide as its text, for one part of a name. */
+  fitText?: boolean;
+  /** Saved, unchanged or cancelled: the cell shows its value again. */
+  onDone: () => void;
 }
 
-type CellCategory = "text" | "gender" | "date";
+/** The outline of the cell is the box, so the inputs bring none of their own. */
+const BARE_INPUT =
+  "h-5 data-[size=sm]:h-5 rounded-none border-0 bg-transparent py-0 pl-0 text-sm shadow-none focus-visible:ring-0 aria-invalid:text-destructive dark:bg-transparent";
+
+const GENDER_ITEM =
+  "rounded-none data-[spacing=0]:first:rounded-l-none data-[spacing=0]:last:rounded-r-none focus-visible:ring-1 focus-visible:ring-inset";
+
+type CellCategory = "text" | "place" | "gender" | "date";
 
 function getCellCategory(columnId: ListColumnId): CellCategory | null {
   switch (columnId) {
     case "firstName":
     case "lastName":
     case "maidenName":
+      return "text";
     case "birthplace":
     case "hometown":
     case "cemetery":
-      return "text";
+      return "place";
     case "gender":
       return "gender";
     case "birth":
@@ -86,25 +103,31 @@ function buildChanges(
   }
 }
 
-function formatDate(dateString: string | null | undefined): string {
-  if (!dateString) return "-";
-  return formatLocaleDate(dateString);
-}
-
-export function EditableCell({ member, columnId }: EditableCellProps) {
+/** The input that takes a cell's place while it is being edited. */
+export function EditableCell({
+  member,
+  columnId,
+  fitText = false,
+  onDone,
+}: EditableCellProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const { updateMemberPartial } = useMemberStore();
 
-  const [editing, setEditing] = useState(false);
+  const mapEnabled = useWorkspaceStore(
+    (s) => !s.selectedTree?.restrictions?.includes("events"),
+  );
+  const canEditMap = useWorkspaceStore((s) =>
+    canEditArea(s.selectedTree, "events"),
+  );
+
   const [saving, setSaving] = useState(false);
 
   const category = getCellCategory(columnId);
 
   // ── TEXT state ──────────────────────────────────────────────────────────────
-  const textOriginal =
-    category === "text" ? (getTextValue(member, columnId) ?? null) : null;
-  const [textDraft, setTextDraft] = useState<string>("");
+  const textOriginal = getTextValue(member, columnId);
+  const [textDraft, setTextDraft] = useState<string>(textOriginal ?? "");
 
   // ── DATE state ──────────────────────────────────────────────────────────────
   const dateOriginal =
@@ -113,13 +136,16 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
       : columnId === "death"
         ? (member.date.death ?? null)
         : null;
-  const [dateDraft, setDateDraft] = useState<string | null>(null);
+  const [dateDraft, setDateDraft] = useState<string | null>(dateOriginal);
 
   // ── GENDER state ─────────────────────────────────────────────────────────────
   const genderOriginal = member.gender;
   const [genderDraft, setGenderDraft] = useState(genderOriginal);
 
   const dateContainerRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    dateContainerRef.current?.querySelector("input")?.focus();
+  }, []);
 
   if (!category) {
     // Non-editable column — render nothing special (parent shouldn't reach here)
@@ -131,32 +157,20 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
     setSaving(true);
     try {
       await updateMemberPartial(member.id, changes);
-      setEditing(false);
     } catch {
-      // Revert drafts to original values
-      setTextDraft(textOriginal ?? "");
-      setDateDraft(dateOriginal);
-      setGenderDraft(genderOriginal);
       toast.error(i18n.t("common.save-error"));
-      setEditing(false);
-    } finally {
-      setSaving(false);
     }
+    onDone();
   };
 
   // ── TEXT handlers ────────────────────────────────────────────────────────────
-  const enterTextEdit = () => {
-    setTextDraft(textOriginal ?? "");
-    setEditing(true);
-  };
-
   const commitText = async () => {
     const trimmed = textDraft.trim();
     const originalStr = textOriginal ?? "";
 
     // Required field: never clear
     if (isRequiredTextField(columnId) && trimmed === "") {
-      setEditing(false);
+      onDone();
       return;
     }
 
@@ -164,28 +178,38 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
     const newVal = isRequiredTextField(columnId) ? trimmed : textDraft || null;
     const compareNew = typeof newVal === "string" ? newVal : "";
     if (compareNew === originalStr) {
-      setEditing(false);
+      onDone();
       return;
     }
 
     await commit(buildChanges(columnId, newVal));
   };
 
-  const cancelText = () => {
-    setTextDraft(textOriginal ?? "");
-    setEditing(false);
+  // ── PLACE handlers ───────────────────────────────────────────────────────────
+  const commitPlace = async (value: string, spot?: GeocodeCandidate) => {
+    const place = value.trim();
+    if (place === (textOriginal ?? "")) {
+      onDone();
+      return;
+    }
+    if (place && mapEnabled) {
+      const { overrideLocation, resolveLocations } = useGeocodeStore.getState();
+      // Looked up right away, so that the place is on the map from now on. The
+      // name is saved either way, and the store reports what goes wrong.
+      if (spot && canEditMap)
+        overrideLocation(place, spot.lat, spot.lon, spot.display_name).catch(
+          console.error,
+        );
+      else void resolveLocations([place]);
+    }
+    await commit(buildChanges(columnId, place || null));
   };
 
   // ── DATE handlers ────────────────────────────────────────────────────────────
-  const enterDateEdit = () => {
-    setDateDraft(dateOriginal);
-    setEditing(true);
-  };
-
   const commitDate = async () => {
     // Required birth date: never clear
     if (columnId === "birth" && !dateDraft) {
-      setEditing(false);
+      onDone();
       return;
     }
 
@@ -193,16 +217,11 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
     const original = dateOriginal ?? null;
     const current = dateDraft ?? null;
     if (current === original) {
-      setEditing(false);
+      onDone();
       return;
     }
 
     await commit(buildChanges(columnId, dateDraft));
-  };
-
-  const cancelDate = () => {
-    setDateDraft(dateOriginal);
-    setEditing(false);
   };
 
   const handleDateContainerBlur = (e: React.FocusEvent<HTMLDivElement>) => {
@@ -225,24 +244,14 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
   };
 
   // ── GENDER handlers ──────────────────────────────────────────────────────────
-  const enterGenderEdit = () => {
-    setGenderDraft(genderOriginal);
-    setEditing(true);
-  };
-
   const commitGender = async (val: string) => {
     const newGender = val as Gender;
     setGenderDraft(newGender);
     if (newGender === genderOriginal) {
-      setEditing(false);
+      onDone();
       return;
     }
     await commit({ gender: newGender });
-  };
-
-  const cancelGender = () => {
-    setGenderDraft(genderOriginal);
-    setEditing(false);
   };
 
   // ── Saving spinner ───────────────────────────────────────────────────────────
@@ -257,27 +266,15 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
 
   // ── TEXT render ──────────────────────────────────────────────────────────────
   if (category === "text") {
-    const displayVal = textOriginal || "-";
-    if (!editing) {
-      return (
-        <button
-          type="button"
-          className="w-full text-left px-1 py-0.5 rounded border border-dashed border-transparent hover:border-border hover:bg-muted/40 transition-colors text-sm"
-          onClick={enterTextEdit}
-        >
-          {columnId === "firstName" ? (
-            <span className="font-medium">{displayVal}</span>
-          ) : (
-            displayVal
-          )}
-        </button>
-      );
-    }
     return (
       <Input
         size="sm"
         autoFocus
-        className="px-1"
+        className={cn(
+          BARE_INPUT,
+          "pr-0",
+          fitText && "field-sizing-content w-auto max-w-full min-w-4",
+        )}
         value={textDraft}
         onChange={(e) => setTextDraft(e.target.value)}
         onBlur={() => void commitText()}
@@ -287,47 +284,31 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
             void commitText();
           } else if (e.key === "Escape") {
             e.preventDefault();
-            cancelText();
+            onDone();
           }
         }}
       />
     );
   }
 
+  // ── PLACE render ─────────────────────────────────────────────────────────────
+  if (category === "place") {
+    return (
+      <PlaceInput
+        className={cn(BARE_INPUT, "pr-0")}
+        value={textDraft}
+        onChange={setTextDraft}
+        onCommit={(value, spot) => void commitPlace(value, spot)}
+        onCancel={onDone}
+      />
+    );
+  }
+
   // ── GENDER render ────────────────────────────────────────────────────────────
   if (category === "gender") {
-    const GenderDisplayIcon = () => {
-      const size = 20;
-      switch (genderOriginal) {
-        case "m":
-          return <Mars size={size} aria-hidden="true" />;
-        case "f":
-          return <Venus size={size} aria-hidden="true" />;
-        default:
-          return <VenusAndMars size={size} aria-hidden="true" />;
-      }
-    };
-
-    if (!editing) {
-      return (
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 px-1 py-0.5 rounded border border-dashed border-transparent hover:border-border hover:bg-muted/40 transition-colors"
-          aria-label={t("inline-edit.gender-aria")}
-          onClick={enterGenderEdit}
-        >
-          <GenderDisplayIcon />
-          <span className="sr-only">
-            {tCommon(`gender.${genderOriginal ?? "unset"}`)}
-          </span>
-        </button>
-      );
-    }
-
     return (
       <ToggleGroup
         type="single"
-        variant="outline"
         size="sm"
         value={genderDraft ?? ""}
         onValueChange={(val) => {
@@ -338,7 +319,7 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.preventDefault();
-            cancelGender();
+            onDone();
           }
         }}
         onBlur={(e) => {
@@ -349,18 +330,33 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
           ) {
             return;
           }
-          cancelGender();
+          onDone();
         }}
-        className="justify-start"
+        className="-my-1.5 justify-start"
         aria-label={t("inline-edit.gender-aria")}
       >
-        <ToggleGroupItem value="m" aria-label={tCommon("gender.m")}>
+        <ToggleGroupItem
+          className={GENDER_ITEM}
+          value="m"
+          aria-label={tCommon("gender.m")}
+          autoFocus={genderOriginal !== "f" && genderOriginal !== "o"}
+        >
           <Mars />
         </ToggleGroupItem>
-        <ToggleGroupItem value="f" aria-label={tCommon("gender.f")}>
+        <ToggleGroupItem
+          className={GENDER_ITEM}
+          value="f"
+          aria-label={tCommon("gender.f")}
+          autoFocus={genderOriginal === "f"}
+        >
           <Venus />
         </ToggleGroupItem>
-        <ToggleGroupItem value="o" aria-label={tCommon("gender.o")}>
+        <ToggleGroupItem
+          className={GENDER_ITEM}
+          value="o"
+          aria-label={tCommon("gender.o")}
+          autoFocus={genderOriginal === "o"}
+        >
           <VenusAndMars />
         </ToggleGroupItem>
       </ToggleGroup>
@@ -368,19 +364,6 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
   }
 
   // ── DATE render ──────────────────────────────────────────────────────────────
-  const displayDate = formatDate(dateOriginal);
-  if (!editing) {
-    return (
-      <button
-        type="button"
-        className="w-full text-left px-1 py-0.5 rounded border border-dashed border-transparent hover:border-border hover:bg-muted/40 transition-colors text-sm"
-        onClick={enterDateEdit}
-      >
-        {displayDate}
-      </button>
-    );
-  }
-
   return (
     <div
       ref={dateContainerRef}
@@ -391,11 +374,13 @@ export function EditableCell({ member, columnId }: EditableCellProps) {
           void commitDate();
         } else if (e.key === "Escape") {
           e.preventDefault();
-          cancelDate();
+          onDone();
         }
       }}
     >
       <PartialDatePicker
+        size="sm"
+        className={BARE_INPUT}
         value={dateDraft}
         onChange={(val) => setDateDraft(val)}
       />

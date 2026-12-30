@@ -188,7 +188,7 @@ async function editAnnaFromList() {
       <Panel />
     </>,
   );
-  const table = within(screen.getByRole("table"));
+  const table = within(screen.getByRole("grid"));
   const annaRow = table.getByRole("button", { name: /^anna/ }).closest("tr")!;
   fireEvent.pointerDown(
     within(annaRow).getByRole("button", { name: /menu/i }),
