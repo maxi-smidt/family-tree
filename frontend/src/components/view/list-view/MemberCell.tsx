@@ -1,6 +1,8 @@
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Badge } from "@/components/ui/badge";
 import { MemberAvatar } from "@/components/shared/MemberAvatar";
+import { cn } from "@/lib/utils";
 import { isDeceased } from "@/types/member";
 import { formatDate as formatLocaleDate, getYear } from "@/utils/dateUtils";
 import { birthNameContext } from "@/utils/memberUtils";
@@ -30,6 +32,8 @@ interface MemberCellProps {
   lifespanAxis: LifespanAxis;
   /** While editing, a click on the name must not open the person. */
   editable?: boolean;
+  /** Takes the place of the part of the name being edited. */
+  editing?: { field: ListColumnId; input: ReactNode } | null;
 }
 
 /** What one column shows about a person. */
@@ -39,10 +43,20 @@ export function MemberCell({
   withPortrait,
   lifespanAxis,
   editable = false,
+  editing = null,
 }: MemberCellProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const { member, age, atDeath } = person;
+
+  const namePart = (field: "firstName" | "lastName") =>
+    editing?.field === field ? (
+      editing.input
+    ) : (
+      <span data-field={field} className={cn(editing && "truncate")}>
+        {member[field]}
+      </span>
+    );
 
   switch (columnId) {
     case "name":
@@ -51,10 +65,14 @@ export function MemberCell({
           {withPortrait && <MemberAvatar member={member} size="sm" />}
           <span className="flex min-w-0 flex-col">
             {editable ? (
-              <span className="truncate font-semibold">
+              <span
+                className={cn(
+                  "font-semibold",
+                  editing ? "flex items-center gap-1" : "truncate",
+                )}
+              >
                 {member.academicTitle && `${member.academicTitle} `}
-                <span data-field="firstName">{member.firstName}</span>{" "}
-                <span data-field="lastName">{member.lastName}</span>
+                {namePart("firstName")} {namePart("lastName")}
               </span>
             ) : (
               <button
@@ -117,7 +135,9 @@ export function MemberCell({
       return (
         <span className="flex items-center gap-3">
           {withPortrait && <MemberAvatar member={member} size="sm" />}
-          <span className="truncate font-semibold">{member.firstName}</span>
+          {editing?.input ?? (
+            <span className="truncate font-semibold">{member.firstName}</span>
+          )}
         </span>
       );
     case "lastName":

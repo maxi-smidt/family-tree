@@ -296,6 +296,17 @@ export function ListTable({
         if (!table.atoms.cellSelection.get().length)
           table.setFocusedCell(position.rowId, position.columnId);
       },
+      ...(inEdit && {
+        onMouseDown: (event: MouseEvent<HTMLElement>) => {
+          // The whole cell is the input: clicking beside the text stays in it.
+          const target = event.target as Element;
+          if (
+            event.currentTarget.contains(target) &&
+            !target.closest("input, button, [data-field]")
+          )
+            event.preventDefault();
+        },
+      }),
       ...(!inEdit && {
         onMouseDown: (event: MouseEvent<HTMLElement>) => {
           if (event.button === 0) cell.getSelectionStartHandler()(event);
@@ -322,6 +333,7 @@ export function ListTable({
       key={current.field}
       member={original.member}
       columnId={current.field}
+      fitText={current.columnId === "name"}
       onDone={() =>
         // By then another cell may be open.
         setEditing((now) => (now === current ? null : now))
@@ -448,8 +460,8 @@ export function ListTable({
                             height: current?.height,
                           }}
                           className={cn(
-                            current ? "py-1" : "truncate",
-                            !current && CELL_CLASSES[id],
+                            !current && "truncate",
+                            CELL_CLASSES[id],
                             id === "actions" && "text-right",
                             cell.getCanSelect() &&
                               "relative scroll-mt-11 outline-none",
@@ -473,31 +485,7 @@ export function ListTable({
                               canWrite={canWrite}
                               onDelete={onDelete}
                             />
-                          ) : current && id === "name" ? (
-                            <div className="flex items-center gap-1.5 font-semibold">
-                              {current.field === "firstName" ? (
-                                <>
-                                  {editor(row, current)}
-                                  <span
-                                    className="max-w-1/2 shrink-0 truncate"
-                                    data-field="lastName"
-                                  >
-                                    {member.lastName}
-                                  </span>
-                                </>
-                              ) : (
-                                <>
-                                  <span
-                                    className="max-w-1/2 shrink-0 truncate"
-                                    data-field="firstName"
-                                  >
-                                    {member.firstName}
-                                  </span>
-                                  {editor(row, current)}
-                                </>
-                              )}
-                            </div>
-                          ) : current ? (
+                          ) : current && id !== "name" && id !== "firstName" ? (
                             editor(row, current)
                           ) : (
                             <MemberCell
@@ -506,6 +494,12 @@ export function ListTable({
                               withPortrait={withPortrait}
                               lifespanAxis={lifespanAxis}
                               editable={editable}
+                              editing={
+                                current && {
+                                  field: current.field,
+                                  input: editor(row, current),
+                                }
+                              }
                             />
                           )}
                           <CellSelectionMark cell={cell} />

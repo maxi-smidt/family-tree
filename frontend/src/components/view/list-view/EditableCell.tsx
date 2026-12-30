@@ -5,6 +5,7 @@ import { Loader2, Mars, Venus, VenusAndMars } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { PartialDatePicker } from "@/components/ui/partial-date-picker";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "@/lib/utils";
 import { useMemberStore } from "@/hooks/useMemberStore";
 import type { Member, MemberUpdate, Gender } from "@/types/member";
 import type { ListColumnId } from "./columns";
@@ -13,9 +14,18 @@ import i18n from "@/i18n/i18n";
 interface EditableCellProps {
   member: Member;
   columnId: ListColumnId;
+  /** Only as wide as its text, for one part of a name. */
+  fitText?: boolean;
   /** Saved, unchanged or cancelled: the cell shows its value again. */
   onDone: () => void;
 }
+
+/** The outline of the cell is the box, so the inputs bring none of their own. */
+const BARE_INPUT =
+  "h-5 data-[size=sm]:h-5 rounded-none border-0 bg-transparent py-0 pl-0 text-sm shadow-none focus-visible:ring-0 aria-invalid:text-destructive dark:bg-transparent";
+
+const GENDER_ITEM =
+  "rounded-none data-[spacing=0]:first:rounded-l-none data-[spacing=0]:last:rounded-r-none focus-visible:ring-1 focus-visible:ring-inset";
 
 type CellCategory = "text" | "gender" | "date";
 
@@ -88,7 +98,12 @@ function buildChanges(
 }
 
 /** The input that takes a cell's place while it is being edited. */
-export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
+export function EditableCell({
+  member,
+  columnId,
+  fitText = false,
+  onDone,
+}: EditableCellProps) {
   const { t } = useTranslation(undefined, { keyPrefix: "list-view.view" });
   const { t: tCommon } = useTranslation(undefined, { keyPrefix: "common" });
   const { updateMemberPartial } = useMemberStore();
@@ -223,7 +238,11 @@ export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
       <Input
         size="sm"
         autoFocus
-        className="px-1"
+        className={cn(
+          BARE_INPUT,
+          "pr-0",
+          fitText && "field-sizing-content w-auto max-w-full min-w-4",
+        )}
         value={textDraft}
         onChange={(e) => setTextDraft(e.target.value)}
         onBlur={() => void commitText()}
@@ -245,7 +264,6 @@ export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
     return (
       <ToggleGroup
         type="single"
-        variant="outline"
         size="sm"
         value={genderDraft ?? ""}
         onValueChange={(val) => {
@@ -269,10 +287,11 @@ export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
           }
           onDone();
         }}
-        className="justify-start"
+        className="-my-1.5 justify-start"
         aria-label={t("inline-edit.gender-aria")}
       >
         <ToggleGroupItem
+          className={GENDER_ITEM}
           value="m"
           aria-label={tCommon("gender.m")}
           autoFocus={genderOriginal !== "f" && genderOriginal !== "o"}
@@ -280,6 +299,7 @@ export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
           <Mars />
         </ToggleGroupItem>
         <ToggleGroupItem
+          className={GENDER_ITEM}
           value="f"
           aria-label={tCommon("gender.f")}
           autoFocus={genderOriginal === "f"}
@@ -287,6 +307,7 @@ export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
           <Venus />
         </ToggleGroupItem>
         <ToggleGroupItem
+          className={GENDER_ITEM}
           value="o"
           aria-label={tCommon("gender.o")}
           autoFocus={genderOriginal === "o"}
@@ -313,6 +334,8 @@ export function EditableCell({ member, columnId, onDone }: EditableCellProps) {
       }}
     >
       <PartialDatePicker
+        size="sm"
+        className={BARE_INPUT}
         value={dateDraft}
         onChange={(val) => setDateDraft(val)}
       />

@@ -177,6 +177,8 @@ describe("Selecting cells in the people list", () => {
       cell("Berta", "name").querySelector('[data-field="lastName"]')!,
     );
     expect(screen.getByDisplayValue("Hofer")).toHaveFocus();
+    // The rest of the cell stays as it was.
+    expect(cell("Berta", "name")).toHaveTextContent("Berta");
   });
 
   it("edits from the keyboard: Enter opens, Tab saves and moves on", () => {
@@ -190,6 +192,14 @@ describe("Selecting cells in the people list", () => {
       birthplace: "Wien",
     });
     expect(cell("Carl", "hometown")).toHaveFocus();
+  });
+
+  it("keeps editing when the cell is clicked beside the text", () => {
+    editInTable();
+    fireEvent.doubleClick(cell("Anna", "birthplace"));
+    // Not prevented, the browser would move the focus and close the input.
+    expect(fireEvent.mouseDown(cell("Anna", "birthplace"))).toBe(false);
+    expect(fireEvent.mouseDown(screen.getByDisplayValue("Linz"))).toBe(true);
   });
 
   it("does not edit what the list works out itself", () => {
